@@ -1,0 +1,230 @@
+/* Page de connexion de la console : une carte dont l'en-tête est la plaque signalétique de la box. */
+
+.connexion {
+  min-height: 100vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 40px 16px;
+}
+
+.connexion-boitier {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border: 1px solid var(--bord);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* --- Plaque signalétique ------------------------------------------------------------------------------------ */
+
+.plaque {
+  background: var(--encre);
+  color: #ffffff;
+  padding: 20px 24px 22px;
+  border-bottom: 3px solid var(--turquoise);
+}
+
+.plaque-tete {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.plaque-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--turquoise);
+  color: var(--encre);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.plaque-marque {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--menthe);
+}
+
+.plaque-nom {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.plaque-org {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--menthe);
+}
+
+.plaque-valeurs {
+  margin: 18px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid rgba(183, 228, 208, 0.25);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 16px;
+  align-items: start;
+}
+.plaque-valeurs dt {
+  font-size: 12px;
+  color: var(--menthe);
+  margin-bottom: 6px;
+}
+.plaque-valeurs dd {
+  margin: 0;
+}
+.plaque-valeurs code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: #ffffff;
+  background: none;
+  padding: 0;
+  border: none;
+  display: block;
+  line-height: 1.6;
+}
+
+/* L'empreinte en blocs de 4, alignés en colonnes : on la compare à l'œil, groupe par groupe. */
+.plaque-valeurs .empreinte {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: start;
+  column-gap: 10px;
+  row-gap: 2px;
+  letter-spacing: 0.04em;
+}
+.plaque-absent {
+  font-size: 13px;
+  color: var(--menthe);
+}
+
+/* --- Formulaire ----------------------------------------------------------------------------------------------- */
+
+.connexion-form {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.connexion-form h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.connexion-champ {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.connexion-champ label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.connexion-champ input {
+  font-size: 15px;
+  padding: 10px 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  width: 100%;
+}
+.connexion-champ input[aria-invalid='true'] {
+  border-color: var(--rouge);
+}
+
+.connexion-mdp {
+  display: flex;
+}
+.connexion-mdp input {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  min-width: 0;
+}
+.connexion-afficher {
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sarcelle);
+  background: var(--fond-carte);
+  border: 1px solid var(--bord-champ);
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.connexion-afficher:hover {
+  color: var(--encre);
+  background: var(--brume);
+}
+
+.connexion-maj {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ambre-texte);
+}
+
+.connexion-erreur {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--rouge-texte);
+  background: var(--rouge-fond);
+  border: 1px solid var(--rouge-bord);
+  border-left: 4px solid var(--rouge);
+  border-radius: 6px;
+}
+
+.connexion-valider {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 44px;
+  margin-top: 4px;
+  color: #ffffff;
+  background: var(--sarcelle);
+  border: 1px solid var(--sarcelle);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.connexion-valider:hover:not(:disabled) {
+  background: var(--encre);
+  border-color: var(--encre);
+}
+.connexion-valider:disabled {
+  background: var(--discret);
+  border-color: var(--discret);
+  cursor: progress;
+}
+
+.connexion-aide {
+  margin: 0;
+  font-size: 13px;
+  color: var(--discret);
+}
+
+.connexion-pied {
+  margin: 0;
+  max-width: 440px;
+  font-size: 13px;
+  color: var(--discret);
+}
+
+@media (max-width: 360px) {
+  .plaque,
+  .connexion-form {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .plaque-valeurs {
+    grid-template-columns: 1fr;
+  }
+}
