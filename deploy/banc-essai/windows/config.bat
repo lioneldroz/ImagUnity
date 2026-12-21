@@ -20,7 +20,7 @@ set "RELAIS_PORT=8443"
 rem --- Cle du responsable de l'organisation (admin.bat organisation-creer, voir README.md)
 rem Empreinte courte affichee a la creation de la cle, verifiee puis recopiee ici : sans elle, l'annuaire, le relais
 rem et les box refusent de demarrer. (Sur de vraies machines, chacune a sa copie, recopiee de vive voix.)
-set "ORGANISATION_CODE="
+set "ORGANISATION_CODE=KH4V-Z74P-EI6I-53F4-SPNF-MEZ3"
 
 rem --- Compte de depot du responsable sur l'annuaire (essai)
 set "ANNUAIRE_COMPTE_UTILISATEUR=responsable"
