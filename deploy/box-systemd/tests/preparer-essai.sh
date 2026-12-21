@@ -20,4 +20,6 @@ $OUTIL signer --cles "$DOSSIER/editeur.json" --artefact "$DOSSIER/box/imagunity-
 (cd "$DOSSIER" && sh "$RACINE/deploy/box-systemd/construire-archive.sh" "$DOSSIER/box")
 mv "$RACINE/imagunity-box-$VERSION.tar.gz" "$DOSSIER/"
 cp "$ICI/installation-rocky.sh" "$DOSSIER/"
+# Annuaire obligatoire : clé publique d'un responsable fictif (celle des tests de la box, sans clé privée gardée).
+cp "$RACINE/backend/app/src/test/resources/annuaire/organisation.pub.json" "$DOSSIER/"
 echo "Essai prêt : $DOSSIER (empreinte de la clé d'essai : $(cat "$DOSSIER/empreinte.txt"))"
