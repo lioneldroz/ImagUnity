@@ -25,8 +25,6 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.SmartLifecycle;
 
 class TransportConfigurationTest {
@@ -39,16 +37,7 @@ class TransportConfigurationTest {
     Path dir;
 
     private TransportPort transport(IuTransportProperties properties) {
-        return configuration.transport(properties, provider(BoxIdentity.class, null),
-                provider(LocalDirectory.class, null), Clock.systemUTC());
-    }
-
-    private static <T> ObjectProvider<T> provider(Class<T> type, T bean) {
-        StaticListableBeanFactory factory = new StaticListableBeanFactory();
-        if (bean != null) {
-            factory.addBean("bean", bean);
-        }
-        return factory.getBeanProvider(type);
+        return configuration.transport(properties, null, null, Clock.systemUTC());
     }
 
     private static LocalDirectory emptyDirectory() {
@@ -67,7 +56,7 @@ class TransportConfigurationTest {
     }
 
     @Test
-    void iuTransportNeedsTheDirectory() throws IOException {
+    void iuTransportUsesTheDirectory() throws IOException {
         // Dossier hors de @TempDir : le transport démarré peut encore y écrire en arrière-plan à la fin du test.
         Path state = java.nio.file.Files.createTempDirectory("iu-etat-");
         var iu = new IuTransportProperties(URI.create("http://relais:8443"), state, Duration.ofHours(72), 2,
@@ -75,10 +64,7 @@ class TransportConfigurationTest {
         BoxIdentity identity = new BoxIdentity(UUID.randomUUID(), HybridKeyPair.generate(),
                 HybridKemKeyPair.generate());
 
-        assertThatThrownBy(() -> transport(iu)).hasMessageContaining("sans annuaire");
-
-        try (TransportPort transport = configuration.transport(iu, provider(BoxIdentity.class, identity),
-                provider(LocalDirectory.class, emptyDirectory()), Clock.systemUTC())) {
+        try (TransportPort transport = configuration.transport(iu, identity, emptyDirectory(), Clock.systemUTC())) {
             assertThat(transport).isInstanceOf(IuTransport.class);
             assertThat(transport.addressKind()).isEqualTo("iu");
             SmartLifecycle lifecycle = configuration.iuTransportLifecycle(transport);

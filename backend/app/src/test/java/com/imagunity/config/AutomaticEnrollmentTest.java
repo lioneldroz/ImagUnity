@@ -126,14 +126,14 @@ class AutomaticEnrollmentTest {
         }
         assertThatThrownBy(() -> new DirectoryConfiguration().automaticEnrollment(directory, client, me,
                 new DisabledTransport(), new com.imagunity.api.BoxProperties("Box"),
-                new DirectoryProperties(true, null, null, null, null, Duration.ofMinutes(5), null, null, false, null,
+                new DirectoryProperties(null, null, null, null, Duration.ofMinutes(5), null, null, false, null,
                         "ABCD-1234"), clock, null))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("IMAGUNITY_DIRECTORY_ENROLLMENT_CODE");
         java.nio.file.Path keyFile = java.nio.file.Files.createTempDirectory("box").resolve("organisation.pub.json");
         com.imagunity.directory.KeyFiles.writeOrganizationPublic(keyFile, "chu-exemple", ORG_KEYS.publicKey());
         com.imagunity.api.EnrollmentProgress progress = new DirectoryConfiguration().enrollmentProgress(
                 com.imagunity.directory.KeyFiles.readOrganizationPublic(keyFile),
-                new DirectoryProperties(true, java.net.URI.create("https://annuaire.example"), null, null, null,
+                new DirectoryProperties(java.net.URI.create("https://annuaire.example"), null, null, null,
                         Duration.ofMinutes(5), null, null, false, null, " "));
         assertThat(progress.view().codeProvided()).as("code vide : aucun").isFalse();
         assertThat(progress.view().directoryUrl()).isEqualTo("https://annuaire.example");

@@ -10,6 +10,15 @@ imagunity:
     outbox-dir: ./target/test-outbox
   restore:
     inbox-dir: ./target/test-inbox
+  # Annuaire obligatoire : clé publique d'un responsable fictif, réservée aux tests (sa clé privée n'a pas été gardée),
+  # et service injoignable. Les tests qui ont besoin d'un annuaire qui répond le remplacent.
+  directory:
+    url: http://127.0.0.1:9
+    organization-key: src/test/resources/annuaire/organisation.pub.json
+    organization-code: PBAU-XI7K-JC4H-LQQU-WJ3U-UHRN
+    identity-file: ./target/test-identite/identite-box.json
+  central-configuration:
+    file: ./target/test-configuration-centrale.json
 
 spring:
   datasource:

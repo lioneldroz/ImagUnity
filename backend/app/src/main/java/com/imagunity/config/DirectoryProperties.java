@@ -8,9 +8,9 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * Annuaire signé, côté box ({@code imagunity.directory.*}).
+ * Annuaire signé, côté box ({@code imagunity.directory.*}) : obligatoire. Seuls les partenaires liés à une box active
+ * de l'annuaire sont acceptés, et la configuration de la box en vient (configuration centrale).
  *
- * @param enabled          active l'annuaire : seuls les partenaires liés à une box active de l'annuaire sont acceptés
  * @param url              service d'annuaire de l'organisation
  * @param organizationKey  clé publique du responsable ({@code .pub.json})
  * @param organizationCode empreinte courte du responsable, recopiée par l'installateur après vérification hors bande ;
@@ -27,7 +27,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties("imagunity.directory")
 public record DirectoryProperties(
-        @DefaultValue("false") boolean enabled,
         URI url,
         Path organizationKey,
         String organizationCode,
@@ -45,17 +44,16 @@ public record DirectoryProperties(
     }
 
     /** Annuaire sans phrase de passe pour l'identité (tests). */
-    public DirectoryProperties(boolean enabled, URI url, Path organizationKey, String organizationCode,
-                               Path identityFile, Duration syncInterval) {
-        this(enabled, url, organizationKey, organizationCode, identityFile, syncInterval, null, null, false, null,
+    public DirectoryProperties(URI url, Path organizationKey, String organizationCode, Path identityFile,
+                               Duration syncInterval) {
+        this(url, organizationKey, organizationCode, identityFile, syncInterval, null, null, false, null,
                 null);
     }
 
     /** Annuaire sans TPM (tests). */
-    public DirectoryProperties(boolean enabled, URI url, Path organizationKey, String organizationCode,
-                               Path identityFile, Duration syncInterval, String identityPassphrase,
-                               String identityPassphraseFile) {
-        this(enabled, url, organizationKey, organizationCode, identityFile, syncInterval, identityPassphrase,
+    public DirectoryProperties(URI url, Path organizationKey, String organizationCode, Path identityFile,
+                               Duration syncInterval, String identityPassphrase, String identityPassphraseFile) {
+        this(url, organizationKey, organizationCode, identityFile, syncInterval, identityPassphrase,
                 identityPassphraseFile, false, null, null);
     }
 

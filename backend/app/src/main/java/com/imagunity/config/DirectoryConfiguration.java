@@ -36,19 +36,17 @@ import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 /**
- * Annuaire signé (activé par {@code imagunity.directory.enabled=true}) : clé épinglée du responsable, identité de la
- * box, vue locale de l'annuaire et sa synchronisation, poignée de main avec les partenaires, autorisation, chiffrement
- * applicatif des paquets.
+ * Annuaire signé, obligatoire : clé épinglée du responsable, identité de la box, vue locale de l'annuaire et sa
+ * synchronisation, poignée de main avec les partenaires, autorisation, chiffrement applicatif des paquets,
+ * configuration centrale.
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(name = "imagunity.directory.enabled", havingValue = "true")
 class DirectoryConfiguration {
 
     /** Démarre après l'orchestration : la poignée de main s'abonne au transport après l'appairage. */
@@ -63,7 +61,7 @@ class DirectoryConfiguration {
     @Bean
     KeyFiles.OrganizationPublicKey organizationKey(DirectoryProperties properties) throws IOException {
         if (properties.organizationKey() == null || properties.url() == null) {
-            throw new IllegalStateException("Annuaire activé sans service ni clé du responsable "
+            throw new IllegalStateException("Annuaire obligatoire : indiquer son service et la clé du responsable "
                     + "(IMAGUNITY_DIRECTORY_URL, IMAGUNITY_DIRECTORY_ORGANIZATION_KEY)");
         }
         KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(properties.organizationKey());
@@ -333,16 +331,35 @@ class DirectoryConfiguration {
         };
     }
 
+    /** Anciens interrupteurs : annuaire facultatif, configuration locale seulement (verrouillage local). */
+    static final java.util.Map<String, String> REMOVED_SWITCHES = java.util.Map.of(
+            "imagunity.directory.enabled", "IMAGUNITY_DIRECTORY_ENABLED",
+            "imagunity.central-configuration.enabled", "IMAGUNITY_CENTRAL_CONFIGURATION");
+
+    /**
+     * Refuse le démarrage d'une box encore réglée pour se passer de l'annuaire ou de la configuration centrale,
+     * plutôt que d'ignorer ce réglage en silence : sa configuration vient désormais toujours du responsable.
+     */
+    static void refuseRemovedSwitches(Environment environment) {
+        REMOVED_SWITCHES.forEach((property, variable) -> {
+            String value = environment.getProperty(property);
+            if (value != null && !Boolean.parseBoolean(value.strip())) {
+                throw new IllegalStateException(variable + "=" + value + " n'est plus possible : l'annuaire et la "
+                        + "configuration centrale sont obligatoires. Retirer ce réglage");
+            }
+        });
+    }
+
     /**
      * Configuration centralisée : documents signés par le responsable, lus avec l'annuaire. Ses règles l'emportent
      * sur les règles locales de priorité et de routage, sans redémarrage.
      */
     @Bean
-    @ConditionalOnProperty(name = "imagunity.central-configuration.enabled", havingValue = "true",
-            matchIfMissing = true)
     CentralRules centralRules(BoxIdentity identity, KeyFiles.OrganizationPublicKey key, LocalDirectory directory,
                               CentralConfigurationProperties properties, Clock clock, ReloadablePriority priority,
-                              org.springframework.beans.factory.ObjectProvider<com.imagunity.dicom.DicomStoreScp> scp) {
+                              org.springframework.beans.factory.ObjectProvider<com.imagunity.dicom.DicomStoreScp> scp,
+                              Environment environment) {
+        refuseRemovedSwitches(environment);
         CentralRules rules = new CentralRules(identity.boxId(), key.organization(), key.key(), properties.file(),
                 clock, () -> directory.entry(identity.boxId()).map(com.imagunity.directory.BoxEntry::groups)
                 .<java.util.Collection<String>>map(g -> g).orElse(java.util.List.of()));
@@ -354,23 +371,20 @@ class DirectoryConfiguration {
 
     /**
      * Nœuds et routes DICOM de la configuration centralisée : entrée DICOM, choix des PACS de restitution, appairage
-     * automatique des box désignées. Sans configuration centralisée (ou sans bloc DICOM), la configuration locale.
+     * automatique des box désignées. Sans bloc DICOM dans la configuration appliquée, la configuration locale.
      */
     @Bean
-    CentralDicom centralDicom(org.springframework.beans.factory.ObjectProvider<CentralRules> central,
+    CentralDicom centralDicom(CentralRules rules,
                               com.imagunity.domain.peer.PeerRepository peers, LocalDirectory directory,
                               BoxIdentity identity, com.imagunity.orchestration.PairingService pairing,
                               com.imagunity.transport.TransportPort transport, RestoreProperties restore, Clock clock,
                               org.springframework.beans.factory.ObjectProvider<com.imagunity.dicom.DicomStoreScp> scp,
                               org.springframework.beans.factory.ObjectProvider<com.imagunity.domain.exam.StudyRestorer>
                                       restorer) {
-        CentralRules rules = central.getIfAvailable();
-        CentralDicom dicom = new CentralDicom(rules == null ? java.util.Optional::empty : rules::dicom, peers,
-                directory, identity.boxId(), pairing, transport.addressKind(), restore.boxAet(), clock);
+        CentralDicom dicom = new CentralDicom(rules::dicom, peers, directory, identity.boxId(), pairing,
+                transport.addressKind(), restore.boxAet(), clock);
         scp.ifAvailable(s -> s.central(dicom::input));
-        if (rules != null) {
-            rules.nodeChecks(dicom::checks);
-        }
+        rules.nodeChecks(dicom::checks);
         if (restorer.getIfAvailable() instanceof com.imagunity.dicom.DicomRestorer r) {
             r.router(dicom::router);
         }
@@ -404,8 +418,8 @@ class DirectoryConfiguration {
     @Bean
     SmartLifecycle directoryLifecycle(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
                                       DirectoryProperties properties, ExecutorService orchestrationExecutor,
-                                      org.springframework.beans.factory.ObjectProvider<CentralRules> central,
-                                      BoxIdentity identity, AutomaticEnrollment enrollment, CentralDicom dicom,
+                                      CentralRules rules, BoxIdentity identity, AutomaticEnrollment enrollment,
+                                      CentralDicom dicom,
                                       KeyFiles.OrganizationPublicKey key, Clock clock) {
         return new SmartLifecycle() {
             private ScheduledExecutorService scheduler;
@@ -417,7 +431,6 @@ class DirectoryConfiguration {
                 ScheduledExecutorService s = Executors.newSingleThreadScheduledExecutor(
                         Thread.ofPlatform().name("annuaire").daemon().factory());
                 scheduler = s;
-                CentralRules rules = central.getIfAvailable();
                 TestRequests tests = new TestRequests(identity.boxId(), key.organization(), key.key(), clock);
                 Runnable sync = () -> synchronizeAll(directory, client, handshake, orchestrationExecutor, rules,
                         identity, enrollment, dicom, tests);

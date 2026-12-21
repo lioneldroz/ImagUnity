@@ -64,7 +64,7 @@ Un arrêt entre deux étapes est rattrapé au redémarrage. Les paquets ne sont 
 - on refuse d'envoyer à une box dont l'entrée ne publie pas de clés de chiffrement. Message : « Box du partenaire « … » sans clés de chiffrement dans l'annuaire (entrée à réémettre…) » ;
 - on refuse de restituer un paquet reçu en clair (« Paquet reçu sans chiffrement applicatif, refusé »).
 
-L'ancien réglage `IMAGUNITY_DIRECTORY_ENCRYPTION_REQUIRED=false`, qui laissait passer ces paquets en clair le temps de migrer un parc, a été retiré (version 0.15.0). Une box qui le porte encore **refuse de démarrer** et l'indique : retirer la ligne de sa configuration. Sans annuaire, les paquets partent en clair, comme avant ; le transport reste chiffré.
+L'ancien réglage `IMAGUNITY_DIRECTORY_ENCRYPTION_REQUIRED=false`, qui laissait passer ces paquets en clair le temps de migrer un parc, a été retiré (version 0.15.0). Une box qui le porte encore **refuse de démarrer** et l'indique : retirer la ligne de sa configuration.
 
 **Console.** L'onglet Annuaire signale une box active dont l'entrée n'a pas de clés de chiffrement : « sans clés de chiffrement : entrée à réémettre ».
 

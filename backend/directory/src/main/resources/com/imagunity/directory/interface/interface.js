@@ -729,8 +729,7 @@ function afficherDemarrage(d, extras) {
     alerte.textContent = "Délégation n° " + f.numero + " jusqu'au " + jour(f.jusquAu)
       + (j > 0 ? ", dans " + j + " jour" + (j > 1 ? "s" : "") : ", expirée") + ". Sans renouvellement, les échanges s'arrêtent 48 h après la fin.";
   }
-  $("lignes-box").textContent = ["IMAGUNITY_DIRECTORY_ENABLED=true",
-    "IMAGUNITY_DIRECTORY_URL=" + e.annuaire,
+  $("lignes-box").textContent = ["IMAGUNITY_DIRECTORY_URL=" + e.annuaire,
     "IMAGUNITY_DIRECTORY_ORGANIZATION_KEY=/etc/imagunity/organisation.pub.json",
     "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE=" + empreinte,
     "IMAGUNITY_DIRECTORY_ENROLLMENT_CODE=<code tiré pour cette box>"].join("\n");

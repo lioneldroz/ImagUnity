@@ -17,7 +17,6 @@
 name: imagunity
 
 x-annuaire: &annuaire
-  IMAGUNITY_DIRECTORY_ENABLED: "true"
   IMAGUNITY_DIRECTORY_URL: http://directory:8090
   IMAGUNITY_DIRECTORY_ORGANIZATION_KEY: /config/organisation.pub.json
   IMAGUNITY_DIRECTORY_ORGANIZATION_CODE: ${IMAGUNITY_DIRECTORY_ORGANIZATION_CODE:?empreinte du responsable à vérifier hors bande}

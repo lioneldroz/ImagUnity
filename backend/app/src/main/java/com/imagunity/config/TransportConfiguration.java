@@ -12,7 +12,6 @@ import java.time.Clock;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,22 +23,17 @@ class TransportConfiguration {
     private static final Logger LOG = LoggerFactory.getLogger(TransportConfiguration.class);
 
     @Bean(destroyMethod = "close")
-    TransportPort transport(IuTransportProperties iu, ObjectProvider<BoxIdentity> identity,
-                            ObjectProvider<LocalDirectory> directory, Clock clock) {
+    TransportPort transport(IuTransportProperties iu, BoxIdentity identity, LocalDirectory directory, Clock clock) {
         if (iu.allRelays().isEmpty()) {
             LOG.warn("Transport désactivé, aucun relais IU-T configuré (IMAGUNITY_IU_RELAY) : les transferts "
                     + "passeront en échec");
             return new DisabledTransport();
         }
-        return iuTransport(iu, identity.getIfAvailable(), directory.getIfAvailable(), clock);
+        return iuTransport(iu, identity, directory, clock);
     }
 
     static IuTransport iuTransport(IuTransportProperties iu, BoxIdentity identity, LocalDirectory directory,
                                    Clock clock) {
-        if (identity == null || directory == null) {
-            throw new IllegalStateException("Transport IU-T sans annuaire : l'activer (IMAGUNITY_DIRECTORY_ENABLED=true)"
-                    + ", l'appairage, les clés et les adresses de file en viennent");
-        }
         IuTransport.Settings settings = new IuTransport.Settings(iu.allRelays(), iu.stateDir(), iu.ttl(),
                 iu.parallel(), iu.keepState(), iu.early(), iu.chunkSizeBytes(), iu.replicas());
         LOG.info("Transport IU-T par {} : {}", settings.relays().size() == 1 ? "le relais" : "les relais",

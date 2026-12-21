@@ -195,7 +195,7 @@ Le client (`DirectoryClient`, box, relais, service d'annuaire pour ses partenair
 
 ## 6. Intégration dans la box (étape C1)
 
-Activée par `IMAGUNITY_DIRECTORY_ENABLED=true`. Sans elle, la box fonctionne comme avant : tout partenaire appairé est accepté.
+Obligatoire : sans service d'annuaire ni clé du responsable, la box refuse de démarrer. L'ancien réglage `IMAGUNITY_DIRECTORY_ENABLED` est retiré ; une box encore réglée à `false` refuse de démarrer et l'indique.
 
 | Réglage | Rôle |
 |---|---|
@@ -258,7 +258,6 @@ Box A (console)                         Annuaire                      Box B
   - un contact en double vers une box déjà liée est oublié ;
   - un provisoire jamais vérifié est oublié au bout d'une heure.
 - **Nommage** : enrôler les box sous un nom court (par exemple `box-a`) donne les mêmes noms des deux côtés, ceux qu'utilisent les routes DICOM (`destination`).
-- **Sans annuaire**, rien ne change : les demandes de contact sont ignorées, l'appairage se fait par invitation.
 
 **Vérifié en réel** sur une pile neuve (aucun appairage préalable) :
 1. Les box sont enrôlées avec leur adresse.
@@ -279,7 +278,7 @@ Avec l'annuaire, les messages de signalisation passent à l'enveloppe **version 
 - La box émettrice signe « `IU1-msg`, type, `payload` » avec ses clés.
 - Le destinataire n'accepte le message que si `boxId` est la box à laquelle ce contact est lié, et si la signature est valide avec la clé de cette box **publiée dans l'annuaire**. Un message non signé (version 1), signé par une autre box ou falsifié est refusé et journalisé.
 - Le résultat est la **non-répudiation** : l'émetteur ne peut pas nier avoir annoncé un examen, ni le destinataire l'avoir accusé (§ 8.4 de la spécification).
-- La forme gardée en base reste non signée (version 1). Sans annuaire, rien ne change.
+- La forme gardée en base reste non signée (version 1).
 - La signature ajoute environ 4,5 Ko par message, à cause de ML-DSA-65. C'est sans effet sur les annonces courantes, mais une annonce de plusieurs milliers de paquets dépasserait la taille d'un message SimpleX (environ 15 Ko) : il faudra alors découper l'annonce.
 
 **Vérifié en réel** :
