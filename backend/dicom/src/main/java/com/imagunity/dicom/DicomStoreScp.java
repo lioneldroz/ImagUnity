@@ -1,10 +1,8 @@
 package com.imagunity.dicom;
 
 import com.imagunity.domain.exam.DicomUids;
-import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.rules.RoutingRule;
 import java.io.BufferedOutputStream;
-import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -15,7 +13,6 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,7 +27,6 @@ import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.io.DicomInputStream;
-import org.dcm4che3.io.DicomInputStream.IncludeBulkData;
 import org.dcm4che3.io.DicomOutputStream;
 import org.dcm4che3.net.ApplicationEntity;
 import org.dcm4che3.net.Association;
@@ -51,7 +47,7 @@ import org.dcm4che3.net.service.DicomServiceException;
 import org.dcm4che3.net.service.DicomServiceRegistry;
 
 /**
- * Entrée DICOM de la box : un SCP C-STORE (et C-ECHO) sur le réseau local.
+ * Entrée DICOM de la box : un SCP C-STORE (et C-ECHO) sur le réseau local, et le point d'entrée des dépôts STOW-RS.
  *
  * <p>Pour le PACS, la box est une destination DICOM ordinaire. Contrôles appliqués :
  * <ul>
@@ -61,7 +57,8 @@ import org.dcm4che3.net.service.DicomServiceRegistry;
  *       correspondre à celui de la commande ;</li>
  *   <li>l'espace disque libre doit rester au-dessus du seuil configuré.</li>
  * </ul>
- * Les instances sont écrites telles que reçues (aucune modification), puis regroupées par étude.
+ * Les instances sont écrites telles que reçues (aucune modification), puis confiées à {@link InstanceIntake}, qui les
+ * contrôle, les range et les regroupe par étude. {@link DiskGuard} protège le disque pendant l'écriture.
  *
  * <p>La configuration centralisée, si elle est présente, est lue une seule fois par association et par instance :
  * une instance est contrôlée et routée par une même version de la configuration, même si elle change entre-temps.
@@ -131,15 +128,11 @@ public final class DicomStoreScp implements AutoCloseable {
         }
     }
 
-    /** Espace disque utilisable du dossier de réception. */
-    @FunctionalInterface
-    interface SpaceProbe {
-        long usable() throws IOException;
-    }
-
     private final DicomInputConfig config;
     private final IncomingStore store;
     private final StudyAssembler assembler;
+    private final DiskGuard disk;
+    private final InstanceIntake intake;
 
     private volatile Limits limits = Limits.defaults();
     /**
@@ -152,10 +145,6 @@ public final class DicomStoreScp implements AutoCloseable {
     private volatile Supplier<Optional<CentralInput>> central = Optional::empty;
     /** Attente au plus, à l'arrêt, de la fin des réceptions et des signalements d'études en cours. */
     private volatile Duration stopTimeout = Duration.ofSeconds(10);
-    /** Mesure de l'espace disque ; {@code null} : celle du système de fichiers du dossier de réception. */
-    private volatile SpaceProbe space;
-    /** Octets écrits entre deux contrôles de l'espace disque pendant une réception. */
-    private volatile long spaceCheckInterval = 64L * 1024 * 1024;
 
     private Device device;
     private ExecutorService executor;
@@ -177,6 +166,8 @@ public final class DicomStoreScp implements AutoCloseable {
         this.config = config;
         this.store = new IncomingStore(config.storageDir());
         this.assembler = new StudyAssembler(clock, config.studyIdleTimeout(), listener);
+        this.disk = new DiskGuard(store.root(), config.minFreeSpace());
+        this.intake = new InstanceIntake(config, store, assembler, () -> centralRouting.get());
     }
 
     // --- Réglages ---
@@ -208,9 +199,8 @@ public final class DicomStoreScp implements AutoCloseable {
     }
 
     /** Remplace la mesure de l'espace disque et l'intervalle de contrôle (tests). */
-    void space(SpaceProbe probe, long checkInterval) {
-        this.space = Objects.requireNonNull(probe);
-        this.spaceCheckInterval = checkInterval;
+    void space(DiskGuard.SpaceProbe probe, long checkInterval) {
+        disk.space(probe, checkInterval);
     }
 
     // --- Cycle de vie ---
@@ -397,7 +387,7 @@ public final class DicomStoreScp implements AutoCloseable {
         }
     }
 
-    /** Réception C-STORE : écriture sur disque, contrôles, puis rattachement à l'étude. */
+    /** Réception C-STORE : écriture sur disque, puis traitement de l'instance. */
     private final class StoreService extends BasicCStoreSCP {
 
         StoreService() {
@@ -418,13 +408,13 @@ public final class DicomStoreScp implements AutoCloseable {
             if (!DicomUids.isValid(cuid) || !DicomUids.isValid(iuid) || !DicomUids.isValid(tsuid)) {
                 throw new DicomServiceException(Status.CannotUnderstand, "UID de commande invalide");
             }
-            requireFreeSpace();
+            disk.requireFreeSpace();
             Path temp = store.newTempFile();
             try {
                 try (OutputStream os = new BufferedOutputStream(Files.newOutputStream(temp));
                      DicomOutputStream out = new DicomOutputStream(os, UID.ExplicitVRLittleEndian)) {
                     out.writeFileMetaInformation(as.createFileMetaInformation(iuid, cuid, tsuid));
-                    data.copyTo(new LimitedOutput(out, limits.maxInstanceSize()));
+                    data.copyTo(disk.limit(out, limits.maxInstanceSize()));
                 }
             } catch (IOException | RuntimeException e) {
                 Files.deleteIfExists(temp);
@@ -434,7 +424,7 @@ public final class DicomStoreScp implements AutoCloseable {
                 LOG.log(Level.ERROR, "Échec de la réception d'une instance", e);
                 throw new DicomServiceException(Status.ProcessingFailure, e);
             }
-            accept(c, as.getCallingAET(), calledAet, temp, cuid, iuid, tsuid, null);
+            intake.accept(c, as.getCallingAET(), calledAet, temp, cuid, iuid, tsuid, null);
         }
     }
 
@@ -478,7 +468,7 @@ public final class DicomStoreScp implements AutoCloseable {
             throw new Refused(Status.ProcessingFailure, "Destination inconnue : " + calledAet, null, null);
         }
         try {
-            requireFreeSpace();
+            disk.requireFreeSpace();
         } catch (IOException e) {
             throw new Refused(Status.OutOfResources, e.getMessage(), null, null);
         }
@@ -486,20 +476,20 @@ public final class DicomStoreScp implements AutoCloseable {
         Attributes fmi;
         try {
             try (OutputStream out = Files.newOutputStream(temp)) {
-                part10.transferTo(new LimitedOutput(out, limits.maxInstanceSize()));
+                part10.transferTo(disk.limit(out, limits.maxInstanceSize()));
             }
             try (DicomInputStream in = new DicomInputStream(temp.toFile())) {
                 fmi = in.readFileMetaInformation();
             }
         } catch (IOException | RuntimeException e) {
-            deleteQuietly(temp);
+            InstanceIntake.deleteQuietly(temp);
             if (e instanceof DicomServiceException refused) {
                 throw new Refused(refused.getStatus(), refused.getMessage(), null, null); // espace disque insuffisant
             }
             throw new Refused(Status.CannotUnderstand, "Fichier DICOM illisible : " + e.getMessage(), null, null);
         }
         if (fmi == null) {
-            deleteQuietly(temp);
+            InstanceIntake.deleteQuietly(temp);
             throw new Refused(Status.CannotUnderstand, "Pas un fichier DICOM Part 10 (méta-informations)", null,
                     null);
         }
@@ -507,133 +497,17 @@ public final class DicomStoreScp implements AutoCloseable {
         String iuid = fmi.getString(Tag.MediaStorageSOPInstanceUID);
         String tsuid = fmi.getString(Tag.TransferSyntaxUID);
         if (!DicomUids.isValid(cuid) || !DicomUids.isValid(iuid) || !DicomUids.isValid(tsuid)) {
-            deleteQuietly(temp);
+            InstanceIntake.deleteQuietly(temp);
             throw new Refused(Status.CannotUnderstand, "UID des méta-informations invalide", null, null);
         }
         try {
-            return accept(c, source, calledAet.trim(), temp, cuid, iuid, tsuid, studyUid);
+            return intake.accept(c, source, calledAet.trim(), temp, cuid, iuid, tsuid, studyUid);
         } catch (DicomServiceException e) {
             throw new Refused(e.getStatus(), e.getMessage(), cuid, iuid);
         }
     }
 
-    // --- Traitement commun d'une instance reçue ---
-
-    /**
-     * Contrôle une instance écrite dans {@code temp} (Part 10), la range pour chaque partenaire et la rattache.
-     *
-     * @param c configuration centralisée lue pour cette instance
-     */
-    private Accepted accept(Optional<CentralInput> c, String source, String calledAet, Path temp, String cuid,
-                            String iuid, String tsuid, String expectedStudy) throws DicomServiceException {
-        try {
-            Attributes dataset;
-            try (DicomInputStream in = new DicomInputStream(temp.toFile())) {
-                in.setIncludeBulkData(IncludeBulkData.NO);
-                dataset = in.readDatasetUntilPixelData();
-            }
-            String studyUid = dataset.getString(Tag.StudyInstanceUID);
-            String seriesUid = dataset.getString(Tag.SeriesInstanceUID);
-            if (!DicomUids.isValid(studyUid) || !DicomUids.isValid(seriesUid)) {
-                throw new DicomServiceException(Status.CannotUnderstand, "Study ou Series Instance UID invalide");
-            }
-            if (expectedStudy != null && !expectedStudy.equals(studyUid)) {
-                throw new DicomServiceException(STUDY_MISMATCH, "Instance d'une autre étude que celle de l'URL");
-            }
-            if (!iuid.equals(dataset.getString(Tag.SOPInstanceUID))) {
-                throw new DicomServiceException(Status.CannotUnderstand,
-                        "SOP Instance UID du jeu de données différent de celui de la commande");
-            }
-            // Contrôlé ici comme à la restitution : accepté à la source, il ferait échouer l'étude entière chez le
-            // destinataire, alors que le PACS d'origine aurait déjà oublié l'instance.
-            if (!cuid.equals(dataset.getString(Tag.SOPClassUID))) {
-                throw new DicomServiceException(Status.CannotUnderstand,
-                        "SOP Class UID du jeu de données différent de celui de la commande");
-            }
-            List<String> destinations = destinations(c, source, calledAet, dataset).stream().distinct().toList();
-            if (destinations.isEmpty()) {
-                throw new DicomServiceException(Status.ProcessingFailure, "Aucun partenaire pour cette instance");
-            }
-            List<ReceivedInstance> placed = place(calledAet, destinations, temp, studyUid, seriesUid, cuid, iuid,
-                    tsuid);
-            // Toutes les copies sont en place : l'instance est rattachée à l'étude de chaque partenaire. Avant, un échec
-            // de copie aurait laissé partir l'instance vers les premiers partenaires, refusée pourtant au PACS.
-            for (int i = 0; i < destinations.size(); i++) {
-                assembler.add(calledAet, destinations.get(i), source, studyUid, placed.get(i));
-            }
-            LOG.log(Level.DEBUG, "Instance reçue de {0} pour {1} → {2}", source, calledAet, destinations);
-            return new Accepted(cuid, iuid, studyUid, destinations);
-        } catch (DicomServiceException e) {
-            deleteQuietly(temp);
-            LOG.log(Level.WARNING, "Instance refusée (émetteur {0}) : {1}", source, e.getMessage());
-            throw e;
-        } catch (IOException | RuntimeException e) {
-            deleteQuietly(temp);
-            LOG.log(Level.ERROR, "Échec de la réception d'une instance", e);
-            throw new DicomServiceException(Status.ProcessingFailure, e);
-        }
-    }
-
-    /**
-     * Partenaires d'une instance : ceux de la configuration centralisée si elle fixe l'entrée DICOM ; sinon celui de
-     * la route fixe, ou ceux de la première règle qui correspond.
-     *
-     * @throws DicomServiceException si aucune règle ne correspond : l'instance est refusée, le PACS la garde en échec
-     */
-    private List<String> destinations(Optional<CentralInput> c, String source, String calledAet, Attributes dataset)
-            throws DicomServiceException {
-        if (c.isPresent()) {
-            try {
-                return c.get().destinations(source, calledAet, dataset);
-            } catch (IllegalArgumentException e) {
-                throw new DicomServiceException(Status.ProcessingFailure, e.getMessage());
-            }
-        }
-        Optional<String> fixed = config.destinationFor(calledAet);
-        if (fixed.isPresent()) {
-            return List.of(fixed.get());
-        }
-        List<RoutingRule> rules = centralRouting.get().orElse(config.rules());
-        RoutingRule rule = rules.stream().filter(r -> r.matches(dataset)).findFirst().orElseThrow(() ->
-                new DicomServiceException(Status.ProcessingFailure,
-                        "Aucune règle de routage ne correspond à cette instance"));
-        LOG.log(Level.DEBUG, "Règle de routage {0} appliquée", rule.name());
-        return rule.destinations();
-    }
-
-    /**
-     * Range l'instance pour chaque partenaire (déplacement vers le premier, copie vers les suivants). En cas d'échec,
-     * les copies créées par cette réception sont retirées : rien n'est rattaché, le PACS reçoit un échec et renverra
-     * l'instance. Un fichier qui existait déjà (même instance reçue plus tôt, déjà rattachée) est laissé en place.
-     */
-    private List<ReceivedInstance> place(String calledAet, List<String> destinations, Path temp, String studyUid,
-                                         String seriesUid, String cuid, String iuid, String tsuid) throws IOException {
-        List<Path> created = new ArrayList<>();
-        List<ReceivedInstance> placed = new ArrayList<>();
-        try {
-            Path first = null;
-            for (String destination : destinations) {
-                Path target = store.finalPath(calledAet, destination, studyUid, seriesUid, iuid);
-                boolean existed = Files.exists(target);
-                if (first == null) {
-                    store.commit(temp, target);
-                    first = target;
-                } else {
-                    store.copy(first, target);
-                }
-                if (!existed) {
-                    created.add(target);
-                }
-                placed.add(new ReceivedInstance(cuid, iuid, seriesUid, tsuid, target, Files.size(target)));
-            }
-            return placed;
-        } catch (IOException | RuntimeException e) {
-            created.forEach(DicomStoreScp::deleteQuietly);
-            throw e;
-        }
-    }
-
-    // --- Contrôles ---
+    // --- Contrôles d'accès ---
 
     /** Émetteur autorisé : par la configuration centralisée si elle est présente, sinon par la configuration locale. */
     private boolean callingAllowed(Optional<CentralInput> c, String callingAet, InetAddress from) {
@@ -645,49 +519,6 @@ public final class DicomStoreScp implements AutoCloseable {
     private boolean knownCalledAet(Optional<CentralInput> c, String calledAet) {
         return c.isPresent() ? calledAet != null && c.get().calledKnown(calledAet.trim())
                 : config.isKnownCalledAet(calledAet);
-    }
-
-    private void requireFreeSpace() throws IOException {
-        SpaceProbe probe = space;
-        long usable = probe == null ? Files.getFileStore(store.root()).getUsableSpace() : probe.usable();
-        if (usable < config.minFreeSpace()) {
-            LOG.log(Level.ERROR, "Espace disque insuffisant : instance refusée");
-            throw new DicomServiceException(Status.OutOfResources, "Espace disque insuffisant");
-        }
-    }
-
-    /**
-     * Flux de sortie qui refuse plus de {@code limit} octets, et qui contrôle l'espace disque tous les
-     * {@link #spaceCheckInterval} octets : une instance démesurée, ou plusieurs grosses reçues en même temps, ne
-     * remplissent pas le disque (la base de la box, les envois et les réceptions y sont aussi).
-     */
-    private final class LimitedOutput extends FilterOutputStream {
-        private final long limit;
-        private long written;
-        private long nextCheck = spaceCheckInterval;
-
-        LimitedOutput(OutputStream out, long limit) {
-            super(out);
-            this.limit = limit;
-        }
-
-        @Override
-        public void write(int b) throws IOException {
-            write(new byte[] {(byte) b}, 0, 1);
-        }
-
-        @Override
-        public void write(byte[] bytes, int offset, int length) throws IOException {
-            written += length;
-            if (written > limit) {
-                throw new IOException("Instance trop grande (plus de " + limit + " octets)");
-            }
-            if (written >= nextCheck) {
-                requireFreeSpace();
-                nextCheck = written + spaceCheckInterval;
-            }
-            out.write(bytes, offset, length);
-        }
     }
 
     // --- Outils ---
@@ -703,13 +534,5 @@ public final class DicomStoreScp implements AutoCloseable {
 
     private static int millis(Duration d) {
         return Math.toIntExact(d.toMillis());
-    }
-
-    private static void deleteQuietly(Path file) {
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException e) {
-            LOG.log(Level.WARNING, "Fichier temporaire non supprimé : " + file, e);
-        }
     }
 }
