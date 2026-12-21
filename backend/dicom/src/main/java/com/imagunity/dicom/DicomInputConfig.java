@@ -13,7 +13,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
-import org.dcm4che3.data.Attributes;
 
 /**
  * Configuration de l'entrée DICOM de la box. Les valeurs absentes ou vides sont normalisées ({@code null} pour
@@ -84,15 +83,6 @@ public record DicomInputConfig(
     /** Vrai si le partenaire de cette destination DICOM est choisi par les règles. */
     public boolean isRoutingAet(String calledAet) {
         return routingAet != null && routingAet.equals(strip(calledAet));
-    }
-
-    /**
-     * Règle qui s'applique à cette instance reçue sur la destination de routage : la première qui correspond.
-     *
-     * @return vide si aucune règle ne correspond
-     */
-    public Optional<RoutingRule> ruleFor(Attributes dataset) {
-        return rules.stream().filter(rule -> rule.matches(dataset)).findFirst();
     }
 
     /** Vrai si l'émetteur local est autorisé à pousser vers la box. */
