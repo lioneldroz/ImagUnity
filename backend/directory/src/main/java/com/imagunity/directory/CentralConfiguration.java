@@ -432,6 +432,52 @@ public record CentralConfiguration(String type, String suite, String organizatio
         return configuration;
     }
 
+    /**
+     * Garde-fous de publication, vérifiés par l'interface du responsable et le service d'annuaire, en plus de la forme
+     * (que la box revérifie) : la configuration se fait uniquement depuis le site central, et un document ne doit pas
+     * laisser une box sans sa configuration DICOM.
+     * <ul>
+     *   <li>pas d'ancien bloc {@code routing} : les box à jour ne l'appliquent plus (routes du bloc {@code dicom}) ;</li>
+     *   <li>un bloc {@code dicom} donne l'AET de la box : sans lui, elle ne restitue rien ;</li>
+     *   <li>un document sans bloc {@code dicom} ne vise aucune box active dont le document en vigueur en a un : il le
+     *       remplacerait, et la box refuserait tout envoi et ne restituerait plus rien.</li>
+     * </ul>
+     *
+     * @param published documents déjà publiés (vérifiés)
+     * @param boxes     box de l'annuaire, avec leurs groupes
+     * @param now       instant de la vérification (statut des box)
+     * @throws DirectoryException si le document est refusé, avec la raison
+     */
+    public void checkPublication(java.util.Collection<CentralConfiguration> published,
+                                 java.util.Collection<BoxEntry> boxes, Instant now) {
+        if (routing != null) {
+            throw new DirectoryException("Bloc « routing » retiré : décrire les routes dans la configuration DICOM "
+                    + "de chaque box (routes sortantes, avec leurs filtres)");
+        }
+        if (dicom != null && dicom.aet() == null) {
+            throw new DirectoryException("Configuration DICOM sans AET de la box : la box ne pourrait rien restituer");
+        }
+        if (dicom != null) {
+            return;
+        }
+        List<String> cut = new java.util.ArrayList<>();
+        for (BoxEntry box : boxes) {
+            if (box.statusAt(now) != BoxEntry.Status.ACTIVE || !target.includes(box.boxId(), box.groups())) {
+                continue;
+            }
+            published.stream().filter(c -> c.target().includes(box.boxId(), box.groups()))
+                    .max(java.util.Comparator.comparingLong(CentralConfiguration::sequence))
+                    .filter(c -> c.dicom() != null)
+                    .ifPresent(c -> cut.add("« " + box.displayName() + " »"));
+        }
+        if (!cut.isEmpty()) {
+            throw new DirectoryException("Document sans configuration DICOM : il remplacerait celle de "
+                    + String.join(", ", cut) + ", qui refuserai" + (cut.size() > 1 ? "ent" : "t")
+                    + " alors tout envoi. Viser seulement les autres box, ou publier pour chacune un document avec "
+                    + "sa configuration DICOM");
+        }
+    }
+
     /** Signe ce document avec la clé du responsable. */
     public SignedDocument sign(HybridKeyPair organizationKeys) {
         checkShape();

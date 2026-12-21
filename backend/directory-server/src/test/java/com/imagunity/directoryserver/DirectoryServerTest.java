@@ -178,8 +178,7 @@ class DirectoryServerTest {
                 com.imagunity.directory.CentralConfiguration.Target.everyone(), sequence, NOW, "responsable", "essai",
                 new com.imagunity.directory.CentralConfiguration.Priority(5, java.util.List.of(
                         new com.imagunity.directory.CentralConfiguration.Rule("r", 1, Map.of("Modality", modality),
-                                null, null))),
-                new com.imagunity.directory.CentralConfiguration.Routing(java.util.List.of())));
+                                null, null))), null));
     }
 
     @Test

@@ -84,9 +84,7 @@ class ConfigurationApiTest {
                                                       String modality) {
         return CentralConfiguration.draft("chu-exemple", target, sequence, Instant.now(), "responsable", "essai",
                 new CentralConfiguration.Priority(5, List.of(new CentralConfiguration.Rule("thorax", 1,
-                        Map.of("Modality", modality), null, null))),
-                new CentralConfiguration.Routing(List.of(new CentralConfiguration.Rule("chu", null,
-                        Map.of("InstitutionName", "CHU*"), null, List.of("box-b")))));
+                        Map.of("Modality", modality), null, null))), null);
     }
 
     @Test
@@ -181,11 +179,49 @@ class ConfigurationApiTest {
         assertThat(JSON.readTree(state.body()).get("groups").toString()).contains("imagerie-nord");
 
         String byGroup = "{\"target\": {\"all\": false, \"groups\": [\"imagerie-nord\"]}, "
-                + "\"routing\": {\"rules\": [{\"name\": \"chu\", \"and\": {\"Modality\": \"CT\"}, "
-                + "\"to\": [\"box-b\"]}]}}";
+                + "\"priority\": {\"rules\": [{\"name\": \"thorax\", \"priority\": 1, "
+                + "\"and\": {\"Modality\": \"CT\"}}]}}";
         HttpResponse<String> draft = send("POST", "/admin/api/draft", byGroup, ACCOUNT, true);
         assertThat(draft.statusCode()).isEqualTo(200);
         assertThat(CentralConfiguration.fromJson(draft.body()).target().groups()).containsExactly("imagerie-nord");
+
+        // Une fois la box configurée (bloc DICOM), un document de son groupe sans bloc DICOM la couperait : refusé.
+        long next = JSON.readTree(send("GET", "/admin/api/state", null, ACCOUNT, false).body()).get("nextSequence")
+                .asLong();
+        SignedDocument dicom = ORGANIZATION.signConfiguration(CentralConfiguration.draft("chu-exemple",
+                CentralConfiguration.Target.of(List.of(box)), next, Instant.now(), "responsable", null, null, null,
+                new CentralConfiguration.Dicom("IU_SITE_B", List.of(), List.of(), List.of())));
+        assertThat(send("POST", "/directory/v1/configurations", dicom.toJson(), ACCOUNT, false).statusCode())
+                .isEqualTo(201);
+        HttpResponse<String> cut = send("POST", "/admin/api/draft", byGroup, ACCOUNT, true);
+        assertThat(cut.statusCode()).isEqualTo(422);
+        assertThat(cut.body()).contains("Site B").contains("configuration DICOM");
+        SignedDocument signedCut = ORGANIZATION.signConfiguration(CentralConfiguration.draft("chu-exemple",
+                CentralConfiguration.Target.groups(List.of("imagerie-nord")), next + 1, Instant.now(), null, null,
+                new CentralConfiguration.Priority(null, List.of()), null));
+        assertThat(send("POST", "/directory/v1/configurations", signedCut.toJson(), ACCOUNT, false).statusCode())
+                .as("publication directe, même garde-fou").isEqualTo(422);
+
+        // Box révoquée : plus rien à protéger (et les autres essais de ce service partagé peuvent viser tout le monde).
+        assertThat(send("POST", "/directory/v1/entries", ORGANIZATION.revoke(entry, Instant.now(), "essai")
+                .toJson(), ACCOUNT, false).statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/admin/api/draft", byGroup, ACCOUNT, true).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void anOldRoutingBlockOrADicomBlockWithoutTheBoxAetIsRefused() throws Exception {
+        HttpResponse<String> routing = send("POST", "/admin/api/draft", """
+                {"target": {"all": true},
+                 "routing": {"rules": [{"name": "chu", "and": {"InstitutionName": "CHU*"}, "to": ["box-b"]}]}}""",
+                ACCOUNT, true);
+        assertThat(routing.statusCode()).isEqualTo(422);
+        assertThat(routing.body()).contains("routing").contains("routes sortantes");
+
+        HttpResponse<String> withoutAet = send("POST", "/admin/api/draft", """
+                {"target": {"all": false, "boxes": ["%s"]}, "dicom": {"nodes": [], "outgoing": [], "incoming": []}}"""
+                .formatted(UUID.randomUUID()), ACCOUNT, true);
+        assertThat(withoutAet.statusCode()).isEqualTo(422);
+        assertThat(withoutAet.body()).contains("AET de la box");
     }
 
     @Test
@@ -200,8 +236,7 @@ class ConfigurationApiTest {
         String draft = """
                 {"target": {"all": true}, "author": " responsable ", "comment": "",
                  "priority": {"default": 4, "rules": [{"name": "thorax", "priority": 1,
-                   "and": {"Modality": "CT", "SeriesDescription": "*THORAX*"}}]},
-                 "routing": {"rules": [{"name": "chu", "and": {"InstitutionName": "CHU*"}, "to": ["box-b"]}]}}""";
+                   "and": {"Modality": "CT", "SeriesDescription": "*THORAX*"}}]}}""";
         assertThat(send("POST", "/admin/api/draft", draft, ACCOUNT, false).statusCode()).as("sans en-tête")
                 .isEqualTo(403);
         assertThat(send("POST", "/admin/%61pi/draft", draft, ACCOUNT, false).statusCode())
@@ -231,7 +266,6 @@ class ConfigurationApiTest {
         JsonNode result = JSON.readTree(send("POST", "/admin/api/trial", trial, ACCOUNT, true).body());
         assertThat(result.get("priority").asInt()).isEqualTo(1);
         assertThat(result.get("priorityRule").asString()).isEqualTo("thorax");
-        assertThat(result.get("destinations").get(0).asString()).isEqualTo("box-b");
         HttpResponse<String> unknown = send("POST", "/admin/api/trial", "{\"draft\": " + draft
                 + ", \"header\": {\"Inconnu\": \"x\"}}", ACCOUNT, true);
         assertThat(unknown.statusCode()).isEqualTo(422);

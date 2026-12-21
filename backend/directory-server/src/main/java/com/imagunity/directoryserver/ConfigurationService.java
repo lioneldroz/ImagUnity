@@ -50,6 +50,10 @@ public class ConfigurationService {
     @Transactional
     public PublicationService.Outcome publish(SignedDocument document) {
         CentralConfiguration configuration = verified(document);
+        if (store.find(configuration.sequence()).map(document::equals).orElse(false)) {
+            return PublicationService.Outcome.UNCHANGED; // déjà publié : rien à revérifier
+        }
+        checkPublication(configuration);
         OptionalLong highest = store.highestSequence();
         if (highest.isPresent() && configuration.sequence() <= highest.getAsLong()) {
             if (store.find(configuration.sequence()).map(document::equals).orElse(false)) {
@@ -234,7 +238,24 @@ public class ConfigurationService {
                     : e.getMessage());
         }
         check(draft);
+        checkPublication(draft);
         return draft;
+    }
+
+    /** Garde-fous de publication ({@link CentralConfiguration#checkPublication}), face aux documents publiés. */
+    private void checkPublication(CentralConfiguration configuration) {
+        List<CentralConfiguration> published = new ArrayList<>();
+        for (SignedDocument document : store.all()) {
+            published.add(CentralConfiguration.verify(document, organization, organizationKey,
+                    Clock.offset(clock, java.time.Duration.ofDays(3650))));
+        }
+        List<BoxEntry> boxes = new ArrayList<>();
+        entries.current().forEach(document -> entry(document).ifPresent(boxes::add));
+        try {
+            configuration.checkPublication(published, boxes, clock.instant());
+        } catch (DirectoryException e) {
+            throw new PublicationService.InvalidEntryException(e.getMessage());
+        }
     }
 
     /** Essaie des règles (brouillon) sur un en-tête d'essai. */

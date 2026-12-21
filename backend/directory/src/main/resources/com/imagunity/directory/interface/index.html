@@ -446,8 +446,8 @@
     <h2 id="titre-configuration" tabindex="-1">Configuration des box</h2>
     <p class="aide">Les nœuds DICOM du site de chaque box (PACS, modalités, stations) et ses routes : d'une source
       vers des box, et d'une box émettrice vers des PACS. Signée ici avec la clé de l'organisation, publiée par
-      l'annuaire, la configuration est appliquée par la box à sa lecture suivante, sans redémarrage. Elle remplace les
-      émetteurs autorisés, les destinations et le PACS de restitution de sa configuration locale.</p>
+      l'annuaire, la configuration est appliquée par la box à sa lecture suivante, sans redémarrage. C'est la seule source de ses
+      émetteurs, de ses routes et de ses PACS de restitution : la box n'a plus de configuration locale pour cela.</p>
     <div class="config-disposition">
     <div class="config-liste" id="config-liste" role="group" aria-label="Box à configurer"></div>
     <div class="config-detail">
@@ -459,7 +459,7 @@
           <p class="discret" id="config-etat"></p>
         </div>
         <label class="config-aet">AET de la box
-          <input type="text" id="config-aet" maxlength="16" placeholder="celui de sa configuration locale">
+          <input type="text" id="config-aet" maxlength="16" required placeholder="IMAGUNITY_NORD">
         </label>
       </div>
 
@@ -480,7 +480,7 @@
       <div class="actions"><button type="button" class="ajouter" id="ajouter-sortante">+ Ajouter un envoi</button></div>
 
       <h3 class="bloc">Réceptions : d'une box vers des PACS
-        <span class="info"><button type="button" class="info-bouton" aria-label="Routes entrantes" aria-describedby="bulle-entrantes">?</button><span class="bulle" role="tooltip" id="bulle-entrantes">Pour chaque instance reçue, la première route qui correspond (box émettrice et filtres) désigne le ou les PACS qui la reçoivent. Sans aucune route entrante, la box restitue au PACS de sa configuration locale.</span></span></h3>
+        <span class="info"><button type="button" class="info-bouton" aria-label="Routes entrantes" aria-describedby="bulle-entrantes">?</button><span class="bulle" role="tooltip" id="bulle-entrantes">Pour chaque instance reçue, la première route qui correspond (box émettrice et filtres) désigne le ou les PACS qui la reçoivent. Sans aucune route entrante, la box ne restitue rien.</span></span></h3>
       <div id="config-entrantes"></div>
       <div class="actions"><button type="button" class="ajouter" id="ajouter-entrante">+ Ajouter une réception</button></div>
 
