@@ -10,7 +10,7 @@ export interface CentralConfigurationView {
   author: string | null
   comment: string | null
   appliedAt: string | null
-  /** La version fixe les règles de priorité (sinon : règles locales). */
+  /** La version fixe les règles de priorité (sinon : aucune règle, priorité 5 pour toutes les séries). */
   priority: boolean
   /** La version contient l'ancien bloc de routage par champ, que la box n'applique plus. */
   routing: boolean

@@ -42,7 +42,7 @@ Administrateur ──► interface d'administration ──► service d'annuaire
 - Même syntaxe de règles que la configuration locale : `and` (tous les champs), `or` (un champ suffit), valeurs exactes, `*` et `?`, alternatives `|`, négation `!`.
 - **Numéro de version croissant** par cible (`sequence`), comme les mises à jour signées : une box refuse un document plus ancien que celui qu'elle applique (pas de retour en arrière imposé par un serveur compromis).
 - Signé sur ses octets exacts (suite IU1 : Ed25519 + ML-DSA-65), comme les entrées d'annuaire.
-- **Préséance** : configuration centrale si elle existe, sinon configuration locale. Pas de verrouillage local (décidé, § 8).
+- **Préséance** : configuration centrale seulement (décidé, § 8) : sans bloc `priority`, toutes les séries ont la priorité 5 ; sans bloc `dicom`, la box n'accepte ni ne restitue rien.
 
 ## 3. Qui signe ? (décision à prendre d'abord)
 
@@ -106,10 +106,10 @@ Proposition de départ : **C** pour commencer (aucune clé en ligne, réutilise 
 
 ### Règles appliquées
 
-- **Document** : `type` (`imagunity.configuration`, qui le distingue d'une entrée de box), organisation, cible (`all` ou liste de box), numéro de version croissant pour l'organisation, date, auteur et motif (audit), bloc `priority` et/ou bloc `routing`. Un bloc absent laisse la configuration locale de la box en vigueur.
+- **Document** : `type` (`imagunity.configuration`, qui le distingue d'une entrée de box), organisation, cible (`all` ou liste de box), numéro de version croissant pour l'organisation, date, auteur et motif (audit), bloc `priority` et/ou bloc `routing`. Un bloc absent ne laisse aucune règle de ce genre en vigueur (plus de configuration locale).
 - **Service d'annuaire** : revérifie la signature du responsable et les règles ; refuse un numéro de version déjà dépassé (`409`). Il ne signe rien.
 - **Box** : signature (clé épinglée), organisation, date, cible ; **jamais de retour en arrière** (un document plus ancien que celui appliqué est ignoré) ; un document dont une règle est invalide est **refusé**, la configuration en vigueur reste appliquée, le refus est visible dans la console et dans l'interface. Le document appliqué est gardé (`configuration-centrale.json`) et revérifié au démarrage, avec les 32 documents vérifiés les plus récents déjà vus. Quand la box n'est plus visée par le document appliqué (retirée d'un groupe), elle se replie sur le plus récent de ces documents qui la vise encore : un annuaire compromis ne peut pas lui en imposer un plus ancien en cachant les autres.
-- **Préséance** : règles centrales, sinon règles locales. **Pas de verrouillage local** : l'ancien réglage `IMAGUNITY_CENTRAL_CONFIGURATION=false` est retiré ; une box qui le porte encore refuse de démarrer et l'indique.
+- **Préséance** : règles centrales seulement ; un bloc `priority` absent laisse toutes les séries à la priorité 5. **Pas de verrouillage local** : l'ancien réglage `IMAGUNITY_CENTRAL_CONFIGURATION=false` est retiré ; une box qui le porte encore refuse de démarrer et l'indique.
 - **Routage central** (bloc `routing`) : remplacé par les routes sortantes du bloc `dicom` (§ 11) ; une box à jour ne l'applique plus.
 - **Anti-CSRF** : les requêtes de l'interface qui calculent ou publient exigent l'en-tête `X-ImagUnity-Admin` ; politique de sécurité du contenu stricte (`default-src 'self'`).
 

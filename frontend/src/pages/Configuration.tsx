@@ -135,11 +135,12 @@ export function Configuration({ now }: { now: number }) {
       </p>
       <Etat pending={configuration.isPending} error={configuration.error} />
       {v && (
-        <Section id="version" title={v.enabled && v.sequence > 0 ? `Configuration centrale n° ${v.sequence}` : 'Configuration locale'}>
+        <Section id="version" title={v.enabled && v.sequence > 0 ? `Configuration centrale n° ${v.sequence}` : 'Aucune configuration centrale'}>
           {!v.enabled && <p className="discret">Configuration centralisée désactivée : la box applique sa configuration locale.</p>}
           {v.enabled && v.sequence === 0 && (
             <p className="discret">
-              Aucune version reçue : l’entrée DICOM refuse tout envoi tant que la configuration centrale ne la décrit pas.
+              Aucune version reçue : l’entrée DICOM refuse tout envoi, rien n’est restitué et toutes les séries ont la
+              priorité 5, tant que le responsable n’a pas publié la configuration de la box.
             </p>
           )}
           {v.enabled && v.sequence > 0 && (
@@ -153,7 +154,7 @@ export function Configuration({ now }: { now: number }) {
           )}
           {v.enabled && (
             <p className="petit">
-              Priorité des séries : {v.priority ? 'règles centrales' : 'règles locales'} — appareils et routes DICOM :{' '}
+              Priorité des séries : {v.priority ? 'règles centrales' : 'aucune règle, priorité 5'} — appareils et routes DICOM :{' '}
               {v.devices ? 'configuration centrale' : 'aucun, entrée DICOM fermée'}.
             </p>
           )}
