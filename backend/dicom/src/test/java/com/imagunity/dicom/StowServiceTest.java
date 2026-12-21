@@ -276,7 +276,11 @@ class StowServiceTest {
         assertThat(refused.status()).as("aucune règle : rien d'accepté").isEqualTo(409);
         assertThat(refused.body()).contains("\"00081197\":{\"vr\":\"US\",\"Value\":[" + Status.ProcessingFailure + "]}")
                 .doesNotContain("00081199");
-        assertThat(post("IU_INCONNU", null, List.of(noRule)).status()).isEqualTo(409);
+        StowService.Response unknown = post("IU_INCONNU", null, List.of(noRule));
+        assertThat(unknown.status()).as("adresse erronée : dit une fois, sans lire les instances").isEqualTo(404);
+        assertThat(unknown.body()).contains("Destination DICOM inconnue : IU_INCONNU");
+        assertThat(post("IU\nFAUX", null, List.of(noRule)).body()).as("nettoyée pour la réponse et le journal")
+                .endsWith("IU?FAUX");
         try (var files = Files.walk(storage)) {
             assertThat(files.filter(p -> p.toString().endsWith(".part"))).as("aucun reste temporaire").isEmpty();
         }
@@ -309,6 +313,18 @@ class StowServiceTest {
         byte[] otherType = MultipartRelatedReaderTest.body("", List.of(ok), "text/plain");
         assertThat(stow.store("p", "IU_TO_B", null, TYPE, new ByteArrayInputStream(otherType)).body())
                 .contains("00081198");
+        // Métadonnées DICOM JSON : ce n'est pas une instance Part 10, refusée sans être écrite sur le disque.
+        DiskGuard.SpaceProbe untouched = () -> {
+            throw new AssertionError("partie de métadonnées traitée comme une instance");
+        };
+        scp.space(untouched, Long.MAX_VALUE);
+        byte[] metadata = MultipartRelatedReaderTest.body("", List.of(ok), "application/dicom+json");
+        StowService.Response json = stow.store("p", "IU_TO_B", null, TYPE, new ByteArrayInputStream(metadata));
+        assertThat(json.status()).isEqualTo(409);
+        assertThat(json.body()).contains("{\"00081197\":{\"vr\":\"US\",\"Value\":[" + Status.CannotUnderstand + "]}");
+        assertThat(stow.store("p", "IU_TO_B", null, "Multipart/Related ; type=\"application/dicom\"; boundary=x",
+                new ByteArrayInputStream("--x--".getBytes(StandardCharsets.UTF_8))).status())
+                .as("type reconnu quelle que soit la casse").isEqualTo(400);
     }
 
     @Test

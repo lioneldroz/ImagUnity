@@ -7,7 +7,9 @@ import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.dcm4che3.data.Tag;
 import org.dcm4che3.net.Status;
+import org.dcm4che3.util.TagUtils;
 
 /**
  * Réception STOW-RS (DICOMweb, PS3.18 § 10.5) : dépôt d'instances par HTTP, en plus du C-STORE.
@@ -18,12 +20,21 @@ import org.dcm4che3.net.Status;
  * désignée par l'URL ({@code /dicomweb/<AET>/studies}).
  *
  * <p>Réponse : DICOM JSON avec les instances acceptées (Referenced SOP Sequence) et refusées (Failed SOP Sequence,
- * avec la cause) ; code HTTP 200 si tout est accepté, 202 si une partie seulement, 409 si rien.
+ * avec la cause) ; code HTTP 200 si tout est accepté, 202 si une partie seulement, 409 si rien. Une destination
+ * inconnue est refusée d'emblée (404), sans lire les instances.
+ *
+ * <p>Le DICOM JSON est écrit directement : il ne contient que des UID déjà validés et des nombres.
  */
 public final class StowService {
 
     private static final System.Logger LOG = System.getLogger(StowService.class.getName());
     static final String DICOM = "application/dicom";
+
+    private static final String FAILED_SOP_SEQUENCE = TagUtils.toHexString(Tag.FailedSOPSequence);
+    private static final String REFERENCED_SOP_SEQUENCE = TagUtils.toHexString(Tag.ReferencedSOPSequence);
+    private static final String REFERENCED_SOP_CLASS_UID = TagUtils.toHexString(Tag.ReferencedSOPClassUID);
+    private static final String REFERENCED_SOP_INSTANCE_UID = TagUtils.toHexString(Tag.ReferencedSOPInstanceUID);
+    private static final String FAILURE_REASON = TagUtils.toHexString(Tag.FailureReason);
 
     private final DicomStoreScp scp;
 
@@ -51,7 +62,7 @@ public final class StowService {
      */
     public Response store(String source, String calledAet, String studyUid, String contentType, InputStream body)
             throws IOException {
-        if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("multipart/related")) {
+        if (contentType == null || !mediaType(contentType).equals("multipart/related")) {
             return error(415, "Type de contenu attendu : multipart/related; type=\"application/dicom\"");
         }
         String type = MultipartRelatedReader.parameter(contentType, "type");
@@ -71,6 +82,12 @@ public final class StowService {
             return error(503, "Entrée DICOM non démarrée (démarrage ou arrêt de la box) : réessayer dans quelques "
                     + "instants");
         }
+        if (!scp.knowsDestination(calledAet)) {
+            // Adresse erronée côté PACS : dit une fois, au lieu d'un refus par instance.
+            LOG.log(Level.WARNING, "STOW-RS de {0} vers une destination inconnue : {1}",
+                    DicomStoreScp.printable(source), DicomStoreScp.printable(calledAet));
+            return error(404, "Destination DICOM inconnue : " + DicomStoreScp.printable(calledAet));
+        }
         MultipartRelatedReader reader;
         try {
             reader = new MultipartRelatedReader(body, boundary);
@@ -82,55 +99,79 @@ public final class StowService {
         try {
             while (reader.next()) {
                 String partType = reader.headers().get("content-type");
-                if (partType != null && !partType.toLowerCase(Locale.ROOT).startsWith(DICOM)) {
-                    failed.add(item(null, null, Status.CannotUnderstand));
+                if (partType != null && !mediaType(partType).equals(DICOM)) {
+                    failed.add(failed(null, null, Status.CannotUnderstand));
                     continue;
                 }
                 try {
                     DicomStoreScp.Accepted accepted = scp.storePart10(source, calledAet, reader.body(), studyUid);
-                    referenced.add(item(accepted.sopClassUid(), accepted.sopInstanceUid(), null));
+                    referenced.add(referenced(accepted.sopClassUid(), accepted.sopInstanceUid()));
                 } catch (DicomStoreScp.Refused e) {
-                    failed.add(item(e.sopClassUid(), e.sopInstanceUid(), e.getStatus()));
+                    failed.add(failed(e.sopClassUid(), e.sopInstanceUid(), e.getStatus()));
                 }
             }
         } catch (IOException e) {
-            LOG.log(Level.WARNING, "Requête STOW-RS de {0} interrompue : {1}", source, e.getMessage());
+            LOG.log(Level.WARNING, "Requête STOW-RS de {0} interrompue : {1}", DicomStoreScp.printable(source),
+                    e.getMessage());
             if (referenced.isEmpty() && failed.isEmpty()) {
                 return error(400, "Corps multipart illisible : " + e.getMessage());
             }
-            failed.add(item(null, null, Status.ProcessingFailure));
+            failed.add(failed(null, null, Status.ProcessingFailure));
         }
         if (referenced.isEmpty() && failed.isEmpty()) {
             return error(400, "Aucune instance dans la requête");
         }
-        LOG.log(Level.INFO, "STOW-RS de {0} vers {1} : {2} instance(s) acceptée(s), {3} refusée(s)", source,
-                calledAet, referenced.size(), failed.size());
+        LOG.log(Level.INFO, "STOW-RS de {0} vers {1} : {2} instance(s) acceptée(s), {3} refusée(s)",
+                DicomStoreScp.printable(source), DicomStoreScp.printable(calledAet), referenced.size(), failed.size());
         int status = failed.isEmpty() ? 200 : referenced.isEmpty() ? 409 : 202;
-        StringBuilder json = new StringBuilder("{");
-        if (!failed.isEmpty()) {
-            json.append("\"00081198\":{\"vr\":\"SQ\",\"Value\":[").append(String.join(",", failed)).append("]}");
-        }
-        if (!referenced.isEmpty()) {
-            json.append(failed.isEmpty() ? "" : ",")
-                    .append("\"00081199\":{\"vr\":\"SQ\",\"Value\":[").append(String.join(",", referenced))
-                    .append("]}");
-        }
-        return new Response(status, "application/dicom+json", json.append('}').toString());
+        return new Response(status, "application/dicom+json", responseBody(referenced, failed));
     }
 
-    /** Élément de séquence : classe et instance SOP (si connues), cause d'échec (si refusée). */
+    /** Type de contenu sans ses paramètres, en minuscules : {@code application/dicom; x=y} → {@code application/dicom}. */
+    private static String mediaType(String contentType) {
+        int semicolon = contentType.indexOf(';');
+        return (semicolon < 0 ? contentType : contentType.substring(0, semicolon)).strip().toLowerCase(Locale.ROOT);
+    }
+
+    /** Corps DICOM JSON : séquence des instances refusées, puis celle des instances acceptées, si non vides. */
+    private static String responseBody(List<String> referenced, List<String> failed) {
+        List<String> sequences = new ArrayList<>();
+        if (!failed.isEmpty()) {
+            sequences.add(element(FAILED_SOP_SEQUENCE, "SQ", String.join(",", failed)));
+        }
+        if (!referenced.isEmpty()) {
+            sequences.add(element(REFERENCED_SOP_SEQUENCE, "SQ", String.join(",", referenced)));
+        }
+        return "{" + String.join(",", sequences) + "}";
+    }
+
+    /** Instance acceptée : classe et instance SOP. */
+    private static String referenced(String sopClassUid, String sopInstanceUid) {
+        return item(sopClassUid, sopInstanceUid, null);
+    }
+
+    /** Instance refusée : classe et instance SOP si elles ont pu être lues, et la cause. */
+    private static String failed(String sopClassUid, String sopInstanceUid, int failureReason) {
+        return item(sopClassUid, sopInstanceUid, failureReason);
+    }
+
     private static String item(String sopClassUid, String sopInstanceUid, Integer failureReason) {
         List<String> fields = new ArrayList<>();
         if (sopClassUid != null) {
-            fields.add("\"00081150\":{\"vr\":\"UI\",\"Value\":[\"" + sopClassUid + "\"]}");
+            fields.add(element(REFERENCED_SOP_CLASS_UID, "UI", "\"" + sopClassUid + "\""));
         }
         if (sopInstanceUid != null) {
-            fields.add("\"00081155\":{\"vr\":\"UI\",\"Value\":[\"" + sopInstanceUid + "\"]}");
+            fields.add(element(REFERENCED_SOP_INSTANCE_UID, "UI", "\"" + sopInstanceUid + "\""));
         }
         if (failureReason != null) {
-            fields.add("\"00081197\":{\"vr\":\"US\",\"Value\":[" + failureReason + "]}");
+            fields.add(element(FAILURE_REASON, "US", failureReason.toString()));
         }
         return "{" + String.join(",", fields) + "}";
+    }
+
+    /** Élément DICOM JSON : {@code "ggggeeee":{"vr":"VR","Value":[valeurs]}}. */
+    private static String element(String tag, String vr, String values) {
+        return "\"" + tag + "\":{\"vr\":\"" + vr + "\",\"Value\":[" + values + "]}";
     }
 
     private static Response error(int status, String message) {
