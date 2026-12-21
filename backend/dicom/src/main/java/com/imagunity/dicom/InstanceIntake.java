@@ -2,15 +2,12 @@ package com.imagunity.dicom;
 
 import com.imagunity.domain.exam.DicomUids;
 import com.imagunity.domain.exam.ReceivedInstance;
-import com.imagunity.rules.RoutingRule;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.function.Supplier;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.io.DicomInputStream;
@@ -27,31 +24,25 @@ final class InstanceIntake {
 
     private static final System.Logger LOG = System.getLogger(InstanceIntake.class.getName());
 
-    private final DicomInputConfig config;
     private final IncomingStore store;
     private final StudyAssembler assembler;
-    /** Règles de routage de la configuration centralisée, si elle en fixe ; sinon celles de la configuration locale. */
-    private final Supplier<Optional<List<RoutingRule>>> centralRouting;
 
-    InstanceIntake(DicomInputConfig config, IncomingStore store, StudyAssembler assembler,
-                   Supplier<Optional<List<RoutingRule>>> centralRouting) {
-        this.config = config;
+    InstanceIntake(IncomingStore store, StudyAssembler assembler) {
         this.store = store;
         this.assembler = assembler;
-        this.centralRouting = centralRouting;
     }
 
     /**
      * Contrôle une instance écrite dans {@code temp}, la range pour chaque partenaire et la rattache à son étude.
      * Refusée, elle est supprimée.
      *
-     * @param central       configuration centralisée lue pour cette instance
+     * @param central       entrée DICOM de la configuration centralisée, lue pour cette instance
      * @param source        émetteur, pour les journaux et le suivi
      * @param expectedStudy étude imposée (STOW-RS), ou {@code null}
      * @throws DicomServiceException si l'instance est refusée ; son statut DICOM donne la cause
      */
-    DicomStoreScp.Accepted accept(Optional<CentralInput> central, String source, String calledAet, Path temp,
-                                  String cuid, String iuid, String tsuid, String expectedStudy)
+    DicomStoreScp.Accepted accept(CentralInput central, String source, String calledAet, Path temp, String cuid,
+                                  String iuid, String tsuid, String expectedStudy)
             throws DicomServiceException {
         try {
             Attributes dataset;
@@ -103,30 +94,18 @@ final class InstanceIntake {
     }
 
     /**
-     * Partenaires d'une instance : ceux de la configuration centralisée si elle fixe l'entrée DICOM ; sinon celui de
-     * la route fixe, ou ceux de la première règle qui correspond.
+     * Partenaires d'une instance, d'après les routes de la configuration centralisée.
      *
-     * @throws DicomServiceException si aucune règle ne correspond : l'instance est refusée, le PACS la garde en échec
+     * @throws DicomServiceException si aucune route ne correspond, ou si une box désignée n'est pas encore appairée :
+     *                               l'instance est refusée, le PACS la garde en échec
      */
-    private List<String> destinations(Optional<CentralInput> central, String source, String calledAet,
-                                      Attributes dataset) throws DicomServiceException {
-        if (central.isPresent()) {
-            try {
-                return central.get().destinations(source, calledAet, dataset);
-            } catch (RouteRefusedException e) {
-                throw new DicomServiceException(Status.ProcessingFailure, e.getMessage());
-            }
+    private static List<String> destinations(CentralInput central, String source, String calledAet,
+                                             Attributes dataset) throws DicomServiceException {
+        try {
+            return central.destinations(source, calledAet, dataset);
+        } catch (RouteRefusedException e) {
+            throw new DicomServiceException(Status.ProcessingFailure, e.getMessage());
         }
-        Optional<String> fixed = config.destinationFor(calledAet);
-        if (fixed.isPresent()) {
-            return List.of(fixed.get());
-        }
-        List<RoutingRule> rules = centralRouting.get().orElse(config.rules());
-        RoutingRule rule = rules.stream().filter(r -> r.matches(dataset)).findFirst().orElseThrow(() ->
-                new DicomServiceException(Status.ProcessingFailure,
-                        "Aucune règle de routage ne correspond à cette instance"));
-        LOG.log(Level.DEBUG, "Règle de routage {0} appliquée", rule.name());
-        return rule.destinations();
     }
 
     /**

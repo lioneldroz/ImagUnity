@@ -143,7 +143,7 @@ function App() {
   }
   const conf = configuration.data
   if (conf && conf.refused > 0 && conf.refusal) {
-    messages.push({ key: 'refus', tone: 'warn', text: `La configuration n° ${conf.refused} a été refusée : ${conf.refusal}. ${conf.sequence > 0 ? `La n° ${conf.sequence} reste appliquée.` : 'La configuration locale reste appliquée.'} Le responsable le voit dans son interface.` })
+    messages.push({ key: 'refus', tone: 'warn', text: `La configuration n° ${conf.refused} a été refusée : ${conf.refusal}. ${conf.sequence > 0 ? `La n° ${conf.sequence} reste appliquée.` : 'Aucune configuration n’est appliquée : l’entrée DICOM reste fermée.'} Le responsable le voit dans son interface.` })
   }
 
   // Pastilles du menu.

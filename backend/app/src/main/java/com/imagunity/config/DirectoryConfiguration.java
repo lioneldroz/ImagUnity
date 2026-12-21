@@ -351,13 +351,13 @@ class DirectoryConfiguration {
     }
 
     /**
-     * Configuration centralisée : documents signés par le responsable, lus avec l'annuaire. Ses règles l'emportent
-     * sur les règles locales de priorité et de routage, sans redémarrage.
+     * Configuration centralisée : documents signés par le responsable, lus avec l'annuaire, appliqués sans
+     * redémarrage. Ses règles de priorité l'emportent sur les règles locales ; son bloc DICOM décrit seul l'entrée
+     * DICOM. L'ancien bloc de routage par champ ({@code routing}) n'est plus appliqué.
      */
     @Bean
     CentralRules centralRules(BoxIdentity identity, KeyFiles.OrganizationPublicKey key, LocalDirectory directory,
                               CentralConfigurationProperties properties, Clock clock, ReloadablePriority priority,
-                              org.springframework.beans.factory.ObjectProvider<com.imagunity.dicom.DicomStoreScp> scp,
                               Environment environment) {
         refuseRemovedSwitches(environment);
         CentralRules rules = new CentralRules(identity.boxId(), key.organization(), key.key(), properties.file(),
@@ -365,7 +365,6 @@ class DirectoryConfiguration {
                 .<java.util.Collection<String>>map(g -> g).orElse(java.util.List.of()));
         rules.load();
         priority.central(rules::priority);
-        scp.ifAvailable(s -> s.centralRouting(rules::routing));
         return rules;
     }
 

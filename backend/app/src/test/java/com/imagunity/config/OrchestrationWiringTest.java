@@ -51,9 +51,6 @@ class OrchestrationWiringTest {
         int port = freePort();
         registry.add("imagunity.dicom.port", () -> port);
         registry.add("imagunity.dicom.storage-dir", () -> dir.resolve("incoming").toString());
-        registry.add("imagunity.dicom.allowed-calling-aets[0]", () -> "ORTHANC_A");
-        registry.add("imagunity.dicom.routes[0].called-aet", () -> "IU_TO_B");
-        registry.add("imagunity.dicom.routes[0].destination", () -> "box-b");
         registry.add("imagunity.orchestration.outbox-dir", () -> dir.resolve("outbox").toString());
         registry.add("spring.datasource.url", () -> "jdbc:h2:mem:wiring-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
     }

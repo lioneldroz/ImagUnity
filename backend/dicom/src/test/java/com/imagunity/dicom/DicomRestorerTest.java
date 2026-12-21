@@ -51,8 +51,9 @@ class DicomRestorerTest {
     }
 
     private DicomStoreScp pacs(long minFreeSpace) throws IOException {
-        DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, Set.of("IMAGUNITY_B"),
-                Map.of("ORTHANC_B", "pacs"), dir.resolve("pacs"), Duration.ofMillis(300), minFreeSpace), received::add);
+        DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, dir.resolve("pacs"),
+                Duration.ofMillis(300), minFreeSpace), received::add);
+        scp.central(TestInput.of(Set.of("IMAGUNITY_B"), Map.of("ORTHANC_B", "pacs")).supplier());
         TestPorts.start(scp);
         return scp;
     }

@@ -39,6 +39,9 @@ class DicomStoreScpTest {
     Path storage;
 
     private int port;
+    /** Entrée DICOM de la configuration centrale, ici simulée : ORTHANC_A envoie à IU_TO_B, pour box-b. */
+    private static final TestInput INPUT = TestInput.of(Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b"));
+
     private DicomInputConfig config;
     private final BlockingQueue<ReceivedStudy> studies = new LinkedBlockingQueue<>();
     private DicomStoreScp scp;
@@ -47,9 +50,9 @@ class DicomStoreScpTest {
     @BeforeEach
     void setUp() throws IOException {
         port = freePort();
-        config = new DicomInputConfig("127.0.0.1", port, Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b"),
-                storage, Duration.ofMillis(400), 0);
+        config = new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMillis(400), 0);
         scp = new DicomStoreScp(config, studies::add);
+        scp.central(INPUT.supplier());
         TestPorts.start(scp);
         pacs = new TestScu("ORTHANC_A", port);
     }
@@ -117,6 +120,21 @@ class DicomStoreScpTest {
     }
 
     @Test
+    void refusesEverythingUntilTheCentralConfigurationDescribesTheInput() throws Exception {
+        scp.central(java.util.Optional::empty);
+
+        assertThat(scp.configured()).isFalse();
+        assertThat(scp.knowsDestination("IU_TO_B")).isFalse();
+        assertThatThrownBy(() -> pacs.echo("IU_TO_B"))
+                .as("refus temporaire : le PACS réessaiera").isInstanceOf(AAssociateRJ.class)
+                .satisfies(e -> assertThat(((AAssociateRJ) e).getResult())
+                        .isEqualTo(AAssociateRJ.RESULT_REJECTED_TRANSIENT));
+
+        scp.central(INPUT.supplier());
+        assertThat(pacs.echo("IU_TO_B")).as("configuration arrivée, sans redémarrage").isEqualTo(Status.Success);
+    }
+
+    @Test
     void rejectsInstanceWhoseUidDoesNotMatchTheCommand() throws Exception {
         int status = pacs.storeWithCommandUid("IU_TO_B", TestDatasets.ct(STUDY, SERIES_1, "2.25.1001.1.1"),
                 "2.25.9999");
@@ -164,9 +182,9 @@ class DicomStoreScpTest {
     @Test
     void refusesInstancesWhenDiskSpaceIsLow() throws Exception {
         scp.stop();
-        var tightConfig = new DicomInputConfig("127.0.0.1", port, Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b"),
-                storage, Duration.ofMillis(400), Long.MAX_VALUE);
+        var tightConfig = new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMillis(400), Long.MAX_VALUE);
         scp = new DicomStoreScp(tightConfig, studies::add);
+        scp.central(INPUT.supplier());
         TestPorts.start(scp);
 
         List<Integer> statuses = pacs.store("IU_TO_B", List.of(TestDatasets.ct(STUDY, SERIES_1, "2.25.1001.1.1")));
@@ -178,6 +196,7 @@ class DicomStoreScpTest {
     void enforcesSourceAddressesAndInstanceSize() throws Exception {
         scp.stop();
         scp = new DicomStoreScp(config, studies::add);
+        scp.central(INPUT.supplier());
         scp.limits(new DicomStoreScp.Limits(300, 4, Duration.ofSeconds(30), Duration.ofSeconds(5),
                 Set.of("127.0.0.0/8")));
         TestPorts.start(scp);
@@ -187,6 +206,7 @@ class DicomStoreScpTest {
 
         scp.stop();
         scp = new DicomStoreScp(config, studies::add);
+        scp.central(INPUT.supplier());
         scp.limits(new DicomStoreScp.Limits(1L << 30, 4, Duration.ofSeconds(30), Duration.ofSeconds(5),
                 Set.of("10.20.0.0/16", "fd00::/8")));
         TestPorts.start(scp);
@@ -242,6 +262,7 @@ class DicomStoreScpTest {
         assertThat(studies).isEmpty();
 
         scp = new DicomStoreScp(config, studies::add);
+        scp.central(INPUT.supplier());
         TestPorts.start(scp);
 
         ReceivedStudy study = studies.poll(5, TimeUnit.SECONDS);
@@ -271,9 +292,9 @@ class DicomStoreScpTest {
     @Test
     void reportsStudiesInProgress() throws Exception {
         scp.stop();
-        var slowConfig = new DicomInputConfig("127.0.0.1", port, Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b"),
-                storage, Duration.ofMinutes(5), 0);
+        var slowConfig = new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMinutes(5), 0);
         scp = new DicomStoreScp(slowConfig, studies::add);
+        scp.central(INPUT.supplier());
         TestPorts.start(scp);
 
         pacs.store("IU_TO_B", List.of(TestDatasets.ct(STUDY, SERIES_1, "2.25.1001.1.1")));
@@ -294,8 +315,8 @@ class DicomStoreScpTest {
     @Test
     void failedStartCanBeRetried() throws Exception {
         try (java.net.ServerSocket taken = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
-            var busy = new DicomStoreScp(new DicomInputConfig("127.0.0.1", taken.getLocalPort(), Set.of("ORTHANC_A"),
-                    Map.of("IU_TO_B", "box-b"), storage.resolve("busy"), Duration.ofMillis(400), 0), studies::add);
+            var busy = new DicomStoreScp(new DicomInputConfig("127.0.0.1", taken.getLocalPort(),
+                    storage.resolve("busy"), Duration.ofMillis(400), 0), studies::add);
 
             org.assertj.core.api.Assertions.assertThatThrownBy(busy::start).isInstanceOf(IOException.class);
             busy.stop(); // déjà libéré par l'échec : sans effet
@@ -314,9 +335,9 @@ class DicomStoreScpTest {
     @Test
     void listensOnAllInterfacesWithoutBindAddress() throws Exception {
         scp.stop();
-        var anyConfig = new DicomInputConfig(" ", port, Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b"),
-                storage, Duration.ofMillis(400), 0);
+        var anyConfig = new DicomInputConfig(" ", port, storage, Duration.ofMillis(400), 0);
         scp = new DicomStoreScp(anyConfig, studies::add);
+        scp.central(INPUT.supplier());
         TestPorts.start(scp);
 
         assertThat(pacs.echo("IU_TO_B")).isEqualTo(Status.Success);
@@ -328,9 +349,8 @@ class DicomStoreScpTest {
         scp.stop();
         assertThat(studies).isEmpty();
 
-        var otherRoutes = new DicomInputConfig("127.0.0.1", port, Set.of("ORTHANC_A"), Map.of("IU_TO_C", "box-c"),
-                storage, Duration.ofMillis(400), 0);
-        scp = new DicomStoreScp(otherRoutes, studies::add);
+        scp = new DicomStoreScp(config, studies::add);
+        scp.central(TestInput.of(Set.of("ORTHANC_A"), Map.of("IU_TO_C", "box-c")).supplier());
         TestPorts.start(scp);
 
         assertThat(studies.poll(1, TimeUnit.SECONDS)).isNull();
@@ -361,6 +381,7 @@ class DicomStoreScpTest {
                 Thread.currentThread().interrupt();
             }
         });
+        scp.central(INPUT.supplier());
         TestPorts.start(scp);
         return scp;
     }

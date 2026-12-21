@@ -21,7 +21,8 @@ import org.dcm4che3.util.TagUtils;
  *
  * <p>Réponse : DICOM JSON avec les instances acceptées (Referenced SOP Sequence) et refusées (Failed SOP Sequence,
  * avec la cause) ; code HTTP 200 si tout est accepté, 202 si une partie seulement, 409 si rien. Une destination
- * inconnue est refusée d'emblée (404), sans lire les instances.
+ * inconnue est refusée d'emblée (404), sans lire les instances ; une entrée que la configuration centrale ne décrit
+ * pas encore aussi (503, à réessayer).
  *
  * <p>Le DICOM JSON est écrit directement : il ne contient que des UID déjà validés et des nombres.
  */
@@ -81,6 +82,10 @@ public final class StowService {
             // soit prête, et encore après sa fermeture. Rien n'est lu ni écrit ; le PACS réessaiera.
             return error(503, "Entrée DICOM non démarrée (démarrage ou arrêt de la box) : réessayer dans quelques "
                     + "instants");
+        }
+        if (!scp.configured()) {
+            // Pas encore de configuration centrale de l'entrée DICOM : le PACS réessaiera quand elle sera arrivée.
+            return error(503, "Entrée DICOM pas encore décrite par la configuration centrale : réessayer plus tard");
         }
         if (!scp.knowsDestination(calledAet)) {
             // Adresse erronée côté PACS : dit une fois, au lieu d'un refus par instance.

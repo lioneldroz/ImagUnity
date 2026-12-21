@@ -12,7 +12,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
@@ -35,19 +34,20 @@ class InstanceIntakeTest {
     @TempDir
     Path storage;
 
+    /** Entrée DICOM de la configuration centrale, simulée : IU_TO_B pour box-b, scanners sur IU_AUTO pour box-c. */
+    private static final TestInput INPUT = TestInput.of(Set.of(), Map.of("IU_TO_B", "box-b"))
+            .routing("IU_AUTO", new RoutingRule("ct", Map.of("Modality", "CT"), List.of("box-c")));
+
     private IncomingStore store;
     private StudyAssembler assembler;
     private InstanceIntake intake;
 
     @BeforeEach
     void setUp() throws IOException {
-        DicomInputConfig config = new DicomInputConfig(null, 11112, Set.of(), Map.of("IU_TO_B", "box-b"), storage,
-                Duration.ofMinutes(1), 0, "IU_AUTO", List.of(
-                        new RoutingRule("ct", Map.of("Modality", "CT"), List.of("box-c"))));
         store = new IncomingStore(storage);
         store.initialize();
         assembler = new StudyAssembler(Clock.systemUTC(), Duration.ofMinutes(1), study -> { });
-        intake = new InstanceIntake(config, store, assembler, Optional::empty);
+        intake = new InstanceIntake(store, assembler);
     }
 
     /** Instance écrite dans un fichier temporaire, comme à la fin d'une réception. */
@@ -59,7 +59,7 @@ class InstanceIntakeTest {
         return temp;
     }
 
-    private DicomStoreScp.Accepted accept(Optional<CentralInput> central, String calledAet, Path temp,
+    private DicomStoreScp.Accepted accept(CentralInput central, String calledAet, Path temp,
                                           String expectedStudy) throws DicomServiceException {
         return intake.accept(central, "ORTHANC_A", calledAet, temp, UID.CTImageStorage, SOP,
                 UID.ExplicitVRLittleEndian, expectedStudy);
@@ -69,7 +69,7 @@ class InstanceIntakeTest {
     void fixedRoutePlacesTheInstanceForItsPartner() throws Exception {
         Path temp = received(TestDatasets.ct(STUDY, SERIES, SOP));
 
-        DicomStoreScp.Accepted accepted = accept(Optional.empty(), "IU_TO_B", temp, null);
+        DicomStoreScp.Accepted accepted = accept(INPUT, "IU_TO_B", temp, null);
 
         assertThat(accepted.destinations()).containsExactly("box-b");
         assertThat(accepted.studyUid()).isEqualTo(STUDY);
@@ -80,10 +80,10 @@ class InstanceIntakeTest {
 
     @Test
     void routingRulesAndCentralInputChooseThePartners() throws Exception {
-        assertThat(accept(Optional.empty(), "IU_AUTO", received(TestDatasets.ct(STUDY, SERIES, SOP)), null)
-                .destinations()).as("règle de routage locale").containsExactly("box-c");
+        assertThat(accept(INPUT, "IU_AUTO", received(TestDatasets.ct(STUDY, SERIES, SOP)), null)
+                .destinations()).as("règle de routage").containsExactly("box-c");
 
-        DicomStoreScp.Accepted both = accept(Optional.of(central(List.of("box-d", "box-e", "box-d"))), "IU_CENTRAL",
+        DicomStoreScp.Accepted both = accept(central(List.of("box-d", "box-e", "box-d")), "IU_CENTRAL",
                 received(TestDatasets.ct(STUDY, SERIES, SOP)), null);
 
         assertThat(both.destinations()).as("sans doublon").containsExactly("box-d", "box-e");
@@ -98,11 +98,11 @@ class InstanceIntakeTest {
         Attributes otherClass = TestDatasets.ct(STUDY, SERIES, SOP);
         otherClass.setString(Tag.SOPClassUID, VR.UI, UID.MRImageStorage);
 
-        assertRefused(Optional.empty(), "IU_AUTO", mr, null, Status.ProcessingFailure, "Aucune règle");
-        assertRefused(Optional.empty(), "IU_TO_B", otherClass, null, Status.CannotUnderstand, "SOP Class UID");
-        assertRefused(Optional.empty(), "IU_TO_B", TestDatasets.ct(STUDY, SERIES, SOP), "2.25.9",
+        assertRefused(INPUT, "IU_AUTO", mr, null, Status.ProcessingFailure, "Aucune règle");
+        assertRefused(INPUT, "IU_TO_B", otherClass, null, Status.CannotUnderstand, "SOP Class UID");
+        assertRefused(INPUT, "IU_TO_B", TestDatasets.ct(STUDY, SERIES, SOP), "2.25.9",
                 DicomStoreScp.STUDY_MISMATCH, "autre étude");
-        assertRefused(Optional.of(central(List.of())), "IU_CENTRAL", TestDatasets.ct(STUDY, SERIES, SOP), null,
+        assertRefused(central(List.of()), "IU_CENTRAL", TestDatasets.ct(STUDY, SERIES, SOP), null,
                 Status.ProcessingFailure, "Aucun partenaire");
         assertThat(assembler.pendingStudies()).isZero();
     }
@@ -113,13 +113,13 @@ class InstanceIntakeTest {
         Files.createDirectories(storage.resolve("IU_CENTRAL"));
         Files.writeString(storage.resolve("IU_CENTRAL/box-e"), "pas un dossier");
 
-        assertRefused(Optional.of(central(List.of("box-d", "box-e"))), "IU_CENTRAL",
+        assertRefused(central(List.of("box-d", "box-e")), "IU_CENTRAL",
                 TestDatasets.ct(STUDY, SERIES, SOP), null, Status.ProcessingFailure, null);
         assertThat(store.finalPath("IU_CENTRAL", "box-d", STUDY, SERIES, SOP)).doesNotExist();
         assertThat(assembler.pendingStudies()).isZero();
     }
 
-    private void assertRefused(Optional<CentralInput> central, String calledAet, Attributes dataset,
+    private void assertRefused(CentralInput central, String calledAet, Attributes dataset,
                                String expectedStudy, int status, String message) throws IOException {
         Path temp = received(dataset);
         assertThatThrownBy(() -> accept(central, calledAet, temp, expectedStudy))

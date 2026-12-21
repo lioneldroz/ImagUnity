@@ -8,27 +8,8 @@ imagunity:
     storage-dir: ${IMAGUNITY_DATA_DIR:./data}/incoming
     study-idle-timeout: 30s
     min-free-space: 1GB
-    # Émetteurs locaux autorisés (PACS, stations). Liste vide : toute association est refusée.
-    allowed-calling-aets: []
-    # Destinations DICOM : envoyer à called-aet, c'est désigner le partenaire destination.
-    # Exemple :
-    # routes:
-    #   - called-aet: IU_TO_B
-    #     destination: box-b
-    routes: []
-    # Routage par champ DICOM : sur routing-aet, le partenaire est choisi par la première règle qui correspond
-    # (motifs * et ?, ! pour la négation, casse ignorée) ; sans règle correspondante, l'instance est refusée.
-    # Exemple :
-    # routing-aet: IU_AUTO
-    # rules:
-    #   - name: scanner-urgences
-    #     when: {Modality: CT, InstitutionName: "CHU*"}
-    #     to: [box-b]
-    #   - name: irm
-    #     when: {Modality: MR}
-    #     to: [box-b, box-c]
-    routing-aet: ${IMAGUNITY_DICOM_ROUTING_AET:}
-    rules: []
+    # Émetteurs, AET appelés et routes : configuration centrale (docs/reference/configuration-centralisee.md, § 11).
+    # Tant qu'elle ne décrit pas l'entrée DICOM, la box refuse toute association et tout dépôt STOW-RS.
   # Réception DICOMweb STOW-RS (POST /dicomweb/<AET>/studies) : compte du PACS, distinct du compte opérateur.
   # Sans mot de passe, la réception STOW-RS est fermée.
   dicomweb:

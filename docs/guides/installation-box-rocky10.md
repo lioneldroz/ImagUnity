@@ -188,15 +188,15 @@ Tout se règle dans `/etc/imagunity/box.env`, au format systemd : une variable p
 | `SERVER_ADDRESS`, `IMAGUNITY_DICOM_BIND_ADDRESS` | Adresse IP de la box sur le réseau de l'établissement. Rien n'écoute ailleurs | `192.168.1.78` |
 | `IMAGUNITY_HTTP_PORT`, `IMAGUNITY_DICOM_PORT` | Ports de l'API et de l'entrée DICOM | `8080`, `11112` |
 | `IMAGUNITY_CONSOLE_PASSWORD` | Mot de passe de l'opérateur, haché (voir ci-dessous) | `'{bcrypt}$2y$10$…'` |
-| `IMAGUNITY_DICOM_ALLOWED_CALLING_AETS` | AET des PACS autorisés à envoyer | `PACS_CHU` |
 | `IMAGUNITY_DICOM_LIMITS_ALLOWED_SOURCES` | Adresses ou réseaux autorisés à ouvrir une association DICOM | `192.168.1.10` |
-| `IMAGUNITY_DICOM_ROUTES_0_CALLED_AET`, `…_DESTINATION` | Destination DICOM à déclarer dans le PACS, et partenaire désigné | `IU_TO_B`, `box-b` |
 | `IMAGUNITY_PACS_HOST`, `…_PORT`, `…_AET`, `IMAGUNITY_BOX_AET` | Restitution des examens reçus au PACS | `192.168.1.10`, `104`, `PACS_CHU`, `IMAGUNITY` |
 | `IMAGUNITY_DIRECTORY_URL`, `IMAGUNITY_IU_RELAY` | Site central | `https://annuaire.exemple.org`, `https://relais.exemple.org` |
 | `IMAGUNITY_DIRECTORY_ORGANIZATION_CODE` | Empreinte du responsable | `XXXX-…` |
 | `IMAGUNITY_DIRECTORY_ENROLLMENT_CODE` | Code d'enrôlement donné par le responsable pour cette box (§ 9) | `2YFL-IRQX-LJOW-27MG-H45K` |
 | `IMAGUNITY_RELEASE_CODE` | Empreinte de l'éditeur | `XXXX-…` |
 | `IMAGUNITY_UPDATE_URL` | Canal de mises à jour : `pilote` ou `general` | `https://annuaire.exemple.org/mises-a-jour/general/` |
+
+Les PACS et modalités qui envoient à la box, les AET qu'elle accepte et ses routes ne se règlent pas ici : le responsable les publie dans la configuration centrale de la box ([configuration centralisée, § 11](../reference/configuration-centralisee.md#11-nœuds-et-routes-dicom)). Tant qu'elle n'est pas publiée, la box refuse tout envoi.
 
 Les autres réglages sont décrits dans les guides par sujet :
 - routage par champ DICOM : [routage DICOM](../reference/routage-dicom.md) ;
@@ -351,7 +351,7 @@ Une mise à jour de Java ne prend effet qu'au redémarrage de la box. La mise à
 | `Retour en arrière refusé` | Une version plus ancienne que la dernière exécutée a été remise en place : attendre une version plus récente |
 | Refus `401` du relais au-delà de 5 minutes après la publication | Entrée pas publiée, ou empreinte du responsable différente dans `box.env` |
 | `PKIX path building failed` dans le journal | Le site central a une autorité interne non importée (§ 5), ou `IMAGUNITY_JAVA_OPTS` n'est pas décommentée |
-| Le PACS est refusé à l'association | AET absent de `IMAGUNITY_DICOM_ALLOWED_CALLING_AETS`, adresse hors de `…_ALLOWED_SOURCES`, ou pare-feu |
+| Le PACS est refusé à l'association | Configuration DICOM de la box pas encore publiée par le responsable, PACS absent de ses nœuds sources (ou d'une autre adresse que celle déclarée), adresse hors de `…_ALLOWED_SOURCES`, ou pare-feu |
 | `Le TPM refuse de desceller…` | L'état de démarrage a changé (micrologiciel, noyau) : voir [clés et TPM](../reference/cles-tpm.md) |
 | La box ne démarre pas après une mise à jour | `journalctl -u imagunity-box -b`. L'alerte a été déclenchée ; l'éditeur publie une version corrigée |
 | `Interactive authentication required` dans `journalctl -u imagunity-box-maj` | Règle polkit absente ou polkit non installé : `dnf -y install polkit`, puis relancer `installer.sh` |

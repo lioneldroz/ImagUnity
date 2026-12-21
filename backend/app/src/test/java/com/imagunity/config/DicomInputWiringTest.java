@@ -33,9 +33,6 @@ class DicomInputWiringTest {
         registry.add("imagunity.dicom.storage-dir", () -> storage.toString());
         registry.add("imagunity.dicom.study-idle-timeout", () -> "5s");
         registry.add("imagunity.dicom.min-free-space", () -> "10MB");
-        registry.add("imagunity.dicom.allowed-calling-aets[0]", () -> "ORTHANC_A");
-        registry.add("imagunity.dicom.routes[0].called-aet", () -> "IU_TO_B");
-        registry.add("imagunity.dicom.routes[0].destination", () -> "box-b");
     }
 
     @Autowired
@@ -49,8 +46,7 @@ class DicomInputWiringTest {
         DicomInputConfig config = properties.toConfig();
 
         assertThat(config.port()).isEqualTo(PORT);
-        assertThat(config.allowedCallingAets()).containsExactly("ORTHANC_A");
-        assertThat(config.destinationFor("IU_TO_B")).contains("box-b");
+        assertThat(config.bindAddress()).isEqualTo("127.0.0.1");
         assertThat(config.studyIdleTimeout()).isEqualTo(Duration.ofSeconds(5));
         assertThat(config.minFreeSpace()).isEqualTo(10L * 1024 * 1024);
         assertThat(scp.studyIdleTimeout()).isEqualTo(Duration.ofSeconds(5));

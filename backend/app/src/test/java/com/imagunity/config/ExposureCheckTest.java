@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.util.unit.DataSize;
@@ -13,8 +11,8 @@ import org.springframework.util.unit.DataSize;
 class ExposureCheckTest {
 
     private static DicomProperties dicom(boolean enabled, String bindAddress) {
-        return new DicomProperties(enabled, bindAddress, 11112, Set.of(), List.of(), Path.of("in"),
-                Duration.ofSeconds(30), DataSize.ofGigabytes(1));
+        return new DicomProperties(enabled, bindAddress, 11112, Path.of("in"), Duration.ofSeconds(30),
+                DataSize.ofGigabytes(1));
     }
 
     @Test
