@@ -201,6 +201,11 @@ class CentralInputTest {
         router.set(Optional.of((origin, ds) -> List.of()));
         assertThatThrownBy(() -> restorer.restore(boxB, study, instances))
                 .hasMessageContaining("Aucune destination de restitution");
+        // Une seule instance sans destination suffit : rien n'est envoyé, pas même les autres.
+        router.set(Optional.of((origin, ds) -> "MR".equals(ds.getString(Tag.Modality)) ? List.of() : List.of(toNord)));
+        assertThatThrownBy(() -> restorer.restore(boxB, study, instances))
+                .isInstanceOf(DicomValidationException.class)
+                .hasMessageContaining("Aucune destination de restitution pour l'instance " + study + ".2.1");
         assertThat(((DicomRestorer.Router) (origin, ds) -> List.of()).describe(toNord))
                 .isEqualTo("PACS_NORD (127.0.0.1:" + nordPort + ")");
         assertThat(nord.poll(500, TimeUnit.MILLISECONDS)).as("rien de plus").isNull();
