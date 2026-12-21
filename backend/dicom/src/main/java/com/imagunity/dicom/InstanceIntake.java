@@ -113,7 +113,7 @@ final class InstanceIntake {
         if (central.isPresent()) {
             try {
                 return central.get().destinations(source, calledAet, dataset);
-            } catch (IllegalArgumentException e) {
+            } catch (RouteRefusedException e) {
                 throw new DicomServiceException(Status.ProcessingFailure, e.getMessage());
             }
         }

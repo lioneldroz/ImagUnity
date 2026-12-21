@@ -144,11 +144,6 @@ class DicomStoreScpTest {
             public List<String> destinations(String source, String calledAet, Attributes dataset) {
                 return List.of();
             }
-
-            @Override
-            public String describe() {
-                return "sans partenaire";
-            }
         }));
 
         assertThat(pacs.store("IU_TO_B", List.of(TestDatasets.ct(STUDY, SERIES_1, "2.25.1001.1.1"))))

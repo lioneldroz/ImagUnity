@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.dicom.CentralInput;
 import com.imagunity.dicom.DicomValidationException;
 import com.imagunity.dicom.RestoreConfig;
+import com.imagunity.dicom.RouteRefusedException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.EntryVerifier;
@@ -171,12 +172,12 @@ class CentralDicomTest {
         assertThat(input.calledKnown("IMAGUNITY_NORD")).isTrue();
         assertThat(input.calledKnown("IU_TO_C")).isTrue();
         assertThat(input.calledKnown("LOCAL")).isFalse();
-        assertThat(input.describe()).contains("3 nœud(s)");
 
         assertThatThrownBy(() -> input.destinations("CT_URG", "IMAGUNITY_NORD", modality("CT")))
+                .isInstanceOf(RouteRefusedException.class)
                 .hasMessageContaining("« Hôpital Sud — Imagerie »").hasMessageContaining("pas encore appairée");
         assertThatThrownBy(() -> input.destinations("CT_URG", "IMAGUNITY_NORD", modality("MR")))
-                .hasMessageContaining("Aucune route sortante");
+                .isInstanceOf(RouteRefusedException.class).hasMessageContaining("Aucune route sortante");
         peers.add(new Peer("hopital-sud", 7, "Sud", clock.now).boundTo(B));
         peers.add(new Peer("moi-meme", 8, "Nord", clock.now).boundTo(SELF));
         assertThat(input.destinations("CT_URG", "IMAGUNITY_NORD", modality("CT")))
