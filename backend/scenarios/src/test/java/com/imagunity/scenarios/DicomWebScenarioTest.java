@@ -27,6 +27,7 @@ class DicomWebScenarioTest {
         bench.enroll(a);
         bench.enroll(b);
         bench.pair(a, b, "box-b");
+        bench.configure();
     }
 
     @AfterAll

@@ -12,11 +12,12 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Scénarios de routage et d'entrée DICOM, avec trois établissements : A envoie, B et C reçoivent.
+ * Routes et émetteurs viennent de la configuration centrale de chaque box ({@link Bench#configure()}).
  *
  * <ul>
  *   <li>destination DICOM fixe ({@code IU_TO_B}, {@code IU_TO_C}) ;</li>
  *   <li>routage par champ DICOM sur {@code IU_AUTO} : scanner du CHU vers B, IRM vers B et C, le reste refusé ;</li>
- *   <li>émetteur non déclaré, destination inconnue, partenaire jamais appairé : refus, rien ne part.</li>
+ *   <li>émetteur non déclaré, destination inconnue, box jamais appairée : refus, rien ne part.</li>
  * </ul>
  */
 class RoutingScenarioTest {
@@ -42,6 +43,7 @@ class RoutingScenarioTest {
         bench.enroll(c);
         bench.pair(a, b, "box-b");
         bench.pair(a, c, "box-c");
+        bench.configure();
     }
 
     @AfterAll
@@ -121,14 +123,13 @@ class RoutingScenarioTest {
     }
 
     @Test
-    void aDestinationWhosePartnerWasNeverPairedFailsWithAClearReason() throws Exception {
+    void aDestinationWhoseBoxWasNeverPairedIsRefusedAtTheDicomInput() throws Exception {
         Studies.Study study = Studies.ct(1, 1);
 
-        // IU_TO_D est déclarée, mais aucune box « box-d » n'a été appairée : l'examen est reçu, le transfert échoue.
-        assertThat(a.cstore("IU_TO_D", study)).containsOnly(0);
+        // IU_TO_D désigne une box qui n'existe pas : jamais appairée, l'instance est refusée et rien ne part.
+        assertThat(a.cstore("IU_TO_D", study)).as("C-STORE refusé").doesNotContain(0);
 
-        Bench.await(() -> "FAILED".equals(a.sentState(study.uid())), "transfert vers box-d en échec");
-        assertThat(a.sentTransfer(study.uid()).orElseThrow().path("errorMessage").asString())
-                .contains("Partenaire non appairé").contains("box-d");
+        Bench.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert vers une box jamais appairée",
+                Duration.ofSeconds(2));
     }
 }

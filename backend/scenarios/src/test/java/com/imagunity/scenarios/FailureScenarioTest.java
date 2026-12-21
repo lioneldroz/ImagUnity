@@ -27,6 +27,7 @@ class FailureScenarioTest {
         bench.enroll(a);
         bench.enroll(b);
         bench.pair(a, b, "box-b");
+        bench.configure();
     }
 
     /** Chaque scénario rétablit ce qu'il a cassé, même en échec : les suivants partent d'un banc sain. */

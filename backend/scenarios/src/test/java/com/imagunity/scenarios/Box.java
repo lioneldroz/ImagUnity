@@ -31,10 +31,11 @@ import tools.jackson.databind.JsonNode;
 final class Box implements AutoCloseable {
 
     /**
-     * Configuration d'une box.
+     * Configuration d'une box. Ses routes partent dans sa configuration centrale ({@link Bench#configure()}), qui
+     * désigne les box destinataires par leur nom dans le banc.
      *
      * @param name        nom de la box (et AET de son PACS : {@code PACS_<NOM>})
-     * @param routes      destinations DICOM : AET appelé → partenaire destinataire
+     * @param routes      destinations DICOM : AET appelé → box destinataire
      * @param routingAet  destination DICOM routée par les champs DICOM ({@code null} : aucune)
      * @param rules       règles de routage par champ DICOM, sur {@code routingAet}
      * @param maxPartSize taille maximale d'un paquet (petite : examen découpé en plusieurs paquets)
@@ -60,7 +61,7 @@ final class Box implements AutoCloseable {
         }
     }
 
-    /** Règle de routage : champs DICOM qui doivent tous correspondre → partenaires. */
+    /** Règle de routage : champs DICOM qui doivent tous correspondre → box destinataires. */
     record Rule(String name, Map<String, String> and, List<String> to) {
     }
 
@@ -85,6 +86,11 @@ final class Box implements AutoCloseable {
         return "PACS_" + spec.name().toUpperCase(Locale.ROOT).replace('-', '_');
     }
 
+    /** AET de la box : appelé par son PACS, et sous lequel elle lui restitue les examens. */
+    String aet() {
+        return "IU_" + pacsAet().substring("PACS_".length());
+    }
+
     /** Démarre la box (ou la redémarre après {@link #stop()}, avec son état). */
     void start() {
         if (context != null) {
@@ -106,22 +112,17 @@ final class Box implements AutoCloseable {
                 "--server.port=" + (url == null ? 0 : url.getPort()), "--server.address=127.0.0.1",
                 "--spring.datasource.url=jdbc:h2:file:" + dataDir.resolve("imagunity"),
                 "--imagunity.box.name=" + spec.name(),
-                // Entrée DICOM
+                // Entrée DICOM (émetteurs, routes et PACS de restitution : configuration centrale, Bench#configure)
                 "--imagunity.dicom.bind-address=127.0.0.1",
                 "--imagunity.dicom.port=" + dicomPort,
                 "--imagunity.dicom.storage-dir=" + dataDir.resolve("incoming"),
                 "--imagunity.dicom.study-idle-timeout=1s",
                 "--imagunity.dicom.min-free-space=1MB",
-                "--imagunity.dicom.allowed-calling-aets[0]=" + pacsAet(),
                 "--imagunity.dicomweb.user=" + Bench.DICOMWEB_USER,
                 "--imagunity.dicomweb.password=" + Bench.DICOMWEB_PASSWORD,
                 // Envoi et restitution
                 "--imagunity.orchestration.outbox-dir=" + dataDir.resolve("outbox"),
                 "--imagunity.orchestration.max-part-size=" + spec.maxPartSize(),
-                "--imagunity.restore.pacs-host=127.0.0.1",
-                "--imagunity.restore.pacs-port=" + pacs.port,
-                "--imagunity.restore.pacs-aet=" + pacsAet(),
-                "--imagunity.restore.box-aet=IU_" + pacsAet().substring("PACS_".length()),
                 "--imagunity.restore.inbox-dir=" + dataDir.resolve("inbox"),
                 // Console
                 "--imagunity.console.user=" + Bench.CONSOLE_USER,
@@ -141,26 +142,6 @@ final class Box implements AutoCloseable {
                 "--imagunity.transport.iu.state-dir=" + dataDir.resolve("iu"),
                 "--imagunity.transport.iu.chunk-size=256KB",
                 "--spring.lifecycle.timeout-per-shutdown-phase=5s"));
-        int i = 0;
-        for (Map.Entry<String, String> route : spec.routes().entrySet()) {
-            args.add("--imagunity.dicom.routes[" + i + "].called-aet=" + route.getKey());
-            args.add("--imagunity.dicom.routes[" + i + "].destination=" + route.getValue());
-            i++;
-        }
-        if (spec.routingAet() != null) {
-            args.add("--imagunity.dicom.routing-aet=" + spec.routingAet());
-            for (int r = 0; r < spec.rules().size(); r++) {
-                Rule rule = spec.rules().get(r);
-                args.add("--imagunity.dicom.rules[" + r + "].name=" + rule.name());
-                for (Map.Entry<String, String> field : rule.and().entrySet()) {
-                    // Clé entre crochets : la casse du mot-clé DICOM est gardée telle quelle.
-                    args.add("--imagunity.dicom.rules[" + r + "].and[" + field.getKey() + "]=" + field.getValue());
-                }
-                for (int t = 0; t < rule.to().size(); t++) {
-                    args.add("--imagunity.dicom.rules[" + r + "].to[" + t + "]=" + rule.to().get(t));
-                }
-            }
-        }
         context = new SpringApplicationBuilder(BoxApplication.class).run(args.toArray(String[]::new));
         url = Bench.url(context);
         boxId = UUID.fromString(Bench.json(get("/api/v1/directory").body()).path("boxId").asString());
@@ -210,6 +191,11 @@ final class Box implements AutoCloseable {
     Optional<JsonNode> directoryView(UUID other) {
         return stream(getJson("/api/v1/directory").path("boxes"))
                 .filter(b -> other.toString().equals(b.path("boxId").asString())).findFirst();
+    }
+
+    /** Numéro de la configuration centrale que la box applique (0 : aucune). */
+    long configurationSequence() {
+        return getJson("/api/v1/configuration").path("sequence").asLong();
     }
 
     /** Vrai si un partenaire de cette box est lié (poignée de main signée) à la box {@code other}. */
