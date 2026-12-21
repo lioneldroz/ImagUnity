@@ -30,6 +30,8 @@ import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -67,10 +69,46 @@ class OrchestrationConfiguration {
         return Executors.newSingleThreadExecutor(Thread.ofPlatform().name("orchestrateur").daemon().factory());
     }
 
-    /** Priorité des séries : règles des propriétés ou d'un fichier JSON rechargé à chaud. */
+    /** Ancienne règle de priorité locale, lue seulement pour la signaler. */
+    record FormerPriorityRule(String name) {
+    }
+
+    /**
+     * Anciens réglages locaux de priorité encore présents (règles, fichier, priorité par défaut) : ignorés, signalés au
+     * démarrage pour qu'on les retire. Lus comme Spring les lisait, y compris en variables d'environnement indexées
+     * ({@code IMAGUNITY_PRIORITY_RULES_0_NAME}).
+     */
+    static java.util.List<String> leftoverPrioritySettings(Environment environment) {
+        Binder binder = Binder.get(environment);
+        java.util.List<String> found = new java.util.ArrayList<>();
+        // IMAGUNITY_PRIORITY_DEFAULT était repris sous ce nom exact par la configuration par défaut ;
+        // IMAGUNITY_PRIORITY_FILE se lit aussi sous le nom imagunity.priority.file.
+        for (String key : java.util.List.of("IMAGUNITY_PRIORITY_DEFAULT", "imagunity.priority.default-priority",
+                "imagunity.priority.file")) {
+            String value = environment.getProperty(key);
+            if (value != null && !value.isBlank()) {
+                found.add(key);
+            }
+        }
+        if (binder.bind("imagunity.priority.rules", Bindable.listOf(FormerPriorityRule.class))
+                .map(rules -> !rules.isEmpty()).orElse(false)) {
+            found.add("imagunity.priority.rules");
+        }
+        return found;
+    }
+
+    /**
+     * Priorité des séries : règles de la configuration centrale ({@link DirectoryConfiguration}), appliquées sans
+     * redémarrage ; sans elles, priorité par défaut pour toutes les séries.
+     */
     @Bean
-    ReloadablePriority seriesPriority(PriorityProperties properties, Clock clock) {
-        return properties.priority(clock);
+    ReloadablePriority seriesPriority(Clock clock, Environment environment) {
+        java.util.List<String> leftovers = leftoverPrioritySettings(environment);
+        if (!leftovers.isEmpty()) {
+            LOG.warn("Réglages locaux de priorité ignorés, à retirer : {}. Les règles de priorité viennent désormais de "
+                    + "la configuration centrale (IMAGUNITY_PRIORITY_*)", leftovers);
+        }
+        return ReloadablePriority.none(clock);
     }
 
     @Bean

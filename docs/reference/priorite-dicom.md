@@ -1,7 +1,7 @@
 # Priorité des séries utiles au diagnostic
 
 > Objectif (pilote, priorité 6 du [plan](../historique/plan-de-realisation.md)) : les séries utiles au diagnostic partent et sont restituées au PACS du destinataire **les premières**, sans attendre la fin de l'étude.
-> Statut : **fait**, vérifié sur la pile Docker (§ 6). Les règles peuvent aussi être fixées depuis le service d'annuaire ([configuration centralisée](configuration-centralisee.md)) : elles l'emportent alors sur les règles locales.
+> Statut : **fait**, vérifié sur la pile Docker (§ 6). Les règles sont fixées depuis le service d'annuaire, dans la [configuration centralisée](configuration-centralisee.md) : il n'y a plus de règle locale.
 
 ## 1. Principe
 
@@ -14,24 +14,18 @@ Sans règle, toutes les séries ont la priorité par défaut et partent dans l'o
 
 ## 2. Règles
 
-Sur la box émettrice, dans sa configuration ou dans un fichier JSON :
+Dans le bloc `priority` de la **configuration centrale** de la box émettrice, publiée par le responsable ([configuration centralisée](configuration-centralisee.md)) et appliquée sans redémarrage :
 
-```yaml
-imagunity:
-  priority:
-    default-priority: 5            # séries qu'aucune règle ne couvre
-    rules:                         # lues dans l'ordre : la première qui correspond s'applique
-      - name: scanner-thorax
-        priority: 1
-        and:                       # tous les champs doivent correspondre
-          Modality: CT
-          SeriesDescription: "*THORAX*|*POUMON*"
-      - name: localisateurs-en-dernier
-        priority: 9
-        or:                        # un seul champ suffit
-          ImageType: "*LOCALIZER*"
-          SeriesDescription: "*SCOUT*|*TOPO*"
+```json
+"priority": {
+  "default": 5,
+  "rules": [ { "name": "scanner-thorax", "priority": 1,
+               "and": { "Modality": "CT", "SeriesDescription": "*THORAX*|*POUMON*" } },
+             { "name": "localisateurs-en-dernier", "priority": 9,
+               "or": { "ImageType": "*LOCALIZER*", "SeriesDescription": "*SCOUT*|*TOPO*" } } ] }
 ```
+
+`default` : priorité des séries qu'aucune règle ne couvre. Les règles sont lues dans l'ordre : la première qui correspond s'applique. Sans bloc `priority`, toutes les séries ont la priorité 5.
 
 - **Champs** : mots-clés du dictionnaire DICOM (`Modality`, `SeriesDescription`, `BodyPartExamined`, `ImageType`, `ProtocolName`…), sans tenir compte de la casse.
 - **Motifs** :
@@ -49,44 +43,22 @@ imagunity:
   La casse et les espaces autour de la valeur sont ignorés ; un champ à plusieurs valeurs (`ImageType`) correspond si l'une d'elles correspond.
 - **Combinaisons** : `and` (tous), `or` (un seul suffit), ou les deux : tous ceux de `and` et au moins un de `or`. Pour (A et B) ou (C et D), deux règles de même priorité.
 - **Priorité d'une série** : évaluée sur l'en-tête de chacune de ses instances (lu sans les pixels) ; si elles divergent, la plus haute l'emporte.
-- **Vérifications au démarrage** : mot-clé inconnu, priorité hors de 1 à 9, nom invalide ou en double : la box refuse de démarrer, avec un message explicite.
+- **Vérifications** : mot-clé inconnu, priorité hors de 1 à 9, nom invalide ou en double : l'interface du responsable et le service d'annuaire refusent le document ; la box aussi, qui garde alors la version précédente et affiche le refus dans sa console.
 
-**Variables d'environnement** (Compose) :
-
-```yaml
-IMAGUNITY_PRIORITY_RULES_0_NAME: scanner-thorax
-IMAGUNITY_PRIORITY_RULES_0_PRIORITY: "1"
-IMAGUNITY_PRIORITY_RULES_0_AND_MODALITY: CT
-IMAGUNITY_PRIORITY_RULES_0_AND_SERIESDESCRIPTION: "*THORAX*|*POUMON*"
-```
-
-Exemple d'essai : `deploy/banc-essai/campagne/compose.priorite.yml`.
-
-**Fichier JSON rechargé à chaud** (`IMAGUNITY_PRIORITY_FILE`), au format du futur document de configuration centralisée :
-
-```json
-{ "default": 5,
-  "rules": [ { "name": "scanner-thorax", "priority": 1,
-               "and": { "Modality": "CT", "SeriesDescription": "*THORAX*|*POUMON*" } },
-             { "name": "localisateurs-en-dernier", "priority": 9,
-               "or": { "ImageType": "*LOCALIZER*", "SeriesDescription": "*SCOUT*|*TOPO*" } } ] }
-```
-
-Le fichier est relu dès qu'il change (vérifié avant chaque empaquetage), sans redémarrer la box. Un fichier devenu invalide est refusé : les règles précédentes restent en vigueur et l'erreur s'affiche dans la console. Un fichier invalide au démarrage empêche la box de démarrer.
+**Anciens réglages locaux** (`IMAGUNITY_PRIORITY_RULES_*`, `IMAGUNITY_PRIORITY_DEFAULT`, `IMAGUNITY_PRIORITY_FILE`) : ignorés depuis la version suivante, avec un avertissement au démarrage. Les retirer, et publier les règles dans la configuration centrale.
 
 ## 3. Console
 
-Carte « Priorité des séries » (lecture seule) : provenance des règles (fichier, configuration ou aucune règle), date de chargement, dernier refus éventuel, priorité par défaut, et chaque règle avec sa priorité et ses conditions. API : `GET /api/v1/priority`. Les règles ne contiennent que des motifs de configuration ; les journaux ne montrent jamais de valeur lue dans les instances.
+Carte « Priorité des séries » (lecture seule) : provenance des règles (numéro de la configuration centrale, ou « aucune règle centrale »), date de chargement, dernier refus éventuel, priorité par défaut, et chaque règle avec sa priorité et ses conditions. API : `GET /api/v1/priority`. Les règles ne contiennent que des motifs de configuration ; les journaux ne montrent jamais de valeur lue dans les instances.
 
 ## 4. Les mêmes conditions pour le routage
 
-Les [règles de routage](routage-dicom.md) acceptent la même syntaxe : `and`, `or`, valeurs possibles avec `|`. L'ancien `when` reste accepté (même sens que `and`).
+Les filtres des routes de la [configuration centralisée](configuration-centralisee.md#11-nœuds-et-routes-dicom) acceptent la même syntaxe : `and`, `or`, valeurs possibles avec `|`.
 
 ## 5. Limites
 
 - La box émettrice attend toujours la **fin de l'étude** (aucune nouvelle instance pendant le délai d'inactivité) avant d'empaqueter : la priorité joue sur l'ordre d'envoi et de restitution, pas encore sur un envoi anticipé des séries prioritaires pendant que le PACS envoie la suite.
 - Une restitution partielle laisse des instances dans le PACS du destinataire si un paquet suivant échoue ; l'accusé signale l'échec et le transfert se relance depuis la console de l'émetteur (les instances déjà restituées sont simplement renvoyées).
-- Règles fixées par la box, ou depuis le service d'annuaire ([configuration centralisée](configuration-centralisee.md)).
 
 ## 6. Vérifié en réel (pile Docker, novembre 2026)
 
