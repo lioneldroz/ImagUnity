@@ -51,7 +51,7 @@ class DicomInputRoutingTest {
         assertThatThrownBy(() -> new DicomInputConfig(null, 11112, Set.of(), Map.of(), Path.of("x"),
                 Duration.ofSeconds(1), 0, "IU AUTO", List.of(ct))).hasMessageContaining("routage invalide");
         assertThatThrownBy(() -> new DicomInputConfig(null, 11112, Set.of(), Map.of(), Path.of("x"),
-                Duration.ofSeconds(1), 0, "IU_AUTO", List.of(ct, ct))).hasMessageContaining("même nom");
+                Duration.ofSeconds(1), 0, "IU_AUTO", List.of(ct, ct))).hasMessageContaining("même nom : ct");
         assertThatThrownBy(() -> new DicomInputConfig(null, 11112, Set.of(), Map.of("IU_TO_B", "box b"),
                 Path.of("x"), Duration.ofSeconds(1), 0)).hasMessageContaining("partenaire invalide");
         assertThat(new DicomInputConfig(null, 11112, Set.of(), Map.of(), Path.of("x"), Duration.ofSeconds(1), 0, " ",
