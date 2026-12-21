@@ -39,6 +39,14 @@ java -cp … com.imagunity.directory.DirectoryAdmin publier --annuaire http://lo
 
    Une fois l'entrée publiée (et lue par le relais), la box crée sa file d'elle-même.
 4. **Appairage** : depuis l'API de la box A, appairer la box B sous le nom `box-b` (`POST /api/v1/directory/boxes/{id}/pair`, corps `{"name":"box-b"}`, en-tête `X-ImagUnity-Console: 1`) ; la box B crée le contact à la réception et la poignée de main signée le lie à la box A de l'annuaire. Faire de même dans l'autre sens si besoin (`box-a`).
+5. **Configuration centrale** : les box n'ont pas de configuration DICOM locale. Tant que le responsable n'a pas publié la leur, elles refusent tout envoi et ne restituent rien. `configurer.py` la prépare pour chacune (Orthanc du site comme source et destination, `IU_TO_B` et `IU_TO_A`, routage par champ sur `IU_AUTO`, priorité des séries THORAX), la fait signer par l'outil du responsable et la publie :
+
+```bash
+export IMAGUNITY_PHRASE_ORGANISATION=<phrase de passe de la clé du responsable>
+python3 configurer.py --cles organisation.json
+```
+
+   La même chose se fait à la main depuis l'interface du responsable (onglet « Configuration des box »).
 
 Sans accès à GitHub ou à Maven pendant la construction (ou pour aller plus vite), la campagne fournit une variante construite à partir d'artefacts préparés : voir [phase 8](../../docs/historique/phase8-campagne.md). Ces images reprennent le jar de la box construit par Maven, console comprise. Le `Dockerfile` de `box/` construit au contraire la box sans console (pas de Node.js dans l'image de construction) : API seule.
 
@@ -101,11 +109,11 @@ Réglages du stockage des morceaux : `IMAGUNITY_RELAY_STORAGE=s3`, `IMAGUNITY_RE
 
 ### Configuration centralisée
 
-Règles de priorité et de routage des box fixées depuis le service d'annuaire ([configuration centralisée](../../docs/reference/configuration-centralisee.md)) : interface d'administration sur http://localhost:8090/admin/ (compte du responsable), signature du document par le responsable (`DirectoryAdmin configuration-signer`), publication, application par les box sans redémarrage. Groupes de box : `enroler --groupes imagerie-nord,urgences` (dans l'entrée signée), après avoir mis à jour l'annuaire, les relais et toutes les box.
+Toute la configuration DICOM des box vient du service d'annuaire ([configuration centralisée](../../docs/reference/configuration-centralisee.md)) : nœuds, routes, restitution, AET et priorité. `configurer.py` publie celle du banc ; l'interface du responsable ou l'interface d'administration (http://localhost:8090/admin/, compte du responsable) la modifient, le responsable signe (`DirectoryAdmin configuration-signer`), et les box l'appliquent sans redémarrage. Groupes de box : `enroler --groupes imagerie-nord,urgences` (dans l'entrée signée), après avoir mis à jour l'annuaire, les relais et toutes les box.
 
 ### Routage par champ DICOM
 
-Sur une destination de routage (par exemple `IU_AUTO`), la box choisit le partenaire d'après le contenu de l'examen (modalité, établissement…), par des règles lues dans l'ordre ; une instance qu'aucune règle ne couvre est refusée au PACS. Exemple d'essai : `campagne/compose.routage.yml`. Voir [routage DICOM](../../docs/reference/routage-dicom.md).
+Sur une destination de routage (par exemple `IU_AUTO`), la box choisit le partenaire d'après le contenu de l'examen (modalité, établissement…), par les routes sortantes de sa configuration centrale, lues dans l'ordre ; une instance qu'aucune route ne couvre est refusée au PACS. `configurer.py` publie ces routes pour la box A ; `campagne/compose.routage.yml` déclare `IU_AUTO` dans Orthanc A. Voir [configuration centralisée, § 11](../../docs/reference/configuration-centralisee.md#11-nœuds-et-routes-dicom).
 
 ### Réception DICOMweb (STOW-RS)
 

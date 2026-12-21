@@ -59,9 +59,9 @@ LAUNCHER = "org.springframework.boot.loader.launch.PropertiesLauncher"
 
 ORGS = {
     "A": {"id": "grand-est", "annuaire": 8090, "relais": 8443, "box": 8081, "dicom": 11112, "pacs": 11114,
-          "groupe": "imagerie", "vers": "IU_TO_B", "partenaire": "box-b"},
+          "groupe": "imagerie", "vers": "IU_TO_B"},
     "B": {"id": "bourgogne-fc", "annuaire": 8091, "relais": 8444, "box": 8082, "dicom": 11113, "pacs": 11115,
-          "groupe": "neuro", "vers": "IU_TO_A", "partenaire": "box-a"},
+          "groupe": "neuro", "vers": "IU_TO_A"},
 }
 COMPTE = "responsable:depot-synthetique"
 ECHOS = {}  # C-ECHO reçus par chaque PACS simulé
@@ -244,13 +244,6 @@ def start_box(work, org, code):
         "IMAGUNITY_DATA_DIR": str(data),
         "IMAGUNITY_CONSOLE_USER": CONSOLE[0],
         "IMAGUNITY_CONSOLE_PASSWORD": CONSOLE[1],
-        "IMAGUNITY_DICOM_ALLOWED_CALLING_AETS": f"PACS_{org}",
-        "IMAGUNITY_DICOM_ROUTES_0_CALLED_AET": o["vers"],
-        "IMAGUNITY_DICOM_ROUTES_0_DESTINATION": o["partenaire"],
-        "IMAGUNITY_PACS_HOST": "127.0.0.1",
-        "IMAGUNITY_PACS_PORT": str(o["pacs"]),
-        "IMAGUNITY_PACS_AET": f"PACS_{org}",
-        "IMAGUNITY_BOX_AET": f"IU_{org}",
         "IMAGUNITY_DIRECTORY_URL": annuaire_url(org),
         "IMAGUNITY_DIRECTORY_ORGANIZATION_KEY": str(m / "config" / "organisation.pub.json"),
         "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE": o["empreinte"],
@@ -397,16 +390,40 @@ def publish_configuration(work, org, box_id, dicom):
     return sequence
 
 
+def wait_applied(sequences):
+    """Attend que chaque box applique la configuration de ce numéro."""
+    for org, sequence in sequences.items():
+        wait(lambda: console(org, "GET", "/api/v1/configuration").get("sequence") == sequence, 120,
+             f"configuration n° {sequence} appliquée par la box {org}")
+
+
+def base_dicom(work, box_ids):
+    """Configuration DICOM de départ, la seule source de l'entrée et de la restitution des box : PACS du site (source
+    et destination), route fixe vers la box partenaire, restitution au PACS du site."""
+    sequences = {}
+    for org, o in ORGS.items():
+        other = next(p for p in ORGS if p != org)
+        sequences[org] = publish_configuration(work, org, box_ids[org], {
+            "aet": f"IU_{org}",
+            "nodes": [{"name": f"pacs-{org.lower()}", "aet": f"PACS_{org}", "host": "127.0.0.1", "port": o["pacs"],
+                       "source": True, "destination": True}],
+            "outgoing": [{"name": f"vers-{other.lower()}", "from": [f"pacs-{org.lower()}"], "calledAet": o["vers"],
+                          "to": [box_ids[other]]}],
+            "incoming": [{"name": "tout", "to": [f"pacs-{org.lower()}"]}]})
+    wait_applied(sequences)
+
+
 def central_dicom(work, box_ids, received):
     """Configuration DICOM centrale : A route son PACS vers B ; B restitue les séries CRANE à un second PACS."""
     received_crane = start_pacs(work, "B", aet="PACS_B_CRANE", port=ORGS["B"]["pacs"] + 10, name="pacs-crane")
-    publish_configuration(work, "A", box_ids["A"], {
+    sequences = {}
+    sequences["A"] = publish_configuration(work, "A", box_ids["A"], {
         "aet": "IU_A",
         "nodes": [{"name": "pacs-a", "aet": "PACS_A", "host": "127.0.0.1", "port": ORGS["A"]["pacs"],
                    "source": True, "destination": True}],
         "outgoing": [{"name": "vers-b", "from": ["pacs-a"], "calledAet": "IU_TO_B", "to": [box_ids["B"]]}],
         "incoming": [{"name": "tout", "to": ["pacs-a"]}]})
-    publish_configuration(work, "B", box_ids["B"], {
+    sequences["B"] = publish_configuration(work, "B", box_ids["B"], {
         "aet": "IU_B",
         "nodes": [{"name": "pacs-b", "aet": "PACS_B", "host": "127.0.0.1", "port": ORGS["B"]["pacs"],
                    "source": True, "destination": True},
@@ -416,9 +433,7 @@ def central_dicom(work, box_ids, received):
         "incoming": [{"name": "crane", "from": [box_ids["A"]], "and": {"SeriesDescription": "*CRANE*"},
                       "to": ["pacs-crane"]},
                      {"name": "reste", "to": ["pacs-b"]}]})
-    for org in ORGS:
-        wait(lambda: console(org, "GET", "/api/v1/configuration").get("dicom"), 120,
-             f"configuration DICOM centrale appliquée par la box {org}")
+    wait_applied(sequences)
     lines = console("B", "GET", "/api/v1/configuration")["dicom"]
 
     study_uid, datasets = make_study(3, "routes", ["THORAX", "CRANE"])
@@ -622,6 +637,9 @@ def run(work, h2):
          "appairage et poignée de main entre organisations")
     names = {p["name"] for p in console("B", "GET", "/api/v1/peers")}
     result("Appairage entre organisations", "box-a" in names, f"partenaires vus par B : {sorted(names)}")
+
+    # Configuration DICOM de départ, publiée par chaque responsable : sans elle, les box refusent tout envoi.
+    base_dicom(work, box_ids)
 
     exchange("A", "B", received["B"], "A-vers-B")
     exchange("B", "A", received["A"], "B-vers-A")

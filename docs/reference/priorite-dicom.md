@@ -62,7 +62,7 @@ Les filtres des routes de la [configuration centralisée](configuration-centrali
 
 ## 6. Vérifié en réel (pile Docker, novembre 2026)
 
-Pile de la campagne (box en version signée 0.10.0, transport IU-T, liaison bridée à **20 Mbit/s** en sortie de chaque box et du relais), scénario `priorite` : étude CT synthétique de **4 séries, 190 instances, 95 Mo**, dont une petite série `THORAX` (10 instances) **arrivée en dernier**. Règle de la box A : `thorax : priorité 1 (Modality=CT, SeriesDescription=*THORAX*|*POUMON*)` ([`compose.priorite.yml`](../../deploy/banc-essai/campagne/compose.priorite.yml)).
+Pile de la campagne (box en version signée 0.10.0, transport IU-T, liaison bridée à **20 Mbit/s** en sortie de chaque box et du relais), scénario `priorite` : étude CT synthétique de **4 séries, 190 instances, 95 Mo**, dont une petite série `THORAX` (10 instances) **arrivée en dernier**. Règle de la box A : `thorax : priorité 1 (Modality=CT, SeriesDescription=*THORAX*|*POUMON*)` (alors réglée localement ; aujourd'hui publiée dans la configuration centrale de la box A par [`configurer.py`](../../deploy/banc-essai/configurer.py)).
 
 | | Sans règle | Avec la règle |
 |---|---|---|

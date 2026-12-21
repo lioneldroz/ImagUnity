@@ -130,15 +130,8 @@ services:
       # reprendre ailleurs (en production : IMAGUNITY_CONSOLE_PASSWORD propre à chaque box, idéalement haché).
       IMAGUNITY_CONSOLE_PASSWORD: essai-synthetique
       IMAGUNITY_DICOM_BIND_ADDRESS: 172.31.1.10
-      # Entrée DICOM : seul Orthanc A peut pousser ; la destination IU_TO_B désigne la box B.
-      IMAGUNITY_DICOM_ALLOWED_CALLING_AETS: ORTHANC_A
-      IMAGUNITY_DICOM_ROUTES_0_CALLED_AET: IU_TO_B
-      IMAGUNITY_DICOM_ROUTES_0_DESTINATION: box-b
-      # Restitution des études reçues au PACS du site A.
-      IMAGUNITY_PACS_HOST: orthanc-a
-      IMAGUNITY_PACS_PORT: "4242"
-      IMAGUNITY_PACS_AET: ORTHANC_A
-      IMAGUNITY_BOX_AET: IMAGUNITY_A
+      # Émetteurs, routes (IU_TO_B désigne la box B), restitution à Orthanc A et AET IMAGUNITY_A : configuration
+      # centrale, publiée par configurer.py (README, « Mise en route du banc »).
     secrets: [phrase-box-a]
     volumes:
       - box-a-data:/data
@@ -187,15 +180,8 @@ services:
       SERVER_ADDRESS: 172.31.2.10
       IMAGUNITY_CONSOLE_PASSWORD: essai-synthetique
       IMAGUNITY_DICOM_BIND_ADDRESS: 172.31.2.10
-      # Sens retour (symétrique) : Orthanc B pousse vers IU_TO_A pour désigner la box A.
-      IMAGUNITY_DICOM_ALLOWED_CALLING_AETS: ORTHANC_B
-      IMAGUNITY_DICOM_ROUTES_0_CALLED_AET: IU_TO_A
-      IMAGUNITY_DICOM_ROUTES_0_DESTINATION: box-a
-      # Restitution des études reçues au PACS du site B.
-      IMAGUNITY_PACS_HOST: orthanc-b
-      IMAGUNITY_PACS_PORT: "4242"
-      IMAGUNITY_PACS_AET: ORTHANC_B
-      IMAGUNITY_BOX_AET: IMAGUNITY_B
+      # Sens retour (symétrique, IU_TO_A désigne la box A), restitution à Orthanc B et AET IMAGUNITY_B :
+      # configuration centrale, publiée par configurer.py.
     secrets: [phrase-box-b]
     volumes:
       - box-b-data:/data
