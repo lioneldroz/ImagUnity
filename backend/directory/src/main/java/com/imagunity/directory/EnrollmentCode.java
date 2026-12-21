@@ -6,7 +6,6 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
-import java.util.Locale;
 import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -59,7 +58,7 @@ public final class EnrollmentCode {
      * @throws IllegalArgumentException si ce n'est pas un code d'enrôlement
      */
     public static String normalize(String code) {
-        String normalized = code == null ? "" : code.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+        String normalized = TypedCode.compact(code);
         if (!NORMALIZED.matcher(normalized).matches()) {
             throw new IllegalArgumentException("Code d'enrôlement invalide : " + LENGTH
                     + " caractères attendus parmi A-Z et 2-7, par groupes de 4 (XXXX-XXXX-XXXX-XXXX-XXXX)");

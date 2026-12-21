@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -44,17 +43,13 @@ class RelayConfiguration {
         }
         KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(directory.organizationKey());
         String actual = key.key().shortCode();
-        if (!normalize(actual).equals(normalize(directory.organizationCode()))) {
+        if (!key.key().hasShortCode(directory.organizationCode())) {
             throw new IllegalStateException("Empreinte du responsable non confirmée : la clé installée a l'empreinte "
                     + actual + " ; après l'avoir vérifiée hors bande, la recopier dans IMAGUNITY_RELAY_ORGANIZATION_CODE");
         }
         LOG.log(Level.INFO, "Relais de l''organisation « {0} » : clé du responsable épinglée ({1})",
                 key.organization(), actual);
         return key;
-    }
-
-    static String normalize(String code) {
-        return code == null ? "" : code.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
     }
 
     @Bean

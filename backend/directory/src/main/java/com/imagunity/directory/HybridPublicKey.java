@@ -69,6 +69,14 @@ public record HybridPublicKey(PublicKey ed25519, PublicKey mlDsa65) {
         return code.toString();
     }
 
+    /**
+     * Vrai si {@code typed}, recopié à la main après vérification hors bande, est l'empreinte courte de cette clé :
+     * tirets, espaces et casse ne comptent pas.
+     */
+    public boolean hasShortCode(String typed) {
+        return TypedCode.compact(shortCode()).equals(TypedCode.compact(typed));
+    }
+
     private byte[] digest() {
         Encoded e = encoded();
         String text = Suite.ID + "\n" + e.ed25519() + "\n" + e.mlDsa65();

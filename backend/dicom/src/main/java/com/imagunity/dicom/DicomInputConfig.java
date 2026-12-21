@@ -14,7 +14,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.dcm4che3.data.Attributes;
-import org.dcm4che3.util.StringUtils;
 
 /**
  * Configuration de l'entrée DICOM de la box. Les valeurs absentes ou vides sont normalisées ({@code null} pour
