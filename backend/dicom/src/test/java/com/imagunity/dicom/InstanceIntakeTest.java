@@ -1,0 +1,159 @@
+package com.imagunity.dicom;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.imagunity.rules.RoutingRule;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.Tag;
+import org.dcm4che3.data.UID;
+import org.dcm4che3.data.VR;
+import org.dcm4che3.io.DicomOutputStream;
+import org.dcm4che3.net.Status;
+import org.dcm4che3.net.service.DicomServiceException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Traitement d'une instance reçue, sans réseau : contrôles, routage, rangement et rattachement. */
+class InstanceIntakeTest {
+
+    private static final String STUDY = "2.25.7001";
+    private static final String SERIES = "2.25.7001.1";
+    private static final String SOP = "2.25.7001.1.1";
+
+    @TempDir
+    Path storage;
+
+    private IncomingStore store;
+    private StudyAssembler assembler;
+    private InstanceIntake intake;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        DicomInputConfig config = new DicomInputConfig(null, 11112, Set.of(), Map.of("IU_TO_B", "box-b"), storage,
+                Duration.ofMinutes(1), 0, "IU_AUTO", List.of(
+                        new RoutingRule("ct", Map.of("Modality", "CT"), List.of("box-c"))));
+        store = new IncomingStore(storage);
+        store.initialize();
+        assembler = new StudyAssembler(Clock.systemUTC(), Duration.ofMinutes(1), study -> { });
+        intake = new InstanceIntake(config, store, assembler, Optional::empty);
+    }
+
+    /** Instance écrite dans un fichier temporaire, comme à la fin d'une réception. */
+    private Path received(Attributes dataset) throws IOException {
+        Path temp = store.newTempFile();
+        try (DicomOutputStream out = new DicomOutputStream(temp.toFile())) {
+            out.writeDataset(dataset.createFileMetaInformation(UID.ExplicitVRLittleEndian), dataset);
+        }
+        return temp;
+    }
+
+    private DicomStoreScp.Accepted accept(Optional<CentralInput> central, String calledAet, Path temp,
+                                          String expectedStudy) throws DicomServiceException {
+        return intake.accept(central, "ORTHANC_A", calledAet, temp, UID.CTImageStorage, SOP,
+                UID.ExplicitVRLittleEndian, expectedStudy);
+    }
+
+    @Test
+    void fixedRoutePlacesTheInstanceForItsPartner() throws Exception {
+        Path temp = received(TestDatasets.ct(STUDY, SERIES, SOP));
+
+        DicomStoreScp.Accepted accepted = accept(Optional.empty(), "IU_TO_B", temp, null);
+
+        assertThat(accepted.destinations()).containsExactly("box-b");
+        assertThat(accepted.studyUid()).isEqualTo(STUDY);
+        assertThat(store.finalPath("IU_TO_B", "box-b", STUDY, SERIES, SOP)).exists();
+        assertThat(temp).as("fichier temporaire rangé").doesNotExist();
+        assertThat(assembler.pendingStudies()).isEqualTo(1);
+    }
+
+    @Test
+    void routingRulesAndCentralInputChooseThePartners() throws Exception {
+        assertThat(accept(Optional.empty(), "IU_AUTO", received(TestDatasets.ct(STUDY, SERIES, SOP)), null)
+                .destinations()).as("règle de routage locale").containsExactly("box-c");
+
+        DicomStoreScp.Accepted both = accept(Optional.of(central(List.of("box-d", "box-e", "box-d"))), "IU_CENTRAL",
+                received(TestDatasets.ct(STUDY, SERIES, SOP)), null);
+
+        assertThat(both.destinations()).as("sans doublon").containsExactly("box-d", "box-e");
+        assertThat(store.finalPath("IU_CENTRAL", "box-d", STUDY, SERIES, SOP)).exists();
+        assertThat(store.finalPath("IU_CENTRAL", "box-e", STUDY, SERIES, SOP)).exists();
+    }
+
+    @Test
+    void refusedInstancesAreDeleted() throws Exception {
+        Attributes mr = TestDatasets.ct(STUDY, SERIES, SOP);
+        mr.setString(Tag.Modality, VR.CS, "MR");
+        Attributes otherClass = TestDatasets.ct(STUDY, SERIES, SOP);
+        otherClass.setString(Tag.SOPClassUID, VR.UI, UID.MRImageStorage);
+
+        assertRefused(Optional.empty(), "IU_AUTO", mr, null, Status.ProcessingFailure, "Aucune règle");
+        assertRefused(Optional.empty(), "IU_TO_B", otherClass, null, Status.CannotUnderstand, "SOP Class UID");
+        assertRefused(Optional.empty(), "IU_TO_B", TestDatasets.ct(STUDY, SERIES, SOP), "2.25.9",
+                DicomStoreScp.STUDY_MISMATCH, "autre étude");
+        assertRefused(Optional.of(central(List.of())), "IU_CENTRAL", TestDatasets.ct(STUDY, SERIES, SOP), null,
+                Status.ProcessingFailure, "Aucun partenaire");
+        assertThat(assembler.pendingStudies()).isZero();
+    }
+
+    @Test
+    void aFailedCopyLeavesNothingBehind() throws Exception {
+        // Le dossier du second partenaire ne peut pas être créé : rien n'est rattaché, la première copie est retirée.
+        Files.createDirectories(storage.resolve("IU_CENTRAL"));
+        Files.writeString(storage.resolve("IU_CENTRAL/box-e"), "pas un dossier");
+
+        assertRefused(Optional.of(central(List.of("box-d", "box-e"))), "IU_CENTRAL",
+                TestDatasets.ct(STUDY, SERIES, SOP), null, Status.ProcessingFailure, null);
+        assertThat(store.finalPath("IU_CENTRAL", "box-d", STUDY, SERIES, SOP)).doesNotExist();
+        assertThat(assembler.pendingStudies()).isZero();
+    }
+
+    private void assertRefused(Optional<CentralInput> central, String calledAet, Attributes dataset,
+                               String expectedStudy, int status, String message) throws IOException {
+        Path temp = received(dataset);
+        assertThatThrownBy(() -> accept(central, calledAet, temp, expectedStudy))
+                .isInstanceOfSatisfying(DicomServiceException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(status);
+                    if (message != null) {
+                        assertThat(e.getMessage()).contains(message);
+                    }
+                });
+        assertThat(temp).as("instance refusée supprimée").doesNotExist();
+    }
+
+    /** Configuration centralisée qui accepte tout et désigne ces partenaires. */
+    private static CentralInput central(List<String> partners) {
+        return new CentralInput() {
+            @Override
+            public boolean callingAllowed(String callingAet, InetAddress from) {
+                return true;
+            }
+
+            @Override
+            public boolean calledKnown(String calledAet) {
+                return true;
+            }
+
+            @Override
+            public List<String> destinations(String source, String calledAet, Attributes dataset) {
+                return partners;
+            }
+
+            @Override
+            public String describe() {
+                return "test";
+            }
+        };
+    }
+}
