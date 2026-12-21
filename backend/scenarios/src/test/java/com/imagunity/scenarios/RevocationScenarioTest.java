@@ -27,6 +27,7 @@ class RevocationScenarioTest {
         bench.enroll(a);
         bench.enroll(b, validityOfB);
         bench.pair(a, b, "box-b");
+        bench.configure();
     }
 
     @BeforeEach

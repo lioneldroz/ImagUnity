@@ -1,5 +1,6 @@
 package com.imagunity.scenarios;
 
+import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
@@ -32,7 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Banc de scénarios : une organisation complète, dans la JVM des tests.
  *
  * <ul>
- *   <li>le responsable de l'organisation (sa paire de clés, qui signe les entrées et les révocations) ;</li>
+ *   <li>le responsable de l'organisation (sa paire de clés, qui signe les entrées, les révocations et la
+ *       configuration centrale de chaque box : nœuds DICOM et routes) ;</li>
  *   <li>le vrai service d'annuaire (base H2 en mémoire) ;</li>
  *   <li>un vrai relais IU-T (base H2 en mémoire, morceaux sur disque), qui ne prend les dépôts que des box
  *       enrôlées et actives ;</li>
@@ -60,7 +62,9 @@ final class Bench implements AutoCloseable {
     static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
     final Path dir;
-    final Organization organization = new Organization("chu-scenarios", HybridKeyPair.generate());
+    /** Clés du responsable : elles signent les entrées d'annuaire et la configuration centrale. */
+    private final HybridKeyPair organizationKeys = HybridKeyPair.generate();
+    final Organization organization = new Organization("chu-scenarios", organizationKeys);
     private final Path organizationKey;
     private final ConfigurableApplicationContext directory;
     final URI directoryUrl;
@@ -72,6 +76,8 @@ final class Bench implements AutoCloseable {
     /** Dernière entrée publiée de chaque box. */
     private final Map<UUID, SignedDocument> entries = new LinkedHashMap<>();
     private final Map<UUID, Long> serials = new LinkedHashMap<>();
+    /** Numéro de la dernière configuration centrale publiée (croissant pour l'organisation). */
+    private long configurationSequence;
 
     Bench() {
         try {
@@ -196,8 +202,59 @@ final class Bench implements AutoCloseable {
         entries.put(box.boxId(), revocation);
     }
 
+    /**
+     * Fait signer par le responsable, puis publie, la configuration centrale de chaque box du banc, et attend que
+     * chacune l'applique : son PACS comme seul nœud (source et destination), ses routes sortantes d'après sa
+     * {@link Box.Spec} (les box destinataires désignées par leur nom dans le banc), une route entrante vers son PACS.
+     * À appeler une fois les box enrôlées et appairées (une route vers une box pas encore appairée lancerait son
+     * appairage automatique) ; de nouveau après un changement.
+     */
+    void configure() {
+        Map<Box, Long> published = new LinkedHashMap<>();
+        for (Box box : boxes.values()) {
+            CentralConfiguration document = CentralConfiguration.draft(organization.id(),
+                    CentralConfiguration.Target.of(List.of(box.boxId())), ++configurationSequence, Instant.now(),
+                    "banc de scénarios", "configuration de " + box.spec.name(), null, null, dicom(box));
+            publish("/directory/v1/configurations", document.sign(organizationKeys));
+            published.put(box, configurationSequence);
+        }
+        published.forEach((box, sequence) -> await(() -> box.configurationSequence() == sequence,
+                box.spec.name() + " applique sa configuration centrale n° " + sequence));
+    }
+
+    /** Bloc DICOM de la configuration centrale d'une box. */
+    private CentralConfiguration.Dicom dicom(Box box) {
+        CentralConfiguration.Node pacs = new CentralConfiguration.Node("pacs", box.pacsAet(), "127.0.0.1",
+                box.pacs.port, true, true);
+        List<CentralConfiguration.Route> outgoing = new ArrayList<>();
+        box.spec.routes().forEach((calledAet, destination) -> outgoing.add(new CentralConfiguration.Route(
+                calledAet.toLowerCase(java.util.Locale.ROOT).replace('_', '-'), List.of(), calledAet, Map.of(),
+                Map.of(), List.of(boxId(destination)))));
+        for (Box.Rule rule : box.spec.rules()) {
+            outgoing.add(new CentralConfiguration.Route(rule.name(), List.of(), box.spec.routingAet(), rule.and(),
+                    Map.of(), rule.to().stream().map(this::boxId).toList()));
+        }
+        CentralConfiguration.Route incoming = new CentralConfiguration.Route("vers-pacs", List.of(), null, Map.of(),
+                Map.of(), List.of("pacs"));
+        return new CentralConfiguration.Dicom(box.aet(), List.of(pacs), outgoing, List.of(incoming));
+    }
+
+    /**
+     * Identifiant d'annuaire de la box de ce nom ; pour un nom qu'aucune box du banc ne porte, un identifiant fixe
+     * qu'aucune box n'a (destination jamais appairée).
+     */
+    private String boxId(String name) {
+        Box box = boxes.get(name);
+        return (box != null ? box.boxId() : UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)))
+                .toString();
+    }
+
     private void publish(SignedDocument document) {
-        HttpResponse<String> response = send(HttpRequest.newBuilder(directoryUrl.resolve("/directory/v1/entries"))
+        publish("/directory/v1/entries", document);
+    }
+
+    private void publish(String path, SignedDocument document) {
+        HttpResponse<String> response = send(HttpRequest.newBuilder(directoryUrl.resolve(path))
                 .header("Authorization", basic(PUBLISHER))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(document.toJson())));
