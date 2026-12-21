@@ -13,17 +13,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.io.DicomInputStream;
 import org.dcm4che3.io.DicomInputStream.IncludeBulkData;
-import org.dcm4che3.net.ApplicationEntity;
 import org.dcm4che3.net.Association;
-import org.dcm4che3.net.Connection;
-import org.dcm4che3.net.Device;
 import org.dcm4che3.net.DimseRSP;
 import org.dcm4che3.net.IncompatibleConnectionException;
 import org.dcm4che3.net.InputStreamDataWriter;
@@ -86,28 +80,20 @@ public final class DicomRestorer implements StudyRestorer {
     private final RestoreConfig config;
 
     /**
-     * Délais d'attente du PACS. Sans eux (0 par défaut dans dcm4che : attente sans fin), un PACS qui accepte la
-     * connexion mais ne répond plus bloquerait l'orchestrateur, et avec lui tous les envois et réceptions de la box.
-     *
-     * @param connect  connexion TCP
-     * @param accept   réponse à la demande d'association
-     * @param response réponse à chaque C-STORE (une instance volumineuse peut être longue à enregistrer)
-     * @param release  fin de l'association
+     * Délais d'attente du PACS par défaut. Sans eux, un PACS qui accepte la connexion mais ne répond plus bloquerait
+     * l'orchestrateur, et avec lui tous les envois et réceptions de la box. La réponse à chaque C-STORE a un délai
+     * plus long : une instance volumineuse peut être longue à enregistrer.
      */
-    record Timeouts(java.time.Duration connect, java.time.Duration accept, java.time.Duration response,
-                    java.time.Duration release) {
+    static final DicomScu.Timeouts DEFAULT_TIMEOUTS = new DicomScu.Timeouts(java.time.Duration.ofSeconds(30),
+            java.time.Duration.ofSeconds(30), java.time.Duration.ofMinutes(5), java.time.Duration.ofSeconds(30));
 
-        static final Timeouts DEFAULT = new Timeouts(java.time.Duration.ofSeconds(30),
-                java.time.Duration.ofSeconds(30), java.time.Duration.ofMinutes(5), java.time.Duration.ofSeconds(30));
-    }
-
-    private final Timeouts timeouts;
+    private final DicomScu.Timeouts timeouts;
 
     public DicomRestorer(RestoreConfig config) {
-        this(config, Timeouts.DEFAULT);
+        this(config, DEFAULT_TIMEOUTS);
     }
 
-    DicomRestorer(RestoreConfig config, Timeouts timeouts) {
+    DicomRestorer(RestoreConfig config, DicomScu.Timeouts timeouts) {
         this.config = Objects.requireNonNull(config, "config");
         this.timeouts = Objects.requireNonNull(timeouts, "timeouts");
     }
@@ -200,39 +186,18 @@ public final class DicomRestorer implements StudyRestorer {
         contexts.forEach((pc, id) -> rq.addPresentationContext(
                 new PresentationContext(id, pc.sopClassUid(), pc.transferSyntaxUid())));
 
-        Device device = new Device("imagunity-restore");
-        Connection local = new Connection();
-        local.setConnectTimeout(Math.toIntExact(timeouts.connect().toMillis()));
-        local.setAcceptTimeout(Math.toIntExact(timeouts.accept().toMillis()));
-        local.setResponseTimeout(Math.toIntExact(timeouts.response().toMillis()));
-        local.setReleaseTimeout(Math.toIntExact(timeouts.release().toMillis()));
-        ApplicationEntity ae = new ApplicationEntity(config.callingAet());
-        device.addConnection(local);
-        device.addApplicationEntity(ae);
-        ae.addConnection(local);
-        ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(
-                Thread.ofPlatform().daemon().name("dicom-restore").factory());
-        device.setExecutor(executor);
-        device.setScheduledExecutor(scheduler);
-        Connection remote = new Connection();
-        remote.setHostname(config.host());
-        remote.setPort(config.port());
-
-        Association as;
-        try {
-            as = ae.connect(remote, rq);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            shutdown(executor, scheduler);
-            throw new IOException("Connexion au PACS interrompue", e);
-        } catch (IncompatibleConnectionException | GeneralSecurityException | IOException e) {
-            shutdown(executor, scheduler);
-            throw new IOException("PACS " + config.calledAet() + " injoignable ou association refusée : "
-                    + e.getMessage(), e);
-        }
         List<String> failures = new ArrayList<>();
-        try {
+        try (DicomScu scu = new DicomScu("restore", config.callingAet(), timeouts)) {
+            Association as;
+            try {
+                as = scu.connect(config.host(), config.port(), rq);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Connexion au PACS interrompue", e);
+            } catch (IncompatibleConnectionException | GeneralSecurityException | IOException e) {
+                throw new IOException("PACS " + config.calledAet() + " injoignable ou association refusée : "
+                        + e.getMessage(), e);
+            }
             for (Validated v : instances) {
                 checkNotInterrupted();
                 int status = store(as, v);
@@ -240,16 +205,6 @@ public final class DicomRestorer implements StudyRestorer {
                     failures.add(String.format("statut %04X", status));
                 }
             }
-        } finally {
-            try {
-                as.release();
-                as.waitForSocketClose();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            } catch (IOException e) {
-                LOG.log(Level.DEBUG, "Fin d'association avec le PACS", e);
-            }
-            shutdown(executor, scheduler);
         }
         if (!failures.isEmpty()) {
             throw new IOException(failures.size() + " instance(s) refusée(s) par le PACS (" + failures.getFirst()
@@ -282,10 +237,5 @@ public final class DicomRestorer implements StudyRestorer {
         if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedIOException("Restitution interrompue");
         }
-    }
-
-    private static void shutdown(ExecutorService executor, ScheduledExecutorService scheduler) {
-        executor.shutdownNow();
-        scheduler.shutdownNow();
     }
 }
