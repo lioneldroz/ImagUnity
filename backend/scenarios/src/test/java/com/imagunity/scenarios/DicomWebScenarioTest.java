@@ -104,7 +104,8 @@ class DicomWebScenarioTest {
 
         HttpResponse<String> response = a.stow("IU_INCONNU", study);
 
-        assertThat(response.statusCode()).as("toutes les instances refusées").isEqualTo(409);
+        assertThat(response.statusCode()).as("adresse erronée, refusée sans lire les instances").isEqualTo(404);
+        assertThat(response.body()).contains("Destination DICOM inconnue : IU_INCONNU");
         Bench.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert vers une destination inconnue",
                 Duration.ofSeconds(3));
     }
