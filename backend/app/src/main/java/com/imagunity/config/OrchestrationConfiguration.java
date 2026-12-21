@@ -81,8 +81,7 @@ class OrchestrationConfiguration {
         return new SendOrchestrator(transfers, peers, new StudyPackager(properties.packagingConfig(), priority),
                 transport,
                 properties.outboxDir(), orchestrationExecutor, clock,
-                authorization.getIfAvailable(PeerAuthorization::allowAll), signer.getIfAvailable(),
-                encryption.getIfAvailable(PacketEncryption::none));
+                authorization.getObject(), signer.getObject(), encryption.getObject());
     }
 
     @Bean
@@ -104,8 +103,7 @@ class OrchestrationConfiguration {
                                             ObjectProvider<PacketEncryption> encryption) {
         return new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(properties.maxUnpackedSize().toBytes()),
                 restorer, properties.inboxDir(), properties.maxInboundFileSize().toBytes(), orchestrationExecutor,
-                clock, authorization.getIfAvailable(PeerAuthorization::allowAll), signer.getIfAvailable(),
-                encryption.getIfAvailable(PacketEncryption::none));
+                clock, authorization.getObject(), signer.getObject(), encryption.getObject());
     }
 
     @Bean

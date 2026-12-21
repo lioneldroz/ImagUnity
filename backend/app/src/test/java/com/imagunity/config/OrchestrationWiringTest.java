@@ -86,7 +86,8 @@ class OrchestrationWiringTest {
 
         Transfer transfer = awaitTerminal("2.25.4");
         assertThat(transfer.state()).isEqualTo(TransferState.FAILED);
-        assertThat(transfer.errorMessage()).contains("désactivé");
+        // Partenaire inconnu de l'annuaire (obligatoire) : l'étude est empaquetée, mais rien ne lui part.
+        assertThat(transfer.errorMessage()).contains("pas encore vérifié par l'annuaire");
         assertThat(transfer.partCount()).isEqualTo(1);
         assertThat(transfers.parts(transfer.id())).singleElement()
                 .satisfies(p -> assertThat(p.file()).exists().startsWith(dir.resolve("outbox")));

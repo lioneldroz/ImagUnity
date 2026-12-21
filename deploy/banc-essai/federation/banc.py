@@ -251,7 +251,6 @@ def start_box(work, org, code):
         "IMAGUNITY_PACS_PORT": str(o["pacs"]),
         "IMAGUNITY_PACS_AET": f"PACS_{org}",
         "IMAGUNITY_BOX_AET": f"IU_{org}",
-        "IMAGUNITY_DIRECTORY_ENABLED": "true",
         "IMAGUNITY_DIRECTORY_URL": annuaire_url(org),
         "IMAGUNITY_DIRECTORY_ORGANIZATION_KEY": str(m / "config" / "organisation.pub.json"),
         "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE": o["empreinte"],

@@ -2,7 +2,7 @@ import { getJson } from './http'
 
 /** GET /api/v1/configuration : configuration centralisée appliquée par la box. */
 export interface CentralConfigurationView {
-  /** Faux : la box garde sa configuration locale (annuaire désactivé ou verrouillage local). */
+  /** Faux : configuration centralisée indisponible (box antérieure, où l'annuaire était facultatif). */
   enabled: boolean
   /** Version appliquée, 0 : configuration locale. */
   sequence: number

@@ -80,7 +80,6 @@ class DirectoryWiringTest {
                 exchange.close();
             });
             directoryService.start();
-            registry.add("imagunity.directory.enabled", () -> "true");
             registry.add("imagunity.directory.url", () -> "http://127.0.0.1:" + directoryService.getAddress().getPort());
             registry.add("imagunity.directory.organization-key", key::toString);
             // Empreinte recopiée « à la main » : minuscules et espaces acceptés.
@@ -165,11 +164,11 @@ class DirectoryWiringTest {
         DirectoryConfiguration configuration = new DirectoryConfiguration();
         Path key = dir.resolve("organisation.pub.json");
 
-        assertThatThrownBy(() -> configuration.organizationKey(new DirectoryProperties(true, null, key, "x", key,
+        assertThatThrownBy(() -> configuration.organizationKey(new DirectoryProperties(null, key, "x", key,
                 Duration.ofMinutes(5)))).hasMessageContaining("IMAGUNITY_DIRECTORY_URL");
-        assertThatThrownBy(() -> configuration.organizationKey(new DirectoryProperties(true, URI.create("http://x"),
+        assertThatThrownBy(() -> configuration.organizationKey(new DirectoryProperties(URI.create("http://x"),
                 null, "x", key, Duration.ofMinutes(5)))).hasMessageContaining("IMAGUNITY_DIRECTORY_ORGANIZATION_KEY");
-        assertThatThrownBy(() -> configuration.organizationKey(new DirectoryProperties(true, URI.create("http://x"),
+        assertThatThrownBy(() -> configuration.organizationKey(new DirectoryProperties(URI.create("http://x"),
                 key, "AAAA-BBBB", key, Duration.ofMinutes(5))))
                 .hasMessageContaining(ORG_KEYS.publicKey().shortCode());
 
@@ -193,14 +192,14 @@ class DirectoryWiringTest {
         assertThat(KeyFiles.isProtected(fresh)).isTrue();
 
         Path phraseFile = Files.writeString(dir.resolve("phrase.txt"), "phrase de la box de test\n");
-        assertThat(new DirectoryProperties(true, null, null, null, keys, Duration.ofMinutes(5), "ignorée",
+        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), "ignorée",
                 phraseFile.toString()).passphrase()).isEqualTo(phrase);
-        assertThat(new DirectoryProperties(true, null, null, null, keys, Duration.ofMinutes(5), "directe", "")
+        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), "directe", "")
                 .passphrase()).isEqualTo("directe".toCharArray());
-        assertThat(new DirectoryProperties(true, null, null, null, keys, Duration.ofMinutes(5), "", null)
+        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), "", null)
                 .passphrase()).isNull();
         Path emptyFile = Files.writeString(dir.resolve("vide.txt"), "\n");
-        assertThat(new DirectoryProperties(true, null, null, null, keys, Duration.ofMinutes(5), null,
+        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), null,
                 emptyFile.toString()).passphrase()).isNull();
     }
 
@@ -258,6 +257,21 @@ class DirectoryWiringTest {
         assertThatThrownBy(() -> configuration.packetEncryption(null, created, new MockEnvironment()
                 .withProperty(DirectoryConfiguration.ENCRYPTION_REQUIRED, "false")))
                 .hasMessageContaining("IMAGUNITY_DIRECTORY_ENCRYPTION_REQUIRED").hasMessageContaining("obligatoire");
+    }
+
+    @Test
+    void aBoxStillSetToDoWithoutTheDirectoryOrTheCentralConfigurationRefusesToStart() {
+        DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment());
+        DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment()
+                .withProperty("imagunity.directory.enabled", "true")
+                .withProperty("imagunity.central-configuration.enabled", "true"));
+
+        assertThatThrownBy(() -> DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment()
+                .withProperty("imagunity.directory.enabled", "false")))
+                .hasMessageContaining("IMAGUNITY_DIRECTORY_ENABLED=false").hasMessageContaining("obligatoires");
+        assertThatThrownBy(() -> DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment()
+                .withProperty("imagunity.central-configuration.enabled", " false ")))
+                .hasMessageContaining("IMAGUNITY_CENTRAL_CONFIGURATION");
     }
 
     @Test

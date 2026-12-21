@@ -58,8 +58,8 @@ imagunity:
     # Un transfert annoncé sans accusé au-delà de ce délai est signalé dans la console.
     ack-overdue: 30m
   directory:
-    # Annuaire signé de l'organisation (voir docs/reference/annuaire-signe.md). Désactivé : tout partenaire appairé est accepté.
-    enabled: ${IMAGUNITY_DIRECTORY_ENABLED:false}
+    # Annuaire signé de l'organisation (voir docs/reference/annuaire-signe.md), obligatoire : sans service ni clé du
+    # responsable, la box refuse de démarrer.
     url: ${IMAGUNITY_DIRECTORY_URL:}
     organization-key: ${IMAGUNITY_DIRECTORY_ORGANIZATION_KEY:}
     # Empreinte courte du responsable, vérifiée hors bande puis recopiée ici : sinon la box refuse de démarrer.
@@ -81,9 +81,8 @@ imagunity:
     # reçue : au-delà, les échanges avec les box de cette organisation s'arrêtent (annuaire figé). 0 : jamais.
     freshness-max-age: ${IMAGUNITY_DIRECTORY_FRESHNESS_MAX_AGE:48h}
   # Configuration centralisée (docs/reference/configuration-centralisee.md) : règles de priorité et de routage signées par le
-  # responsable, lues avec l'annuaire et appliquées sans redémarrage. false : configuration locale seulement.
+  # responsable, lues avec l'annuaire et appliquées sans redémarrage.
   central-configuration:
-    enabled: ${IMAGUNITY_CENTRAL_CONFIGURATION:true}
     file: ${IMAGUNITY_DATA_DIR:./data}/configuration-centrale.json
   priority:
     # Priorité des séries (1 = la plus haute, 9 = la plus basse) : les prioritaires partent et sont restituées les
@@ -92,7 +91,7 @@ imagunity:
     default-priority: ${IMAGUNITY_PRIORITY_DEFAULT:5}
     file: ${IMAGUNITY_PRIORITY_FILE:}
   transport:
-    # Transport IU-T : relais de l'organisation (exige l'annuaire). Sans relais, transport désactivé : la box
+    # Transport IU-T : relais de l'organisation. Sans relais, transport désactivé : la box
     # démarre et reçoit les examens, mais leurs transferts passent en échec.
     iu:
       relay: ${IMAGUNITY_IU_RELAY:}
