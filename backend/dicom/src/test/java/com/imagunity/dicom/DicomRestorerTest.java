@@ -202,14 +202,14 @@ class DicomRestorerTest {
             });
             Duration shortWait = Duration.ofMillis(300);
             DicomRestorer frozen = new DicomRestorer(new RestoreConfig("127.0.0.1", silent.getLocalPort(),
-                    "ORTHANC_B", "IMAGUNITY_B"), new DicomRestorer.Timeouts(shortWait, shortWait, shortWait, shortWait));
+                    "ORTHANC_B", "IMAGUNITY_B"), new DicomScu.Timeouts(shortWait, shortWait, shortWait, shortWait));
 
             org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(20), () ->
                     assertThatThrownBy(() -> frozen.restore(STUDY, List.of(instance)))
                             .isInstanceOf(IOException.class).hasMessageContaining("injoignable"));
             accepting.interrupt();
         }
-        assertThat(DicomRestorer.Timeouts.DEFAULT.response()).isEqualTo(Duration.ofMinutes(5));
+        assertThat(DicomRestorer.DEFAULT_TIMEOUTS.response()).isEqualTo(Duration.ofMinutes(5));
     }
 
     @Test

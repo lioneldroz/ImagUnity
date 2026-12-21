@@ -84,8 +84,7 @@ public final class CentralDicom {
     public CentralDicom(Supplier<Optional<DicomRouting>> routing, PeerRepository peers, LocalDirectory directory,
                         UUID self, PairingService pairing, String addressKind, String localAet, Clock clock) {
         this(routing, peers, directory, self, pairing, addressKind, localAet, clock,
-                (host, port, called, calling) -> com.imagunity.dicom.DicomEcho.echo(host, port, called, calling,
-                        com.imagunity.dicom.DicomEcho.TIMEOUT));
+                com.imagunity.dicom.DicomEcho::echo);
     }
 
     CentralDicom(Supplier<Optional<DicomRouting>> routing, PeerRepository peers, LocalDirectory directory,
