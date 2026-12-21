@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -86,6 +87,54 @@ class DicomInputConfigTest {
     void rejectsNullAet() {
         var routes = new java.util.HashMap<String, String>();
         routes.put("IU_TO_B", null);
-        assertThatThrownBy(() -> config(Set.of(), routes)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> config(Set.of(), routes)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("IU_TO_B").hasMessageContaining("partenaire invalide");
+        var calling = new java.util.HashSet<String>();
+        calling.add(null);
+        assertThatThrownBy(() -> config(calling, Map.of())).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("AET appelant autorisé invalide");
+    }
+
+    @Test
+    void absentOrBlankValuesAreNormalized() {
+        var config = new DicomInputConfig("  ", 11112, null, null, Path.of("x"), Duration.ofSeconds(1), 0, null, null);
+
+        assertThat(config.bindAddress()).isNull();
+        assertThat(config.allowedCallingAets()).isEmpty();
+        assertThat(config.routes()).isEmpty();
+        assertThat(config.rules()).isEmpty();
+        assertThat(config.isKnownCalledAet("IU_TO_B")).isFalse();
+        assertThat(config.isKnownCalledAet(null)).isFalse();
+        assertThat(new DicomInputConfig(" 10.0.0.5 ", 11112, Set.of(), Map.of(), Path.of("x"), Duration.ofSeconds(1), 0)
+                .bindAddress()).isEqualTo("10.0.0.5");
+    }
+
+    @Test
+    void spacesAroundAetsAreIgnoredEverywhere() {
+        var config = config(Set.of(" ORTHANC_A "), Map.of("IU_TO_B ", "box-b"));
+
+        assertThat(config.allowedCallingAets()).containsExactly("ORTHANC_A");
+        assertThat(config.routes()).containsOnlyKeys("IU_TO_B");
+        assertThat(config.isCallingAetAllowed("ORTHANC_A")).isTrue();
+        assertThat(config.isKnownCalledAet(" IU_TO_B")).isTrue();
+        assertThatThrownBy(() -> config(Set.of(), Map.of("IU_TO_B", "box-b", "IU_TO_B ", "box-c")))
+                .hasMessageContaining("déclarée deux fois : IU_TO_B");
+    }
+
+    @Test
+    void routesKeepTheirConfiguredOrder() {
+        var routes = new java.util.LinkedHashMap<String, String>();
+        for (String aet : List.of("IU_TO_Z", "IU_TO_A", "IU_TO_M", "IU_TO_B")) {
+            routes.put(aet, "box-b");
+        }
+
+        assertThat(config(Set.of(), routes).routes().keySet()).containsExactly("IU_TO_Z", "IU_TO_A", "IU_TO_M", "IU_TO_B");
+    }
+
+    @Test
+    void rejectsNegativeMinFreeSpace() {
+        assertThatThrownBy(() -> new DicomInputConfig(null, 11112, Set.of(), Map.of(), Path.of("x"),
+                Duration.ofSeconds(1), -1)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Espace disque minimal");
     }
 }

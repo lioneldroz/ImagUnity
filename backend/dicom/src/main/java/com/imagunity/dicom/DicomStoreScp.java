@@ -176,7 +176,7 @@ public final class DicomStoreScp implements AutoCloseable {
         device = new Device("imagunity-box");
         Connection connection = new Connection();
         connection.setPort(config.port());
-        if (config.bindAddress() != null && !config.bindAddress().isBlank()) {
+        if (config.bindAddress() != null) {
             connection.setBindAddress(config.bindAddress());
         }
         // Un poste qui ouvre des connexions sans rien envoyer, ou des associations sans fin, ne bloque pas l'entrée.
