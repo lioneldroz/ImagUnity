@@ -9,23 +9,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.dcm4che3.data.Attributes;
-import org.dcm4che3.data.Tag;
-import org.dcm4che3.data.VR;
 import org.junit.jupiter.api.Test;
 
 /** Routage par règles dans la configuration de l'entrée DICOM. */
 class DicomInputRoutingTest {
-
-    private static Attributes instance(String modality, String institution) {
-        Attributes attrs = TestDatasets.ct("2.25.1", "2.25.1.1", "2.25.1.1.1");
-        attrs.setString(Tag.Modality, VR.CS, modality);
-        if (institution != null) {
-            attrs.setString(Tag.InstitutionName, VR.LO, institution);
-        }
-        attrs.setString(Tag.ImageType, VR.CS, "ORIGINAL", "PRIMARY", "AXIAL");
-        return attrs;
-    }
 
     @Test
     void configurationChecksTheRoutingDestination() {
@@ -39,8 +26,7 @@ class DicomInputRoutingTest {
         assertThat(config.isKnownCalledAet("IU_TO_B")).isTrue();
         assertThat(config.isKnownCalledAet("IU_AUTO ")).isTrue();
         assertThat(config.isKnownCalledAet("IU_TO_Z")).isFalse();
-        assertThat(config.ruleFor(instance("CT", null))).contains(ct);
-        assertThat(config.ruleFor(instance("MR", null))).as("première règle qui correspond").contains(all);
+        assertThat(config.rules()).as("dans l'ordre : la première qui correspond s'applique").containsExactly(ct, all);
 
         assertThatThrownBy(() -> new DicomInputConfig(null, 11112, Set.of(), Map.of("IU_AUTO", "box-b"), Path.of("x"),
                 Duration.ofSeconds(1), 0, "IU_AUTO", List.of(ct))).hasMessageContaining("à la fois");

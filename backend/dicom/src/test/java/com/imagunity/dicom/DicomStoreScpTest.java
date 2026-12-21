@@ -127,6 +127,37 @@ class DicomStoreScpTest {
     }
 
     @Test
+    void refusesAnInstanceWithoutPartner() throws Exception {
+        // Configuration centralisée qui accepte l'émetteur et la destination mais ne désigne aucun partenaire.
+        scp.central(() -> java.util.Optional.of(new CentralInput() {
+            @Override
+            public boolean callingAllowed(String callingAet, java.net.InetAddress from) {
+                return true;
+            }
+
+            @Override
+            public boolean calledKnown(String calledAet) {
+                return true;
+            }
+
+            @Override
+            public List<String> destinations(String source, String calledAet, Attributes dataset) {
+                return List.of();
+            }
+
+            @Override
+            public String describe() {
+                return "sans partenaire";
+            }
+        }));
+
+        assertThat(pacs.store("IU_TO_B", List.of(TestDatasets.ct(STUDY, SERIES_1, "2.25.1001.1.1"))))
+                .containsExactly(Status.ProcessingFailure);
+        assertThat(studies.poll(1, TimeUnit.SECONDS)).isNull();
+        assertThat(Files.list(storage.resolve(".tmp"))).as("fichier temporaire retiré").isEmpty();
+    }
+
+    @Test
     void rejectsForgedStudyUid() throws Exception {
         List<Integer> statuses = pacs.store("IU_TO_B",
                 List.of(TestDatasets.ct("../../evil", SERIES_1, "2.25.1001.1.1")));
