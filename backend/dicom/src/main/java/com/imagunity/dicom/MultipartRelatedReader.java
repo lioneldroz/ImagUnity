@@ -2,9 +2,12 @@ package com.imagunity.dicom;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -25,17 +28,27 @@ final class MultipartRelatedReader {
     private static final int MAX_HEADERS = 16 * 1024;
     static final int MAX_BOUNDARY = 200;
 
+    /** Où en est la lecture du corps. */
+    private enum State {
+        /** Avant le premier délimiteur : le préambule est à ignorer. */
+        PREAMBLE,
+        /** Dans le contenu d'une partie. */
+        BODY,
+        /** Juste après un délimiteur : une partie suit, ou c'est la fin. */
+        BETWEEN_PARTS,
+        /** Délimiteur de fin lu. */
+        FINISHED
+    }
+
     private final InputStream in;
     /** {@code CRLF--boundary} : un délimiteur est toujours précédé d'une fin de ligne. */
     private final byte[] delimiter;
     private byte[] buf = new byte[BUFFER];
     private int pos;
     private int lim;
+    /** Fin du flux d'entrée atteinte. */
     private boolean eof;
-    private boolean finished;
-    private boolean inBody;
-    /** Vrai juste après un délimiteur (partie terminée) : le suivant n'est pas à chercher. */
-    private boolean afterDelimiter;
+    private State state = State.PREAMBLE;
     private Map<String, String> headers = Map.of();
 
     /**
@@ -61,21 +74,22 @@ final class MultipartRelatedReader {
      * @throws IOException si le corps est mal formé ou tronqué
      */
     boolean next() throws IOException {
-        if (finished) {
-            return false;
+        switch (state) {
+            case FINISHED -> {
+                return false;
+            }
+            case BODY -> body().transferTo(OutputStream.nullOutputStream()); // jusqu'au délimiteur suivant
+            case PREAMBLE -> skipToDelimiter();
+            case BETWEEN_PARTS -> {
+                // déjà juste après un délimiteur
+            }
         }
-        if (inBody) {
-            body().transferTo(java.io.OutputStream.nullOutputStream());
-        } else if (!afterDelimiter) {
-            skipToDelimiter();
-        }
-        afterDelimiter = false;
         // Après le délimiteur : « -- » (fin) ou une fin de ligne (une partie suit), avec d'éventuels blancs.
         if (!ensure(2)) {
             throw new IOException("Corps multipart tronqué après un délimiteur");
         }
         if (buf[pos] == '-' && buf[pos + 1] == '-') {
-            finished = true;
+            state = State.FINISHED;
             return false;
         }
         while (ensure(1) && (buf[pos] == ' ' || buf[pos] == '\t')) {
@@ -83,7 +97,7 @@ final class MultipartRelatedReader {
         }
         expectCrlf();
         headers = readHeaders();
-        inBody = true;
+        state = State.BODY;
         return true;
     }
 
@@ -95,9 +109,10 @@ final class MultipartRelatedReader {
     /** Contenu de la partie en cours, jusqu'au délimiteur suivant. */
     InputStream body() {
         return new InputStream() {
+            private final byte[] one = new byte[1];
+
             @Override
             public int read() throws IOException {
-                byte[] one = new byte[1];
                 int n = read(one, 0, 1);
                 return n == -1 ? -1 : one[0] & 0xff;
             }
@@ -113,7 +128,7 @@ final class MultipartRelatedReader {
         if (len == 0) {
             return 0;
         }
-        if (!inBody) {
+        if (state != State.BODY) {
             return -1;
         }
         while (true) {
@@ -121,8 +136,7 @@ final class MultipartRelatedReader {
             int found = indexOf(pos, lim);
             if (found == pos) {
                 pos += delimiter.length;
-                inBody = false;
-                afterDelimiter = true;
+                state = State.BETWEEN_PARTS;
                 return -1;
             }
             // Octets qui ne peuvent pas commencer un délimiteur : rendus tels quels.
@@ -234,6 +248,8 @@ final class MultipartRelatedReader {
             pos = 0;
         }
         if (lim == buf.length) {
+            // Sécurité : jamais atteint en pratique, le lecteur ne demande pas plus d'un délimiteur (204 octets) à la
+            // fois, bien moins que le tampon.
             buf = Arrays.copyOf(buf, buf.length * 2);
         }
         int n = in.read(buf, lim, buf.length - lim);
@@ -244,21 +260,59 @@ final class MultipartRelatedReader {
         }
     }
 
-    /** Paramètre d'un type de contenu, par exemple {@code boundary} ; guillemets retirés. */
+    /**
+     * Paramètre d'un type de contenu, par exemple {@code boundary} ; guillemets retirés. Les valeurs entre guillemets
+     * peuvent contenir {@code ;} et {@code =} (RFC 9110, {@code quoted-string}) : elles ne sont pas découpées.
+     */
     static String parameter(String contentType, String name) {
         if (contentType == null) {
             return null;
         }
-        for (String part : contentType.split(";")) {
+        for (String part : splitOutsideQuotes(contentType)) {
             int eq = part.indexOf('=');
             if (eq > 0 && part.substring(0, eq).strip().equalsIgnoreCase(name)) {
-                String value = part.substring(eq + 1).strip();
-                if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
-                    value = value.substring(1, value.length() - 1);
-                }
-                return value;
+                return unquote(part.substring(eq + 1).strip());
             }
         }
         return null;
+    }
+
+    /** Découpe sur {@code ;} hors des chaînes entre guillemets, où {@code \} échappe le caractère suivant. */
+    private static List<String> splitOutsideQuotes(String value) {
+        List<String> parts = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (quoted && c == '\\' && i + 1 < value.length()) {
+                current.append(c).append(value.charAt(++i));
+            } else if (c == ';' && !quoted) {
+                parts.add(current.toString());
+                current.setLength(0);
+            } else {
+                if (c == '"') {
+                    quoted = !quoted;
+                }
+                current.append(c);
+            }
+        }
+        parts.add(current.toString());
+        return parts;
+    }
+
+    /** Valeur sans ses guillemets ni ses échappements ; telle quelle si elle n'est pas entre guillemets. */
+    private static String unquote(String value) {
+        if (value.length() < 2 || !value.startsWith("\"") || !value.endsWith("\"")) {
+            return value;
+        }
+        StringBuilder unquoted = new StringBuilder();
+        for (int i = 1; i < value.length() - 1; i++) {
+            char c = value.charAt(i);
+            if (c == '\\' && i + 1 < value.length() - 1) {
+                c = value.charAt(++i);
+            }
+            unquoted.append(c);
+        }
+        return unquoted.toString();
     }
 }
