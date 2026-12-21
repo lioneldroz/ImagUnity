@@ -21,8 +21,8 @@ class DicomInputRoutingTest {
         DicomInputConfig config = new DicomInputConfig(null, 11112, Set.of("A"), Map.of("IU_TO_B", "box-b"), Path.of("x"),
                 Duration.ofSeconds(1), 0, " IU_AUTO ", List.of(ct, all));
 
-        assertThat(config.isRoutingAet("IU_AUTO")).isTrue();
-        assertThat(config.isRoutingAet(null)).isFalse();
+        assertThat(config.routingAet()).as("sans les espaces").isEqualTo("IU_AUTO");
+        assertThat(config.destinationFor("IU_AUTO")).as("partenaire choisi par les règles, pas fixé").isEmpty();
         assertThat(config.isKnownCalledAet("IU_TO_B")).isTrue();
         assertThat(config.isKnownCalledAet("IU_AUTO ")).isTrue();
         assertThat(config.isKnownCalledAet("IU_TO_Z")).isFalse();

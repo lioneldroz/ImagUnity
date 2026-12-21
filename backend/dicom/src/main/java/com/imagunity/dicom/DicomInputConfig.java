@@ -80,11 +80,6 @@ public record DicomInputConfig(
         return aet != null && (routes.containsKey(aet) || aet.equals(routingAet));
     }
 
-    /** Vrai si le partenaire de cette destination DICOM est choisi par les règles. */
-    public boolean isRoutingAet(String calledAet) {
-        return routingAet != null && routingAet.equals(strip(calledAet));
-    }
-
     /** Vrai si l'émetteur local est autorisé à pousser vers la box. */
     public boolean isCallingAetAllowed(String callingAet) {
         String aet = strip(callingAet);
