@@ -3,7 +3,8 @@ package com.imagunity.dicom;
 import java.util.Objects;
 
 /**
- * PACS local vers lequel la box restitue les études reçues.
+ * PACS local vers lequel la box restitue les études reçues. Les espaces autour de l'hôte et des AET sont retirés :
+ * deux écritures d'un même PACS désignent la même destination.
  *
  * @param host       adresse du PACS (mini-PACS de l'établissement)
  * @param port       port DICOM du PACS
@@ -14,16 +15,31 @@ public record RestoreConfig(String host, int port, String calledAet, String call
 
     public RestoreConfig {
         Objects.requireNonNull(host, "host");
+        host = host.strip();
+        if (host.isEmpty()) {
+            throw new IllegalArgumentException("Adresse du PACS vide");
+        }
         if (port < 1 || port > 65535) {
             throw new IllegalArgumentException("Port DICOM du PACS invalide : " + port);
         }
-        requireAet(calledAet, "AET du PACS");
-        requireAet(callingAet, "AET de la box");
+        calledAet = requireAet(calledAet, "AET du PACS");
+        callingAet = requireAet(callingAet, "AET de la box");
     }
 
-    private static void requireAet(String aet, String what) {
-        if (aet == null || aet.isBlank() || aet.length() > 16) {
-            throw new IllegalArgumentException(what + " invalide (1 à 16 caractères)");
+    /**
+     * AET selon la norme DICOM : 1 à 16 caractères ASCII imprimables, sans barre oblique inverse ; les espaces autour
+     * ne comptent pas. Moins strict que les AET de l'entrée de la box ({@link DicomInputConfig}), qui servent aussi de
+     * noms de dossier : l'AET d'un PACS est choisi par l'établissement ({@code PACS.CHU} par exemple).
+     *
+     * @return l'AET sans les espaces qui l'entourent
+     */
+    private static String requireAet(String aet, String what) {
+        String stripped = aet == null ? "" : aet.strip();
+        if (stripped.isEmpty() || stripped.length() > 16
+                || !stripped.chars().allMatch(c -> c >= 0x20 && c < 0x7F && c != '\\')) {
+            throw new IllegalArgumentException(what + " invalide : « " + DicomStoreScp.printable(aet)
+                    + " » (1 à 16 caractères, sans « \\ » ni caractère de contrôle)");
         }
+        return stripped;
     }
 }

@@ -303,6 +303,13 @@ class DicomRestorerTest {
         assertThatThrownBy(() -> new RestoreConfig("h", 104, "A", "X".repeat(17)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new RestoreConfig("h", 104, null, "B")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new RestoreConfig("  ", 104, "A", "B")).hasMessageContaining("Adresse du PACS vide");
+        assertThatThrownBy(() -> new RestoreConfig("h", 104, "PACS\\X", "B")).hasMessageContaining("PACS\\X");
+        assertThatThrownBy(() -> new RestoreConfig("h", 104, "PACS\nX", "B")).as("caractère de contrôle")
+                .hasMessageContaining("PACS?X");
+        assertThat(new RestoreConfig(" pacs.local ", 104, " PACS.CHU ", "BOX B"))
+                .as("espaces autour retirés ; point et espace intérieur admis dans l'AET d'un PACS")
+                .isEqualTo(new RestoreConfig("pacs.local", 104, "PACS.CHU", "BOX B"));
         assertThatThrownBy(() -> new DicomRestorer(null)).isInstanceOf(NullPointerException.class);
     }
 
