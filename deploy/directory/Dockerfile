@@ -7,7 +7,10 @@ RUN sh ./mvnw -B -ntp -DskipTests -pl directory-server -am package
 # Java d'exécution : celui d'Ubuntu 24.04, corrigé pour CVE-2026-114938 (« java4shell ») depuis 25.0.5.1, quand
 # l'image eclipse-temurin:25-jre ne l'est pas encore. La construction échoue si le Java installé est plus ancien.
 FROM ubuntu:24.04
+# Les paquets de l'image de base sont mis à jour au build : ubuntu:24.04 n'est republiée que de loin en loin, et les
+# correctifs de sécurité de ses paquets (login, passwd...) arrivent avant elle dans les dépôts d'Ubuntu.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends openjdk-25-jre-headless \
     && rm -rf /var/lib/apt/lists/* \
     && v=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java\.runtime\.version = \([0-9.]*\).*/\1/p') \
