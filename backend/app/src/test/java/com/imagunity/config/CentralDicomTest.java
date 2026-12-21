@@ -154,8 +154,7 @@ class CentralDicomTest {
     void sourcesRoutesAndPacsComeFromTheCentralConfiguration() throws Exception {
         AtomicReference<Optional<DicomRouting>> current = new AtomicReference<>(Optional.empty());
         PairingService pairing = new PairingService(repository, new DisabledTransport(), clock, Duration.ofMinutes(5));
-        CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF, pairing, "iu", "LOCAL",
-                clock);
+        CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF, pairing, "iu", clock);
         assertThat(dicom.input()).isEmpty();
         assertThat(dicom.router()).isEmpty();
         assertThat(dicom.pairMissing()).isEmpty();
@@ -171,7 +170,7 @@ class CentralDicomTest {
         assertThat(input.callingAllowed("INCONNU", loopback)).isFalse();
         assertThat(input.calledKnown("IMAGUNITY_NORD")).isTrue();
         assertThat(input.calledKnown("IU_TO_C")).isTrue();
-        assertThat(input.calledKnown("LOCAL")).isFalse();
+        assertThat(input.calledKnown("IMAGUNITY")).as("aucun AET local").isFalse();
 
         assertThatThrownBy(() -> input.destinations("CT_URG", "IMAGUNITY_NORD", modality("CT")))
                 .isInstanceOf(RouteRefusedException.class)
@@ -192,8 +191,9 @@ class CentralDicomTest {
         current.set(Optional.of(DicomRouting.compile(null, List.of(new DicomRouting.NodeSpec("pacs", "PACS", "h", 1,
                 false, true)), List.of(), List.of(new DicomRouting.RouteSpec("seule-b", List.of(B.toString()), null,
                 Map.of(), null, List.of("pacs"))))));
-        assertThat(dicom.router().orElseThrow().targets(B, modality("CT")).getFirst().callingAet())
-                .as("AET local").isEqualTo("LOCAL");
+        assertThatThrownBy(() -> dicom.router().orElseThrow().targets(B, modality("CT")))
+                .as("sans AET de la box dans la configuration").isInstanceOf(DicomValidationException.class)
+                .hasMessageContaining("AET de la box absent");
         assertThatThrownBy(() -> dicom.router().orElseThrow().targets(C, modality("CT")))
                 .isInstanceOf(DicomValidationException.class).hasMessageContaining("« Box C »");
         assertThatThrownBy(() -> dicom.router().orElseThrow().targets(null, modality("CT")))
@@ -201,7 +201,7 @@ class CentralDicomTest {
         assertThatThrownBy(() -> dicom.router().orElseThrow().targets(UUID.randomUUID(), modality("CT")))
                 .hasMessageContaining("Aucune route entrante");
         current.set(Optional.of(DicomRouting.compile(null, List.of(), List.of(), List.of())));
-        assertThat(dicom.router()).as("sans route entrante : PACS local").isEmpty();
+        assertThat(dicom.router()).as("sans route entrante : aucune restitution").isEmpty();
         current.set(Optional.of(routing("adresse-introuvable.invalid")));
         assertThat(dicom.input().orElseThrow().callingAllowed("CT_URG", loopback)).isFalse();
     }
@@ -212,7 +212,7 @@ class CentralDicomTest {
         List<String> echoes = new ArrayList<>();
         Set<String> failing = new java.util.HashSet<>(Set.of("PACS_IRM"));
         CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF,
-                new PairingService(repository, new DisabledTransport(), clock, Duration.ofMinutes(5)), "iu", "LOCAL",
+                new PairingService(repository, new DisabledTransport(), clock, Duration.ofMinutes(5)), "iu",
                 clock, (host, port, called, calling) -> {
                     echoes.add(called + "@" + host + ":" + port + " par " + calling);
                     return failing.contains(called) ? Optional.of("connexion refusée") : Optional.empty();
@@ -312,7 +312,7 @@ class CentralDicomTest {
             List<String> echoes = new ArrayList<>();
             CentralDicom dicom = new CentralDicom(rules::dicom, repository, directory(), SELF,
                     new PairingService(repository, new DisabledTransport(), clock, Duration.ofMinutes(5)), "iu",
-                    "LOCAL", clock, (host, port, called, calling) -> {
+                    clock, (host, port, called, calling) -> {
                         echoes.add(called);
                         return Optional.empty();
                     });
@@ -353,8 +353,7 @@ class CentralDicomTest {
         List<String> joined = new ArrayList<>();
         PairingService pairing = new PairingService(repository, transport(connected::add), clock,
                 Duration.ofMinutes(5));
-        CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF, pairing, "iu", "LOCAL",
-                clock);
+        CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF, pairing, "iu", clock);
         peers.add(new Peer("hopital-sud", 7, "Sud", clock.now));
         assertThat(dicom.pairMissing()).contains(B);
         assertThat(connected).hasSize(1);
@@ -377,7 +376,7 @@ class CentralDicomTest {
             throw new IllegalStateException("relais injoignable");
         }), clock, Duration.ofMinutes(5));
         peers.removeIf(p -> B.equals(p.boxId()));
-        assertThat(new CentralDicom(current::get, repository, directory(), SELF, failing, "iu", "LOCAL", clock)
+        assertThat(new CentralDicom(current::get, repository, directory(), SELF, failing, "iu", clock)
                 .pairMissing()).isEmpty();
     }
 

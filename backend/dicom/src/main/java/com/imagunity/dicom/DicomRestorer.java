@@ -31,7 +31,8 @@ import org.dcm4che3.net.pdu.AAssociateRQ;
 import org.dcm4che3.net.pdu.PresentationContext;
 
 /**
- * Restitue une étude reçue au PACS local, en deux temps :
+ * Restitue une étude reçue aux PACS que désignent les routes entrantes de la configuration centralisée, en deux
+ * temps (sans elles, rien n'est restitué : l'étude échoue avec la raison) :
  * <ol>
  *   <li><b>validation de toutes les instances</b> : fichier DICOM Part 10 lisible de bout en bout,
  *       UID valides, et identifiants (étude, série, instance, classe SOP) conformes au manifeste ; puis choix des
@@ -85,17 +86,15 @@ public final class DicomRestorer implements StudyRestorer {
     private record Pc(String sopClassUid, String transferSyntaxUid) {
     }
 
-    private final RestoreConfig config;
     private final DicomScu.Timeouts timeouts;
-    /** Routeur de la configuration centralisée, relu à chaque étude ; vide : le PACS de la configuration locale. */
+    /** Routeur de la configuration centralisée, relu à chaque étude ; vide : restitution impossible. */
     private volatile Supplier<Optional<Router>> router = Optional::empty;
 
-    public DicomRestorer(RestoreConfig config) {
-        this(config, DEFAULT_TIMEOUTS);
+    public DicomRestorer() {
+        this(DEFAULT_TIMEOUTS);
     }
 
-    DicomRestorer(RestoreConfig config, DicomScu.Timeouts timeouts) {
-        this.config = Objects.requireNonNull(config, "config");
+    DicomRestorer(DicomScu.Timeouts timeouts) {
         this.timeouts = Objects.requireNonNull(timeouts, "timeouts");
     }
 
@@ -114,7 +113,8 @@ public final class DicomRestorer implements StudyRestorer {
         if (instances.isEmpty()) {
             throw new DicomValidationException("Étude sans instance");
         }
-        Router routes = router.get().orElse((o, ds) -> List.of(config));
+        Router routes = router.get().orElseThrow(() -> new DicomValidationException("Restitution non configurée : "
+                + "la configuration centrale de la box n'a pas de route entrante"));
         // Toutes les instances validées et leurs destinations choisies avant le premier envoi. Chaque jeu de données
         // est relâché aussitôt ses destinations connues : seul le nécessaire à l'envoi reste en mémoire.
         Map<RestoreConfig, List<Outgoing>> byTarget = new LinkedHashMap<>();

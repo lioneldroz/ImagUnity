@@ -370,18 +370,18 @@ class DirectoryConfiguration {
 
     /**
      * Nœuds et routes DICOM de la configuration centralisée : entrée DICOM, choix des PACS de restitution, appairage
-     * automatique des box désignées. Sans bloc DICOM dans la configuration appliquée, la configuration locale.
+     * automatique des box désignées. Sans bloc DICOM dans la configuration appliquée, ni entrée ni restitution.
      */
     @Bean
     CentralDicom centralDicom(CentralRules rules,
                               com.imagunity.domain.peer.PeerRepository peers, LocalDirectory directory,
                               BoxIdentity identity, com.imagunity.orchestration.PairingService pairing,
-                              com.imagunity.transport.TransportPort transport, RestoreProperties restore, Clock clock,
+                              com.imagunity.transport.TransportPort transport, Clock clock,
                               org.springframework.beans.factory.ObjectProvider<com.imagunity.dicom.DicomStoreScp> scp,
                               org.springframework.beans.factory.ObjectProvider<com.imagunity.domain.exam.StudyRestorer>
                                       restorer) {
         CentralDicom dicom = new CentralDicom(rules::dicom, peers, directory, identity.boxId(), pairing,
-                transport.addressKind(), restore.boxAet(), clock);
+                transport.addressKind(), clock);
         scp.ifAvailable(s -> s.central(dicom::input));
         rules.nodeChecks(dicom::checks);
         if (restorer.getIfAvailable() instanceof com.imagunity.dicom.DicomRestorer r) {

@@ -3,10 +3,11 @@ package com.imagunity.dicom;
 import java.util.Objects;
 
 /**
- * PACS local vers lequel la box restitue les études reçues. Les espaces autour de l'hôte et des AET sont retirés :
+ * PACS de l'établissement vers lequel la box restitue des études reçues (destination d'une route entrante de la
+ * configuration centralisée). Les espaces autour de l'hôte et des AET sont retirés :
  * deux écritures d'un même PACS désignent la même destination.
  *
- * @param host       adresse du PACS (mini-PACS de l'établissement)
+ * @param host       adresse du PACS
  * @param port       port DICOM du PACS
  * @param calledAet  AET du PACS
  * @param callingAet AET sous lequel la box se présente (à autoriser dans le PACS)

@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -47,7 +48,28 @@ class DicomRestorerTest {
     void setUp() throws IOException {
         port = freePort();
         pacs = pacs(0);
-        restorer = new DicomRestorer(new RestoreConfig("127.0.0.1", port, "ORTHANC_B", "IMAGUNITY_B"));
+        restorer = restorerTo(new RestoreConfig("127.0.0.1", port, "ORTHANC_B", "IMAGUNITY_B"));
+    }
+
+    /** Restitution vers ce seul PACS : une route entrante centrale qui prend tout. */
+    static DicomRestorer restorerTo(RestoreConfig target) {
+        return restorerTo(target, DicomRestorer.DEFAULT_TIMEOUTS);
+    }
+
+    static DicomRestorer restorerTo(RestoreConfig target, DicomScu.Timeouts timeouts) {
+        DicomRestorer restorer = new DicomRestorer(timeouts);
+        Optional<DicomRestorer.Router> only = Optional.of((origin, dataset) -> List.of(target));
+        restorer.router(() -> only);
+        return restorer;
+    }
+
+    @Test
+    void withoutAnIncomingRouteNothingIsRestored() throws Exception {
+        StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
+
+        assertThatThrownBy(() -> new DicomRestorer().restore(STUDY, List.of(instance)))
+                .isInstanceOf(DicomValidationException.class).hasMessageContaining("Restitution non configurée");
+        assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
     }
 
     private DicomStoreScp pacs(long minFreeSpace) throws IOException {
@@ -172,7 +194,7 @@ class DicomRestorerTest {
     @Test
     void reportsPacsRefusal() throws Exception {
         StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
-        DicomRestorer wrongAet = new DicomRestorer(new RestoreConfig("127.0.0.1", port, "INCONNU", "IMAGUNITY_B"));
+        DicomRestorer wrongAet = restorerTo(new RestoreConfig("127.0.0.1", port, "INCONNU", "IMAGUNITY_B"));
 
         assertThatThrownBy(() -> wrongAet.restore(STUDY, List.of(instance)))
                 .isInstanceOf(IOException.class)
@@ -182,7 +204,7 @@ class DicomRestorerTest {
     @Test
     void reportsUnreachablePacs() throws Exception {
         StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
-        DicomRestorer nobody = new DicomRestorer(new RestoreConfig("127.0.0.1", freePort(), "ORTHANC_B", "IMAGUNITY_B"));
+        DicomRestorer nobody = restorerTo(new RestoreConfig("127.0.0.1", freePort(), "ORTHANC_B", "IMAGUNITY_B"));
 
         assertThatThrownBy(() -> nobody.restore(STUDY, List.of(instance)))
                 .isInstanceOf(IOException.class)
@@ -202,7 +224,7 @@ class DicomRestorerTest {
                 }
             });
             Duration shortWait = Duration.ofMillis(300);
-            DicomRestorer frozen = new DicomRestorer(new RestoreConfig("127.0.0.1", silent.getLocalPort(),
+            DicomRestorer frozen = restorerTo(new RestoreConfig("127.0.0.1", silent.getLocalPort(),
                     "ORTHANC_B", "IMAGUNITY_B"), new DicomScu.Timeouts(shortWait, shortWait, shortWait, shortWait));
 
             org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(20), () ->
@@ -272,7 +294,7 @@ class DicomRestorerTest {
         StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
         // PACS qui accepte la connexion TCP mais ne répond pas : la restitution attend l'acceptation de l'association.
         try (ServerSocket silent = new ServerSocket(0)) {
-            DicomRestorer waiting = new DicomRestorer(new RestoreConfig("127.0.0.1", silent.getLocalPort(),
+            DicomRestorer waiting = restorerTo(new RestoreConfig("127.0.0.1", silent.getLocalPort(),
                     "ORTHANC_B", "IMAGUNITY_B"));
             java.util.concurrent.atomic.AtomicReference<Throwable> outcome = new java.util.concurrent.atomic.AtomicReference<>();
             Thread restore = Thread.ofPlatform().start(() -> {
@@ -311,7 +333,7 @@ class DicomRestorerTest {
         assertThat(new RestoreConfig(" pacs.local ", 104, " PACS.CHU ", "BOX B"))
                 .as("espaces autour retirés ; point et espace intérieur admis dans l'AET d'un PACS")
                 .isEqualTo(new RestoreConfig("pacs.local", 104, "PACS.CHU", "BOX B"));
-        assertThatThrownBy(() -> new DicomRestorer(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new DicomRestorer((DicomScu.Timeouts) null)).isInstanceOf(NullPointerException.class);
     }
 
     private static Attributes dataset(Path file) throws IOException {

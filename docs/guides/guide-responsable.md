@@ -478,7 +478,7 @@ Plutôt que de modifier le fichier `box.env` de chaque box sur place, configurez
    - Un filtre est facultatif : `Modality=CT; SeriesDescription=*THORAX*`.
    - Un AET appelé exigé est facultatif aussi : utile pour garder une destination déjà réglée dans le PACS, comme `IU_TO_B`.
    - Les box désignées sont appairées automatiquement.
-4. **Réceptions** (routes entrantes) : d'une box émettrice (ou de toutes) vers un ou plusieurs PACS, avec un filtre. Par exemple, les IRM du CHU Sud vont au PACS IRM et tout le reste au PACS principal. Sans route entrante, la box restitue au PACS de sa configuration locale.
+4. **Réceptions** (routes entrantes) : d'une box émettrice (ou de toutes) vers un ou plusieurs PACS, avec un filtre. Par exemple, les IRM du CHU Sud vont au PACS IRM et tout le reste au PACS principal. Sans route entrante, la box ne restitue rien : les transferts reçus échouent en le disant.
    - En tête de chaque envoi et de chaque réception, une ligne résume la route : de → filtre → vers. Elle suit vos saisies.
    - **Essayer sur un examen fictif**, avant de signer : choisissez l'origine (un appareil source pour un envoi, une box pour une réception), éventuellement l'AET appelé, et des champs DICOM (`Modality=CT; SeriesDescription=THORAX`). La page indique la route que suivrait l'instance et ses destinations, ou qu'aucune ne la prendrait. C'est le code de routage de la box qui répond, sur la configuration affichée même non publiée ; rien n'est envoyé.
 5. **L'ordre compte** : la première route qui correspond s'applique. Le bouton « Monter » change l'ordre.
