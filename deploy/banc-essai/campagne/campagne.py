@@ -9,7 +9,8 @@ travers le relais, mesure les durées et vérifie l'arrivée instance par instan
     docker compose -f docker-compose.yml -f campagne/compose.campagne.yml up -d --build
     campagne/.venv/bin/python campagne/campagne.py tout            # ou une liste de scénarios
 
-Les box doivent être enrôlées dans l'annuaire (deploy/banc-essai/README.md) ; le pilote les appaire par l'annuaire au besoin.
+Les box doivent être enrôlées dans l'annuaire, et leur configuration centrale publiée (deploy/banc-essai/README.md,
+configurer.py) ; le pilote les appaire par l'annuaire au besoin.
 Surcouches Compose supplémentaires de la pile (TPM logiciel, mises à jour signées…) : CAMPAGNE_COMPOSE, chemins
 relatifs à deploy/banc-essai/ séparés par des espaces.
 
@@ -140,6 +141,14 @@ def ensure_paired():
     log("Appairage des box A et B par l'annuaire")
     http("POST", f"{BOX_A}/api/v1/directory/boxes/{box_b}/pair", {"name": "box-b"})
     wait(lambda: _bound(BOX_A, box_b) and _bound(BOX_B, box_a), 120, 1, "appairage et poignée de main")
+
+
+def ensure_configured():
+    """Vérifie que chaque box applique une configuration centrale avec un bloc DICOM (publiée par configurer.py)."""
+    for name, base in (("A", BOX_A), ("B", BOX_B)):
+        if not http("GET", f"{base}/api/v1/configuration").get("dicom"):
+            raise SystemExit(f"La box {name} n'a pas de configuration DICOM centrale : elle refuserait tout envoi. "
+                             "La publier d'abord : python3 deploy/banc-essai/configurer.py --cles organisation.json")
 
 
 def _up(base):
@@ -871,6 +880,7 @@ def main():
     names = [n for n in SCENARIOS if n not in DEUX_RELAIS] if "tout" in args.scenarios else args.scenarios
 
     ensure_paired()
+    ensure_configured()
     results = {"date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                "transport": "IU-T",
                "versionBox": http("GET", f"{BOX_A}/api/v1/box").get("version"),

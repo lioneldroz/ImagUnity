@@ -36,7 +36,7 @@ Pour repartir de zéro : arrêter les services, supprimer `machines\`, vider les
 - **Java 25** (JDK) : `java -version` doit afficher 25. Sinon, renseigner `JAVA` dans `config.bat`.
 - **PostgreSQL** pour Windows (version 15 ou plus), service démarré, avec le mot de passe de l'utilisateur `postgres`. Si `psql` n'est pas dans le `PATH`, renseigner `PSQL` dans `config.bat`, par exemple `C:\Program Files\PostgreSQL\17\bin\psql.exe`.
 - Pour la console web de la box : **Node.js 24**. Sans lui, la box est construite avec son API seule.
-- Pour un transfert de bout en bout : un **PACS d'essai** (Orthanc, par exemple) qui envoie vers la box et reçoit les restitutions. Ses réglages sont en tête de `dev-box.bat` (`PACS_*`).
+- Pour un transfert de bout en bout : un **PACS d'essai** (Orthanc, par exemple) qui envoie vers la box et reçoit les restitutions. Il se déclare dans la configuration centrale de la box (étape 5 ci-dessous), pas dans `dev-box.bat`.
 
 ## Premier lancement
 
@@ -114,6 +114,8 @@ Ces étapes suivent le [guide d'installation d'une box, § 9](../../../docs/guid
    `enroler` affiche l'empreinte de la box, à comparer avec celle de sa console. Même chose pour la box B.
 3. Attendre une trentaine de secondes : les box et le relais relisent l'annuaire toutes les 30 s dans cet essai. Chaque box crée alors sa file sur le relais.
 4. **Appairer** : dans la console de la box A, onglet Annuaire, appairer la box B sous le nom `box-b`. La box B crée le contact de son côté ; l'appairer en retour sous le nom `box-a` si besoin.
+
+5. **Configurer chaque box** : dans l'interface du responsable (`interface.bat`), onglet « Configuration des box », déclarer le PACS d'essai (source et destination, adresse `127.0.0.1` et son port), l'AET de la box (`IMAGUNITY_A`), une route sortante `IU_TO_B` vers la box B et une route entrante vers le PACS ; publier. Même chose pour la box B (`IMAGUNITY_B`, `IU_TO_A` vers la box A). Sans configuration publiée, une box refuse tout envoi et ne restitue rien.
 
 Un examen envoyé par le PACS vers la destination `IU_TO_B` de la box A, sur le port 11112, part alors vers la box B, qui le restitue à son PACS.
 

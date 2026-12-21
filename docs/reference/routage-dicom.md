@@ -62,7 +62,7 @@ IMAGUNITY_DICOM_RULES_1_OR_MODALITY: MR          # une règle « or »
 IMAGUNITY_DICOM_RULES_0_TO_0: box-b
 ```
 
-Exemple complet : `deploy/banc-essai/campagne/compose.routage.yml`.
+Exemple complet, aujourd'hui en configuration centrale : routes `scanner-chu` et `irm` de la box A dans `deploy/banc-essai/configurer.py`.
 
 ## 3. Fonctionnement
 

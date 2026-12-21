@@ -4,7 +4,9 @@ rem   dev-box.bat        box « a » : console http://localhost:8081, entree DIC
 rem   dev-box.bat b      box « b » : console http://localhost:8082, entree DICOM 11113
 rem Chaque box est une machine simulee : machines\box-a, machines\box-b, avec sa configuration (config\ : cle
 rem publique de l'organisation deposee par deposer.bat) et ses donnees (donnees\ : identite, base, transferts).
-rem Destination DICOM : IU_TO_B (box a) ou IU_TO_A (box b), vers le partenaire box-b ou box-a ; PACS de restitution : voir PACS_* ci-dessous.
+rem Emetteurs, routes, PACS de restitution et AET : configuration centrale de la box, publiee par le responsable
+rem (interface.bat, onglet Configuration des box). Suggestion : IU_TO_B (box a) ou IU_TO_A (box b) vers l'autre box,
+rem AET IMAGUNITY_A ou IMAGUNITY_B.
 setlocal
 chcp 65001 >nul
 call "%~dp0config.bat"
@@ -16,19 +18,13 @@ echo Box inconnue : %BOX% (a ou b)
 exit /b 1
 :a
 set "BOX=a"
-set "AUTRE=b"
-set "DESTINATION_AET=IU_TO_B"
 set "HTTP_PORT=8081"
 set "DICOM_PORT=11112"
-set "BOX_AET=IMAGUNITY_A"
 goto :suite
 :b
 set "BOX=b"
-set "AUTRE=a"
-set "DESTINATION_AET=IU_TO_A"
 set "HTTP_PORT=8082"
 set "DICOM_PORT=11113"
-set "BOX_AET=IMAGUNITY_B"
 :suite
 title ImagUnity - box %BOX%
 if not exist "%JAR_BOX%" goto :absent
@@ -36,12 +32,6 @@ set "MACHINE=%MACHINE_BOX%-%BOX%"
 set "CONFIG=%MACHINE%\config"
 if not exist "%CONFIG%\organisation.pub.json" goto :cle
 if not defined ORGANISATION_CODE goto :code
-
-rem --- PACS local de la box (a adapter : Orthanc d'essai, par exemple) : emetteurs admis et PACS de restitution.
-if not defined PACS_AET_EMETTEUR set "PACS_AET_EMETTEUR=ORTHANC"
-if not defined PACS_HOTE set "PACS_HOTE=127.0.0.1"
-if not defined PACS_PORT set "PACS_PORT=4242"
-if not defined PACS_AET set "PACS_AET=ORTHANC"
 
 set "IMAGUNITY_BOX_NAME=Box d'essai %BOX%"
 set "SERVER_ADDRESS=127.0.0.1"
@@ -51,13 +41,6 @@ set "IMAGUNITY_DICOM_PORT=%DICOM_PORT%"
 set "IMAGUNITY_DATA_DIR=%MACHINE%\donnees"
 set "IMAGUNITY_CONSOLE_USER=%CONSOLE_UTILISATEUR%"
 set "IMAGUNITY_CONSOLE_PASSWORD=%CONSOLE_MOT_DE_PASSE%"
-set "IMAGUNITY_DICOM_ALLOWED_CALLING_AETS=%PACS_AET_EMETTEUR%"
-set "IMAGUNITY_DICOM_ROUTES_0_CALLED_AET=%DESTINATION_AET%"
-set "IMAGUNITY_DICOM_ROUTES_0_DESTINATION=box-%AUTRE%"
-set "IMAGUNITY_PACS_HOST=%PACS_HOTE%"
-set "IMAGUNITY_PACS_PORT=%PACS_PORT%"
-set "IMAGUNITY_PACS_AET=%PACS_AET%"
-set "IMAGUNITY_BOX_AET=%BOX_AET%"
 set "IMAGUNITY_DIRECTORY_URL=http://localhost:%ANNUAIRE_PORT%"
 set "IMAGUNITY_DIRECTORY_ORGANIZATION_KEY=%CONFIG%\organisation.pub.json"
 set "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE=%ORGANISATION_CODE%"
@@ -69,7 +52,7 @@ rem   set CODE_ENROLEMENT=XXXX-XXXX-XXXX-XXXX-XXXX   puis   dev-box.bat
 if defined CODE_ENROLEMENT set "IMAGUNITY_DIRECTORY_ENROLLMENT_CODE=%CODE_ENROLEMENT%"
 if not exist "%IMAGUNITY_DATA_DIR%" mkdir "%IMAGUNITY_DATA_DIR%"
 cd /d "%IMAGUNITY_DATA_DIR%"
-echo Box %BOX% : console http://localhost:%HTTP_PORT%/  (compte %CONSOLE_UTILISATEUR%), entree DICOM sur le port %DICOM_PORT%, destination %DESTINATION_AET%
+echo Box %BOX% : console http://localhost:%HTTP_PORT%/  (compte %CONSOLE_UTILISATEUR%), entree DICOM sur le port %DICOM_PORT% (fermee tant que sa configuration centrale n'est pas publiee)
 "%JAVA%" %JAVA_ENCODAGE% -jar "%JAR_BOX%"
 exit /b %errorlevel%
 :absent
