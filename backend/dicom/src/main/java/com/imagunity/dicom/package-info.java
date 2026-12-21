@@ -1,7 +1,17 @@
 /**
- * Adaptateur DICOM (dcm4che).
+ * Adaptateur DICOM de la box (dcm4che) : tout ce qui parle DICOM avec les appareils de l'établissement.
  *
- * <p>Phase 2 : entrée DICOM ({@link com.imagunity.dicom.DicomStoreScp}), contrôle des émetteurs et des
- * destinations, réception C-STORE, regroupement par étude. Phase 5 : envoi C-STORE vers le PACS destinataire.
+ * <ul>
+ *   <li><b>Réception</b> : {@link com.imagunity.dicom.DicomStoreScp} (C-STORE et C-ECHO, contrôle des émetteurs et
+ *       des destinations) et {@link com.imagunity.dicom.StowService} (STOW-RS, DICOMweb). Chaque instance reçue est
+ *       contrôlée, routée vers un ou plusieurs partenaires et rangée par {@link com.imagunity.dicom.InstanceIntake},
+ *       puis regroupée par étude ({@link com.imagunity.dicom.StudyAssembler}) ; les études complètes sont confiées au
+ *       {@link com.imagunity.dicom.StudyListener}.</li>
+ *   <li><b>Configuration</b> : locale ({@link com.imagunity.dicom.DicomInputConfig}) ou centralisée
+ *       ({@link com.imagunity.dicom.CentralInput}), appliquée sans redémarrage.</li>
+ *   <li><b>Restitution</b> : {@link com.imagunity.dicom.DicomRestorer} renvoie au PACS de l'établissement, ou aux PACS
+ *       désignés par la configuration centralisée, les études reçues des partenaires (C-STORE).</li>
+ *   <li><b>Essai de connexion</b> : {@link com.imagunity.dicom.DicomEcho} (C-ECHO vers un appareil).</li>
+ * </ul>
  */
 package com.imagunity.dicom;
