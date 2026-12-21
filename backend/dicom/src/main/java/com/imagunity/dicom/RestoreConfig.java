@@ -28,8 +28,8 @@ public record RestoreConfig(String host, int port, String calledAet, String call
 
     /**
      * AET selon la norme DICOM : 1 à 16 caractères ASCII imprimables, sans barre oblique inverse ; les espaces autour
-     * ne comptent pas. Moins strict que les AET de l'entrée de la box ({@link DicomInputConfig}), qui servent aussi de
-     * noms de dossier : l'AET d'un PACS est choisi par l'établissement ({@code PACS.CHU} par exemple).
+     * ne comptent pas. Moins strict que les AET appelés de l'entrée de la box (configuration centrale), qui servent
+     * aussi de noms de dossier : l'AET d'un PACS est choisi par l'établissement ({@code PACS.CHU} par exemple).
      *
      * @return l'AET sans les espaces qui l'entourent
      */

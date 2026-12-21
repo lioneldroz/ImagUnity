@@ -52,8 +52,9 @@ class CentralInputTest {
 
     private DicomStoreScp scp(int port, Set<String> calling, Map<String, String> routes, Path storage,
                               BlockingQueue<ReceivedStudy> sink) throws IOException {
-        DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, calling, routes, storage,
-                Duration.ofMillis(300), 0), sink::add);
+        DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMillis(300),
+                0), sink::add);
+        scp.central(TestInput.of(calling, routes).supplier());
         TestPorts.start(scp);
         started.add(scp);
         return scp;
@@ -92,14 +93,15 @@ class CentralInputTest {
     void theCentralInputReplacesSourcesCalledAetsAndRoutesWithoutRestart() throws Exception {
         int port = freePort();
         BlockingQueue<ReceivedStudy> studies = new LinkedBlockingQueue<>();
-        DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, Set.of("ORTHANC_A"),
-                Map.of("IU_TO_B", "box-b"), dir.resolve("entree"), Duration.ofMillis(300), 0), studies::add);
-        AtomicReference<Optional<CentralInput>> central = new AtomicReference<>(Optional.empty());
+        DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, dir.resolve("entree"),
+                Duration.ofMillis(300), 0), studies::add);
+        AtomicReference<Optional<CentralInput>> central = new AtomicReference<>(
+                TestInput.of(Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b")).supplier().get());
         scp.central(central::get);
         TestPorts.start(scp);
         started.add(scp);
 
-        // Sans configuration centrale : la configuration locale.
+        // Première configuration : ORTHANC_A vers IU_TO_B.
         try (TestScu local = new TestScu("ORTHANC_A", port)) {
             assertThat(local.echo("IU_TO_B")).isEqualTo(Status.Success);
         }

@@ -17,6 +17,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.util.unit.DataSize;
 
 /** Câblage de l'entrée DICOM, sans contexte Spring. */
@@ -32,64 +33,47 @@ class DicomInputConfigurationTest {
 
     private final DicomInputConfiguration configuration = new DicomInputConfiguration();
 
-    private DicomProperties properties(int port, List<DicomProperties.Route> routes) {
-        return new DicomProperties(true, "127.0.0.1", port, Set.of("ORTHANC_A"), routes, storage,
-                Duration.ofSeconds(1), DataSize.ofMegabytes(1));
+    private DicomProperties properties(int port) {
+        return new DicomProperties(true, "127.0.0.1", port, storage, Duration.ofSeconds(1), DataSize.ofMegabytes(1));
     }
 
     @Test
-    void routingRulesAcceptAndOrAndTheFormerWhen() {
-        java.util.Map<String, String> values = new java.util.LinkedHashMap<>();
-        values.put("imagunity.dicom.routing-aet", "IU_AUTO");
-        values.put("imagunity.dicom.rules[0].name", "scanner-ou-irm");
-        values.put("imagunity.dicom.rules[0].and[InstitutionName]", "CHU*");
-        values.put("imagunity.dicom.rules[0].or[Modality]", "CT|MR");
-        values.put("imagunity.dicom.rules[0].or[BodyPartExamined]", "CHEST");
-        values.put("imagunity.dicom.rules[0].to[0]", "box-b");
-        values.put("imagunity.dicom.rules[1].name", "ancien");
-        values.put("imagunity.dicom.rules[1].when[Modality]", "SR");
-        values.put("imagunity.dicom.rules[1].to[0]", "box-c");
-        var source = new org.springframework.boot.context.properties.source.MapConfigurationPropertySource(values);
-        DicomProperties properties = new org.springframework.boot.context.properties.bind.Binder(source)
-                .bind("imagunity.dicom", DicomProperties.class).get();
+    void formerLocalRoutingSettingsAreReportedAsIgnored() {
+        assertThat(DicomInputConfiguration.leftoverSettings(new MockEnvironment())).isEmpty();
+        assertThat(DicomInputConfiguration.leftoverSettings(new MockEnvironment()
+                .withProperty("imagunity.dicom.routing-aet", " "))).as("vide : rien à retirer").isEmpty();
 
-        var rules = properties.toConfig().rules();
-        assertThat(rules).extracting(com.imagunity.rules.RoutingRule::describe).containsExactly(
-                "scanner-ou-irm (InstitutionName=CHU*, ou (Modality=CT|MR | BodyPartExamined=CHEST)) → box-b",
-                "ancien (Modality=SR) → box-c");
-        assertThat(rules.getFirst().condition().or()).containsOnlyKeys("Modality", "BodyPartExamined");
+        assertThat(DicomInputConfiguration.leftoverSettings(new MockEnvironment()
+                .withProperty("imagunity.dicom.allowed-calling-aets", "ORTHANC_A")
+                .withProperty("imagunity.dicom.routes[0].called-aet", "IU_TO_B")
+                .withProperty("imagunity.dicom.routing-aet", "IU_AUTO")
+                .withProperty("imagunity.dicom.rules[0].name", "irm")))
+                .containsExactly("imagunity.dicom.allowed-calling-aets", "imagunity.dicom.routes",
+                        "imagunity.dicom.routing-aet", "imagunity.dicom.rules");
     }
 
     @Test
-    void routingRulesAreBuiltFromTheConfiguration() {
-        DicomProperties properties = new DicomProperties(true, "127.0.0.1", 11112, Set.of("ORTHANC_A"), List.of(),
-                storage, Duration.ofSeconds(1), DataSize.ofMegabytes(1), "IU_AUTO", List.of(
-                        new DicomProperties.Rule("irm", java.util.Map.of("modality", "MR"), List.of("box-b", "box-c"))));
+    void formerSettingsGivenAsEnvironmentVariablesAreFoundToo() {
+        var environment = new org.springframework.core.env.StandardEnvironment();
+        String variables = org.springframework.core.env.StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
+        // Remplace les variables de la machine par celles-ci, lues comme le serait box.env.
+        environment.getPropertySources().replace(variables, new org.springframework.core.env
+                .SystemEnvironmentPropertySource(variables, java.util.Map.of(
+                        "IMAGUNITY_DICOM_ALLOWED_CALLING_AETS", "PACS_SITE_A",
+                        "IMAGUNITY_DICOM_ROUTES_0_CALLED_AET", "IU_TO_B",
+                        "IMAGUNITY_DICOM_ROUTING_AET", "IU_AUTO",
+                        "IMAGUNITY_DICOM_RULES_0_NAME", "irm")));
+        org.springframework.boot.context.properties.source.ConfigurationPropertySources.attach(environment);
 
-        var config = properties.toConfig();
-
-        assertThat(config.routingAet()).isEqualTo("IU_AUTO");
-        assertThat(config.rules()).singleElement().satisfies(rule -> {
-            assertThat(rule.describe()).isEqualTo("irm (modality=MR) → box-b, box-c");
-        });
-        assertThat(new DicomProperties(true, null, 11112, Set.of(), List.of(), storage, Duration.ofSeconds(1),
-                DataSize.ofMegabytes(1), null, null).toConfig().rules()).isEmpty();
-    }
-
-    @Test
-    void rejectsDuplicateDestination() {
-        var routes = List.of(new DicomProperties.Route("IU_TO_B", "box-b"), new DicomProperties.Route("IU_TO_B", "box-c"));
-
-        assertThatThrownBy(() -> properties(11112, routes).toConfig())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("IU_TO_B");
+        assertThat(DicomInputConfiguration.leftoverSettings(environment)).containsExactly(
+                "imagunity.dicom.allowed-calling-aets", "imagunity.dicom.routes", "imagunity.dicom.routing-aet",
+                "imagunity.dicom.rules");
     }
 
     @Test
     void lifecycleStartsAndStopsTheScp() throws IOException {
-        DicomStoreScp scp = configuration.dicomStoreScp(
-                properties(freePort(), List.of(new DicomProperties.Route("IU_TO_B", "box-b"))),
-                LIMITS, study -> { });
+        DicomStoreScp scp = configuration.dicomStoreScp(properties(freePort()), LIMITS, study -> { },
+                new MockEnvironment().withProperty("imagunity.dicom.routing-aet", "IU_AUTO"));
         SmartLifecycle lifecycle = configuration.dicomInputLifecycle(scp);
 
         lifecycle.start();
@@ -102,9 +86,8 @@ class DicomInputConfigurationTest {
     @Test
     void lifecycleFailsWhenPortIsTaken() throws IOException {
         try (ServerSocket taken = new ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
-            DicomStoreScp scp = configuration.dicomStoreScp(
-                    properties(taken.getLocalPort(), List.of(new DicomProperties.Route("IU_TO_B", "box-b"))),
-                    LIMITS, study -> { });
+            DicomStoreScp scp = configuration.dicomStoreScp(properties(taken.getLocalPort()), LIMITS, study -> { },
+                    new MockEnvironment());
             SmartLifecycle lifecycle = configuration.dicomInputLifecycle(scp);
 
             assertThatThrownBy(lifecycle::start)

@@ -32,6 +32,13 @@ class DicomRoutingTest {
     @TempDir
     Path storage;
 
+    /** Entrée DICOM de la configuration centrale, simulée : IU_TO_B fixe, et routage par champ sur IU_AUTO. */
+    private static final TestInput INPUT = TestInput.of(Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b"))
+            .routing("IU_AUTO",
+                    new RoutingRule("scanner-chu", Map.of("Modality", "CT", "InstitutionName", "CHU*"),
+                            List.of("box-b", "box-c")),
+                    new RoutingRule("irm", Map.of("Modality", "MR"), List.of("box-d")));
+
     private int port;
     private DicomInputConfig config;
     private final BlockingQueue<ReceivedStudy> studies = new LinkedBlockingQueue<>();
@@ -43,12 +50,9 @@ class DicomRoutingTest {
         try (ServerSocket socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
-        config = new DicomInputConfig("127.0.0.1", port, Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b"), storage,
-                Duration.ofMillis(400), 0, "IU_AUTO", List.of(
-                        new RoutingRule("scanner-chu", Map.of("Modality", "CT", "InstitutionName", "CHU*"),
-                                List.of("box-b", "box-c")),
-                        new RoutingRule("irm", Map.of("Modality", "MR"), List.of("box-d"))));
+        config = new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMillis(400), 0);
         scp = new DicomStoreScp(config, studies::add);
+        scp.central(INPUT.supplier());
         TestPorts.start(scp);
         pacs = new TestScu("ORTHANC_A", port);
     }
@@ -78,19 +82,20 @@ class DicomRoutingTest {
     }
 
     @Test
-    void centralRulesReplaceTheLocalOnesWithoutRestart() throws Exception {
-        java.util.concurrent.atomic.AtomicReference<java.util.Optional<List<RoutingRule>>> central =
-                new java.util.concurrent.atomic.AtomicReference<>(java.util.Optional.of(List.of(
-                        new RoutingRule("central-ct", Map.of("Modality", "CT"), List.of("box-z")))));
-        scp.centralRouting(central::get);
+    void newRulesApplyWithoutRestart() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<java.util.Optional<CentralInput>> central =
+                new java.util.concurrent.atomic.AtomicReference<>(TestInput.of(Set.of("ORTHANC_A"), Map.of())
+                        .routing("IU_AUTO", new RoutingRule("central-ct", Map.of("Modality", "CT"), List.of("box-z")))
+                        .supplier().get());
+        scp.central(central::get);
         assertThat(pacs.store("IU_AUTO", List.of(image("1.2.9.1", "1.2.9.1.1", "1.2.9.1.1.1", "CT",
                 "CHU NORD")))).containsExactly(Status.Success);
         assertThat(await(1)).extracting(ReceivedStudy::destination).containsExactly("box-z");
         assertThat(pacs.store("IU_AUTO", List.of(image("1.2.9.2", "1.2.9.2.1", "1.2.9.2.1.1", "MR",
                 "CHU NORD")))).singleElement()
-                .as("règle locale « irm » remplacée : aucune règle centrale ne correspond")
+                .as("règle « irm » retirée : aucune règle ne correspond")
                 .isNotEqualTo(Status.Success);
-        central.set(java.util.Optional.empty());
+        central.set(INPUT.supplier().get());
         assertThat(pacs.store("IU_AUTO", List.of(image("1.2.9.3", "1.2.9.3.1", "1.2.9.3.1.1", "MR",
                 "CHU NORD")))).containsExactly(Status.Success);
         assertThat(await(1)).extracting(ReceivedStudy::destination).containsExactly("box-d");
@@ -148,6 +153,7 @@ class DicomRoutingTest {
         assertThat(studies).isEmpty();
 
         scp = new DicomStoreScp(config, studies::add);
+        scp.central(INPUT.supplier());
         TestPorts.start(scp);
 
         assertThat(await(2)).extracting(ReceivedStudy::destination).containsExactly("box-b", "box-c");
@@ -158,8 +164,8 @@ class DicomRoutingTest {
         pacs.store("IU_AUTO", List.of(image("2.25.75", "2.25.75.1", "2.25.75.1.1", "MR", "Clinique")));
         scp.stop();
 
-        scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, Set.of("ORTHANC_A"),
-                Map.of("IU_TO_B", "box-b"), storage, Duration.ofMillis(400), 0), studies::add);
+        scp = new DicomStoreScp(config, studies::add);
+        scp.central(TestInput.of(Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b")).supplier());
         TestPorts.start(scp);
 
         assertThat(studies.poll(1, TimeUnit.SECONDS)).isNull();

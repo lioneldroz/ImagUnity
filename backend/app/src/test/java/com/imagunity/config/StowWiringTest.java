@@ -47,13 +47,33 @@ class StowWiringTest {
         registry.add("imagunity.dicom.storage-dir", () -> storage.toString());
         registry.add("imagunity.dicom.min-free-space", () -> "1MB");
         registry.add("imagunity.dicom.study-idle-timeout", () -> "1h");
-        registry.add("imagunity.dicom.routes[0].called-aet", () -> "IU_TO_B");
-        registry.add("imagunity.dicom.routes[0].destination", () -> "box-b");
         registry.add("imagunity.dicomweb.password", () -> "pacs-de-test");
     }
 
     @Autowired
     private Environment environment;
+
+    @Autowired
+    private com.imagunity.dicom.DicomStoreScp scp;
+
+    /** Entrée DICOM de la configuration centrale, simulée : tout dépôt sur IU_TO_B part pour box-b. */
+    private static final class Input implements com.imagunity.dicom.CentralInput {
+
+        @Override
+        public boolean callingAllowed(String callingAet, java.net.InetAddress from) {
+            return false;
+        }
+
+        @Override
+        public boolean calledKnown(String calledAet) {
+            return "IU_TO_B".equals(calledAet);
+        }
+
+        @Override
+        public java.util.List<String> destinations(String source, String calledAet, Attributes dataset) {
+            return java.util.List.of("box-b");
+        }
+    }
 
     private static byte[] instance() throws Exception {
         Attributes attrs = new Attributes();
@@ -72,6 +92,8 @@ class StowWiringTest {
 
     @Test
     void pacsDepositsAnInstanceOverHttp() throws Exception {
+        java.util.Optional<com.imagunity.dicom.CentralInput> input = java.util.Optional.of(new Input());
+        scp.central(() -> input);
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         body.writeBytes("--limite\r\nContent-Type: application/dicom\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
         body.writeBytes(instance());

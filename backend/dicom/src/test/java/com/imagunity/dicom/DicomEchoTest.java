@@ -21,8 +21,9 @@ class DicomEchoTest {
     @Test
     void answeringDeviceSucceedsAndRefusalsAreExplained() throws IOException {
         int port = freePort();
-        DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, Set.of("BOX_NORD"),
-                Map.of("PACS_NORD", "box-b"), storage, Duration.ofMillis(400), 0), s -> { });
+        DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, storage,
+                Duration.ofMillis(400), 0), s -> { });
+        scp.central(TestInput.of(Set.of("BOX_NORD"), Map.of("PACS_NORD", "box-b")).supplier());
         TestPorts.start(scp);
         try {
             assertThat(DicomEcho.echo("127.0.0.1", port, "PACS_NORD", "BOX_NORD", Duration.ofSeconds(5))).isEmpty();

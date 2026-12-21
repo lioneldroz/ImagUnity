@@ -7,8 +7,9 @@
  *       contrôlée, routée vers un ou plusieurs partenaires et rangée par {@link com.imagunity.dicom.InstanceIntake},
  *       puis regroupée par étude ({@link com.imagunity.dicom.StudyAssembler}) ; les études complètes sont confiées au
  *       {@link com.imagunity.dicom.StudyListener}.</li>
- *   <li><b>Configuration</b> : locale ({@link com.imagunity.dicom.DicomInputConfig}) ou centralisée
- *       ({@link com.imagunity.dicom.CentralInput}), appliquée sans redémarrage.</li>
+ *   <li><b>Configuration</b> : écoute et réception locales ({@link com.imagunity.dicom.DicomInputConfig}) ; sources,
+ *       AET et routes par la configuration centralisée ({@link com.imagunity.dicom.CentralInput}), appliquée sans
+ *       redémarrage. Sans elle, l'entrée refuse tout.</li>
  *   <li><b>Restitution</b> : {@link com.imagunity.dicom.DicomRestorer} renvoie au PACS de l'établissement, ou aux PACS
  *       désignés par la configuration centralisée, les études reçues des partenaires (C-STORE).</li>
  *   <li><b>Essai de connexion</b> : {@link com.imagunity.dicom.DicomEcho} (C-ECHO vers un appareil).</li>

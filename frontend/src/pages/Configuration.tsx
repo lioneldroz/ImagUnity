@@ -137,7 +137,11 @@ export function Configuration({ now }: { now: number }) {
       {v && (
         <Section id="version" title={v.enabled && v.sequence > 0 ? `Configuration centrale n° ${v.sequence}` : 'Configuration locale'}>
           {!v.enabled && <p className="discret">Configuration centralisée désactivée : la box applique sa configuration locale.</p>}
-          {v.enabled && v.sequence === 0 && <p className="discret">Aucune version reçue : la box applique sa configuration locale.</p>}
+          {v.enabled && v.sequence === 0 && (
+            <p className="discret">
+              Aucune version reçue : l’entrée DICOM refuse tout envoi tant que la configuration centrale ne la décrit pas.
+            </p>
+          )}
           {v.enabled && v.sequence > 0 && (
             <p className="discret">
               {v.appliedAt && <>Appliquée {ilYa(v.appliedAt, now)}, sans redémarrage</>}
@@ -149,9 +153,8 @@ export function Configuration({ now }: { now: number }) {
           )}
           {v.enabled && (
             <p className="petit">
-              Priorité des séries : {v.priority ? 'règles centrales' : 'règles locales'} — routage vers les partenaires :{' '}
-              {v.routing ? 'règles centrales' : 'règles locales'} — appareils et routes DICOM :{' '}
-              {v.devices ? 'configuration centrale' : 'configuration locale'}.
+              Priorité des séries : {v.priority ? 'règles centrales' : 'règles locales'} — appareils et routes DICOM :{' '}
+              {v.devices ? 'configuration centrale' : 'aucun, entrée DICOM fermée'}.
             </p>
           )}
           {v.refused > 0 && v.refusal && (
@@ -171,8 +174,12 @@ export function Configuration({ now }: { now: number }) {
       {v?.devices && (
         <Routes id="routes-receptions" title="Réceptions : d’une box vers des PACS" routes={v.devices.incoming} from={label} to={(x) => x} />
       )}
-      {v && v.routingRules.length > 0 && (
-        <Section id="routage" title="Routage vers les partenaires">
+      {v && v.routing && (
+        <Section
+          id="routage"
+          title="Ancien routage par champ, ignoré"
+          intro="La version appliquée contient encore l’ancien bloc de routage. La box ne l’applique plus : les envois suivent les routes de la configuration DICOM. Le responsable peut le retirer de la prochaine version."
+        >
           <ul className="regles">
             {v.routingRules.map((r) => (
               <li key={r} className="regle mono">{r}</li>

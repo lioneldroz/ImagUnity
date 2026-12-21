@@ -1,5 +1,7 @@
 # Routage par champ DICOM
 
+> **Remplacé** : depuis la version suivante, l'entrée DICOM n'est plus réglée sur la box. Routes fixes et routage par champ se décrivent dans la **configuration centrale** (routes sortantes du bloc `dicom`, avec leurs filtres `and` et `or` : [configuration centralisée, § 11](configuration-centralisee.md#11-nœuds-et-routes-dicom)). Les réglages locaux décrits ci-dessous (`IMAGUNITY_DICOM_ROUTES_*`, `IMAGUNITY_DICOM_ROUTING_AET`, `IMAGUNITY_DICOM_RULES_*`) sont ignorés. La syntaxe des filtres (§ 2) reste la même. Cette page reste comme historique.
+
 > Objectif (pilote, priorité 5 du [plan](../historique/plan-de-realisation.md), premier volet) : la box choisit elle-même le partenaire destinataire d'après le **contenu de l'examen** (modalité, établissement, description…). Le PACS n'a plus à connaître une destination DICOM par partenaire.
 > Statut : **fait**, et vérifié sur la pile Docker (§ 5). Second volet : la [réception STOW-RS (DICOMweb)](stow-rs.md), qui applique les mêmes règles.
 

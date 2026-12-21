@@ -1,7 +1,6 @@
 package com.imagunity.dicom;
 
 import com.imagunity.domain.exam.DicomUids;
-import com.imagunity.rules.RoutingRule;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -49,10 +48,12 @@ import org.dcm4che3.net.service.DicomServiceRegistry;
 /**
  * Entrée DICOM de la box : un SCP C-STORE (et C-ECHO) sur le réseau local, et le point d'entrée des dépôts STOW-RS.
  *
- * <p>Pour le PACS, la box est une destination DICOM ordinaire. Contrôles appliqués :
+ * <p>Pour le PACS, la box est une destination DICOM ordinaire. Sources, AET appelés et routes viennent de la
+ * configuration centralisée ({@link CentralInput}) : tant qu'elle ne décrit pas l'entrée DICOM, tout est refusé.
+ * Contrôles appliqués :
  * <ul>
- *   <li>l'AET appelant doit figurer dans la liste des émetteurs autorisés ;</li>
- *   <li>l'AET appelé doit être une destination configurée (routage par destination DICOM) ;</li>
+ *   <li>l'émetteur (AET appelant, et adresse si la configuration en fixe une) doit être une source déclarée ;</li>
+ *   <li>l'AET appelé doit être accepté par la configuration ;</li>
  *   <li>les UID doivent être valides, et le SOP Instance UID du jeu de données doit
  *       correspondre à celui de la commande ;</li>
  *   <li>l'espace disque libre doit rester au-dessus du seuil configuré.</li>
@@ -60,7 +61,7 @@ import org.dcm4che3.net.service.DicomServiceRegistry;
  * Les instances sont écrites telles que reçues (aucune modification), puis confiées à {@link InstanceIntake}, qui les
  * contrôle, les range et les regroupe par étude. {@link DiskGuard} protège le disque pendant l'écriture.
  *
- * <p>La configuration centralisée, si elle est présente, est lue une seule fois par association et par instance :
+ * <p>La configuration centralisée est lue une seule fois par association et par instance :
  * une instance est contrôlée et routée par une même version de la configuration, même si elle change entre-temps.
  */
 public final class DicomStoreScp implements AutoCloseable {
@@ -137,13 +138,7 @@ public final class DicomStoreScp implements AutoCloseable {
     private volatile Limits limits = Limits.defaults();
     /** Sources admises des limites, lues une fois : contrôlées à chaque association. */
     private volatile SourceFilter sources = SourceFilter.ANY;
-    /**
-     * Règles de routage de la configuration centralisée, si elle en fixe : elles remplacent celles de la configuration
-     * locale pour la destination de routage. Indépendantes de {@link #central} : la configuration centralisée peut
-     * fixer les règles seules, l'entrée DICOM restant celle de la configuration locale.
-     */
-    private volatile Supplier<Optional<List<RoutingRule>>> centralRouting = Optional::empty;
-    /** Entrée DICOM de la configuration centralisée, si elle en fixe une ; sinon la configuration locale. */
+    /** Entrée DICOM de la configuration centralisée, si elle en fixe une ; sinon l'entrée refuse tout. */
     private volatile Supplier<Optional<CentralInput>> central = Optional::empty;
     /** Attente au plus, à l'arrêt, de la fin des réceptions et des signalements d'études en cours. */
     private volatile Duration stopTimeout = Duration.ofSeconds(10);
@@ -169,7 +164,7 @@ public final class DicomStoreScp implements AutoCloseable {
         this.store = new IncomingStore(config.storageDir());
         this.assembler = new StudyAssembler(clock, config.studyIdleTimeout(), listener);
         this.disk = new DiskGuard(store.root(), config.minFreeSpace());
-        this.intake = new InstanceIntake(config, store, assembler, () -> centralRouting.get());
+        this.intake = new InstanceIntake(store, assembler);
     }
 
     // --- Réglages ---
@@ -181,16 +176,8 @@ public final class DicomStoreScp implements AutoCloseable {
     }
 
     /**
-     * Règles de routage fixées hors de la configuration locale (configuration centralisée), relues à chaque instance :
-     * un changement s'applique sans redémarrage. Vide : règles de la configuration locale.
-     */
-    public void centralRouting(Supplier<Optional<List<RoutingRule>>> rules) {
-        this.centralRouting = Objects.requireNonNull(rules);
-    }
-
-    /**
      * Sources, AET appelés et routes fixés par la configuration centralisée, relus à chaque association et instance :
-     * un changement s'applique sans redémarrage. Vide : configuration locale.
+     * un changement s'applique sans redémarrage. Vide : l'entrée refuse tout.
      */
     public void central(Supplier<Optional<CentralInput>> input) {
         this.central = Objects.requireNonNull(input);
@@ -253,25 +240,22 @@ public final class DicomStoreScp implements AutoCloseable {
         }
         long period = Math.max(100, Math.min(1000, config.studyIdleTimeout().toMillis() / 4));
         scheduler.scheduleWithFixedDelay(assembler::flushIdle, period, period, TimeUnit.MILLISECONDS);
-        LOG.log(Level.INFO, "Entrée DICOM ouverte sur le port {0} ; destinations : {1}", config.port(),
-                config.routes().keySet());
-        if (config.routingAet() != null) {
-            LOG.log(Level.INFO, "Routage par champ DICOM sur {0} : {1}", config.routingAet(),
-                    String.join(" ; ", config.rules().stream().map(RoutingRule::describe).toList()));
-        }
+        LOG.log(Level.INFO, central.get().isPresent() ? "Entrée DICOM ouverte sur le port {0}"
+                : "Entrée DICOM ouverte sur le port {0}, fermée à tous tant que la configuration centrale ne la décrit "
+                + "pas", config.port());
         accepting = true; // dossier de réception prêt : les dépôts STOW-RS sont admis
     }
 
-    /** Rattache à leur étude les instances restées sur le disque, si leur destination est encore configurée. */
+    /**
+     * Rattache à leur étude les instances restées sur le disque, si leur AET appelé est encore accepté. Une instance
+     * rangée sans partenaire (ancienne version de la box, quand la configuration locale le donnait) est ignorée.
+     */
     private void resumePending() throws IOException {
         Optional<CentralInput> c = central.get();
         int recovered = 0;
         for (IncomingStore.Recovered r : store.recover()) {
-            String destination = r.destination() != null ? r.destination()
-                    : config.destinationFor(r.calledAet()).orElse(null);
-            boolean stillRouted = destination != null
-                    && (config.isKnownCalledAet(r.calledAet()) || knownCalledAet(c, r.calledAet()));
-            if (!stillRouted) {
+            String destination = r.destination();
+            if (destination == null || !knownCalledAet(c, r.calledAet())) {
                 LOG.log(Level.WARNING, "Instances en attente pour la destination {0}, qui n''est plus configurée : ignorées",
                         r.calledAet());
                 continue;
@@ -348,8 +332,13 @@ public final class DicomStoreScp implements AutoCloseable {
         stop();
     }
 
+    /** Vrai si la configuration centralisée décrit l'entrée DICOM ; sinon, tout est refusé. */
+    public boolean configured() {
+        return central.get().isPresent();
+    }
+
     /**
-     * Vrai si cette destination DICOM est configurée (configuration centralisée si elle est présente, sinon locale).
+     * Vrai si la configuration centralisée accepte cet AET appelé.
      * Chaque instance reste contrôlée à sa réception : la configuration peut changer entre-temps.
      */
     public boolean knowsDestination(String calledAet) {
@@ -368,7 +357,10 @@ public final class DicomStoreScp implements AutoCloseable {
 
     // --- Réception DICOM (C-STORE) ---
 
-    /** Refuse les émetteurs non autorisés et les destinations inconnues dès l'association. */
+    /**
+     * Refuse dès l'association les sources hors des limites, et tout émetteur ou AET appelé que la configuration
+     * centralisée n'accepte pas (tout, sans elle).
+     */
     private final class AccessControl extends AssociationHandler {
 
         @Override
@@ -382,6 +374,12 @@ public final class DicomStoreScp implements AutoCloseable {
                         AAssociateRJ.REASON_NO_REASON_GIVEN);
             }
             Optional<CentralInput> c = central.get();
+            if (c.isEmpty()) {
+                LOG.log(Level.WARNING, "Association refusée : entrée DICOM pas encore décrite par la configuration "
+                        + "centrale (émetteur {0}, depuis {1})", printable(rq.getCallingAET()), from.getHostAddress());
+                throw new AAssociateRJ(AAssociateRJ.RESULT_REJECTED_TRANSIENT, AAssociateRJ.SOURCE_SERVICE_USER,
+                        AAssociateRJ.REASON_NO_REASON_GIVEN);
+            }
             if (!callingAllowed(c, rq.getCallingAET(), from)) {
                 LOG.log(Level.WARNING, "Association refusée : émetteur {0} non autorisé (depuis {1})",
                         printable(rq.getCallingAET()), from.getHostAddress());
@@ -435,7 +433,7 @@ public final class DicomStoreScp implements AutoCloseable {
                 LOG.log(Level.ERROR, "Échec de la réception d'une instance", e);
                 throw new DicomServiceException(Status.ProcessingFailure, e);
             }
-            intake.accept(c, as.getCallingAET(), calledAet, temp, cuid, iuid, tsuid, null);
+            intake.accept(c.orElseThrow(), as.getCallingAET(), calledAet, temp, cuid, iuid, tsuid, null);
         }
     }
 
@@ -475,6 +473,10 @@ public final class DicomStoreScp implements AutoCloseable {
     private Accepted storeStarted(String source, String calledAet, InputStream part10, String studyUid)
             throws Refused {
         Optional<CentralInput> c = central.get();
+        if (c.isEmpty()) {
+            throw new Refused(Status.OutOfResources, "Entrée DICOM pas encore décrite par la configuration centrale : "
+                    + "réessayer plus tard", null, null);
+        }
         if (calledAet == null || !knownCalledAet(c, calledAet)) {
             throw new Refused(Status.ProcessingFailure, "Destination inconnue : " + calledAet, null, null);
         }
@@ -512,7 +514,7 @@ public final class DicomStoreScp implements AutoCloseable {
             throw new Refused(Status.CannotUnderstand, "UID des méta-informations invalide", null, null);
         }
         try {
-            return intake.accept(c, source, calledAet.trim(), temp, cuid, iuid, tsuid, studyUid);
+            return intake.accept(c.get(), source, calledAet.trim(), temp, cuid, iuid, tsuid, studyUid);
         } catch (DicomServiceException e) {
             throw new Refused(e.getStatus(), e.getMessage(), cuid, iuid);
         }
@@ -520,16 +522,14 @@ public final class DicomStoreScp implements AutoCloseable {
 
     // --- Contrôles d'accès ---
 
-    /** Émetteur autorisé : par la configuration centralisée si elle est présente, sinon par la configuration locale. */
-    private boolean callingAllowed(Optional<CentralInput> c, String callingAet, InetAddress from) {
-        return c.isPresent() ? c.get().callingAllowed(callingAet == null ? null : callingAet.trim(), from)
-                : config.isCallingAetAllowed(callingAet);
+    /** Émetteur autorisé par la configuration centralisée (aucun, sans elle). */
+    private static boolean callingAllowed(Optional<CentralInput> c, String callingAet, InetAddress from) {
+        return c.isPresent() && c.get().callingAllowed(callingAet == null ? null : callingAet.trim(), from);
     }
 
-    /** AET appelé accepté : par la configuration centralisée si elle est présente, sinon par la configuration locale. */
-    private boolean knownCalledAet(Optional<CentralInput> c, String calledAet) {
-        return c.isPresent() ? calledAet != null && c.get().calledKnown(calledAet.trim())
-                : config.isKnownCalledAet(calledAet);
+    /** AET appelé accepté par la configuration centralisée (aucun, sans elle). */
+    private static boolean knownCalledAet(Optional<CentralInput> c, String calledAet) {
+        return c.isPresent() && calledAet != null && c.get().calledKnown(calledAet.trim());
     }
 
     // --- Outils ---

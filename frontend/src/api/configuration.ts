@@ -10,10 +10,11 @@ export interface CentralConfigurationView {
   author: string | null
   comment: string | null
   appliedAt: string | null
-  /** La version fixe les règles de priorité / de routage (sinon : règles locales). */
+  /** La version fixe les règles de priorité (sinon : règles locales). */
   priority: boolean
+  /** La version contient l'ancien bloc de routage par champ, que la box n'applique plus. */
   routing: boolean
-  /** Règles de routage centrales : « nom → partenaires ». */
+  /** Règles de cet ancien bloc, ignorées : « nom → partenaires ». */
   routingRules: string[]
   /** Dernière version refusée, 0 : aucune. */
   refused: number
@@ -22,9 +23,9 @@ export interface CentralConfigurationView {
   error: string | null
   /** Groupes de la box, d'après son entrée d'annuaire (fixés par le responsable). */
   groups: string[]
-  /** Nœuds et routes DICOM centraux, une ligne chacun (vide : configuration DICOM locale). */
+  /** Nœuds et routes DICOM centraux, une ligne chacun (vide : entrée DICOM fermée). */
   dicom?: string[]
-  /** Les mêmes, structurés (null : configuration DICOM locale). */
+  /** Les mêmes, structurés (null : entrée DICOM fermée). */
   devices?: DicomDevices | null
 }
 

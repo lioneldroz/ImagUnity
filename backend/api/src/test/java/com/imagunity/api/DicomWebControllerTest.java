@@ -8,8 +8,6 @@ import com.imagunity.dicom.StowService;
 import java.nio.file.Path;
 import java.security.Principal;
 import java.time.Duration;
-import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -31,8 +29,8 @@ class DicomWebControllerTest {
 
     @Test
     void requestsAreHandedToTheStowServiceWithTheAccountAsSource() throws Exception {
-        DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", 1, Set.of(),
-                Map.of("IU_TO_B", "box-b"), storage, Duration.ofSeconds(1), 0), study -> { });
+        DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", 1, storage, Duration.ofSeconds(1), 0),
+                study -> { });
         DicomWebController controller = new DicomWebController(Providers.of(StowService.class,
                 new StowService(scp)));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/dicomweb/IU_TO_B/studies");
