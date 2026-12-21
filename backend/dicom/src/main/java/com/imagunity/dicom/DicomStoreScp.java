@@ -345,6 +345,14 @@ public final class DicomStoreScp implements AutoCloseable {
         stop();
     }
 
+    /**
+     * Vrai si cette destination DICOM est configurée (configuration centralisée si elle est présente, sinon locale).
+     * Chaque instance reste contrôlée à sa réception : la configuration peut changer entre-temps.
+     */
+    public boolean knowsDestination(String calledAet) {
+        return calledAet != null && knownCalledAet(central.get(), calledAet);
+    }
+
     /** Études en cours de réception (pas encore complètes). */
     public int pendingStudies() {
         return assembler.pendingStudies();
