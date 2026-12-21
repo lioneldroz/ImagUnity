@@ -88,7 +88,7 @@ public final class DicomStoreScp implements AutoCloseable {
                 throw new IllegalArgumentException("Limites DICOM invalides");
             }
             allowedSources = allowedSources == null ? Set.of() : Set.copyOf(allowedSources);
-            allowedSources.forEach(SourceFilter::parse);
+            SourceFilter.of(allowedSources); // refuse dès la configuration une source mal écrite
         }
 
         public static Limits defaults() {
@@ -135,6 +135,8 @@ public final class DicomStoreScp implements AutoCloseable {
     private final InstanceIntake intake;
 
     private volatile Limits limits = Limits.defaults();
+    /** Sources admises des limites, lues une fois : contrôlées à chaque association. */
+    private volatile SourceFilter sources = SourceFilter.ANY;
     /**
      * Règles de routage de la configuration centralisée, si elle en fixe : elles remplacent celles de la configuration
      * locale pour la destination de routage. Indépendantes de {@link #central} : la configuration centralisée peut
@@ -174,7 +176,8 @@ public final class DicomStoreScp implements AutoCloseable {
 
     /** Fixe les limites ; à appeler avant {@link #start()}. */
     public void limits(Limits limits) {
-        this.limits = Objects.requireNonNull(limits);
+        this.sources = SourceFilter.of(Objects.requireNonNull(limits).allowedSources());
+        this.limits = limits;
     }
 
     /**
@@ -372,7 +375,7 @@ public final class DicomStoreScp implements AutoCloseable {
         protected AAssociateAC makeAAssociateAC(Association as, AAssociateRQ rq, UserIdentityAC userIdentity)
                 throws IOException {
             InetAddress from = as.getSocket().getInetAddress();
-            if (!SourceFilter.allows(limits.allowedSources(), from)) {
+            if (!sources.allows(from)) {
                 LOG.log(Level.WARNING, "Association refusée : adresse {0} hors des sources admises",
                         from.getHostAddress());
                 throw new AAssociateRJ(AAssociateRJ.RESULT_REJECTED_PERMANENT, AAssociateRJ.SOURCE_SERVICE_USER,

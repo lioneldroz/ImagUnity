@@ -203,18 +203,36 @@ class DicomStoreScpTest {
     void limitsAndSourcesAreChecked() throws Exception {
         assertThatThrownBy(() -> new DicomStoreScp.Limits(0, 1, Duration.ofSeconds(1), Duration.ofSeconds(1), null))
                 .isInstanceOf(IllegalArgumentException.class);
-        for (String bad : List.of("pacs.local", "10.0.0.0/33", "10.0.0.0/x", "::1/129")) {
+        for (String bad : List.of("pacs.local", "10.0.0.0/33", "10.0.0.0/x", "::1/129", "300.1.1.1", "abc:def")) {
             assertThatThrownBy(() -> SourceFilter.parse(bad)).as(bad).isInstanceOf(IllegalArgumentException.class);
         }
+        // Noms faits de lettres hexadécimales : refusés sans recherche DNS (plusieurs secondes sinon).
+        for (String name : List.of("cafe", "beef", "bad", "dead/16")) {
+            long start = System.nanoTime();
+            assertThatThrownBy(() -> SourceFilter.parse(name)).as(name).hasMessageContaining("quatre nombres");
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).as("sans DNS : " + name)
+                    .isLessThan(Duration.ofMillis(500));
+        }
+        // Formes abrégées : « 192.168.1/24 » admettrait 192.168.0.0/24 sans le dire.
+        for (String shortened : List.of("1", "10.1", "192.168.1", "192.168.1/24")) {
+            assertThatThrownBy(() -> SourceFilter.parse(shortened)).as(shortened)
+                    .hasMessageContaining("quatre nombres");
+        }
         java.net.InetAddress inside = java.net.InetAddress.getByName("192.168.10.77");
-        assertThat(SourceFilter.allows(Set.of(), inside)).isTrue();
-        assertThat(SourceFilter.allows(Set.of("192.168.10.0/24"), inside)).isTrue();
-        assertThat(SourceFilter.allows(Set.of("192.168.10.64/26"), inside)).isTrue();
-        assertThat(SourceFilter.allows(Set.of("192.168.10.0/26"), inside)).isFalse();
-        assertThat(SourceFilter.allows(Set.of("192.168.10.77"), inside)).isTrue();
-        assertThat(SourceFilter.allows(Set.of("192.168.11.0/24"), inside)).isFalse();
-        assertThat(SourceFilter.allows(Set.of("fd00::/8"), inside)).as("autre famille").isFalse();
-        assertThat(SourceFilter.allows(Set.of("0.0.0.0/0"), inside)).isTrue();
+        assertThat(SourceFilter.ANY.allows(inside)).isTrue();
+        assertThat(SourceFilter.of(Set.of()).allows(inside)).isTrue();
+        assertThat(SourceFilter.of(Set.of("192.168.10.0/24")).allows(inside)).isTrue();
+        assertThat(SourceFilter.of(Set.of("192.168.10.64/26")).allows(inside)).isTrue();
+        assertThat(SourceFilter.of(Set.of("192.168.10.0/26")).allows(inside)).isFalse();
+        assertThat(SourceFilter.of(Set.of("192.168.10.77")).allows(inside)).isTrue();
+        assertThat(SourceFilter.of(Set.of(" 192.168.010.77 ")).allows(inside)).as("zéro en tête, espaces").isTrue();
+        assertThat(SourceFilter.of(Set.of("192.168.11.0/24")).allows(inside)).isFalse();
+        assertThat(SourceFilter.of(Set.of("fd00::/8")).allows(inside)).as("autre famille").isFalse();
+        assertThat(SourceFilter.of(Set.of("0.0.0.0/0")).allows(inside)).isTrue();
+        assertThat(SourceFilter.of(Set.of("::ffff:192.168.10.77")).allows(inside)).as("IPv4 écrite en IPv6").isTrue();
+        assertThat(SourceFilter.of(Set.of("fd00::/8")).allows(java.net.InetAddress.getByName("fd00::5"))).isTrue();
+        assertThatThrownBy(() -> new DicomStoreScp.Limits(1, 1, Duration.ofSeconds(1), Duration.ofSeconds(1),
+                Set.of("192.168.1/24"))).as("refusé dès la configuration").isInstanceOf(IllegalArgumentException.class);
         assertThat(DicomStoreScp.printable("PACS\nfaux journal\u0007")).isEqualTo("PACS?faux journal?");
         assertThat(DicomStoreScp.printable("A".repeat(80))).hasSize(65);
         assertThat(DicomStoreScp.printable(null)).isNull();
