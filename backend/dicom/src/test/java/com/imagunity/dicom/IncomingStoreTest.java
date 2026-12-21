@@ -6,8 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.Set;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.io.DicomOutputStream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,6 +35,37 @@ class IncomingStoreTest {
         store.initialize();
 
         assertThat(part).doesNotExist();
+    }
+
+    @Test
+    void unexpectedDirectoryInTempDoesNotPreventStartup() throws IOException {
+        Path part = Files.writeString(store.newTempFile(), "incomplet");
+        Path copied = Files.createDirectories(root.resolve(".tmp").resolve("copie-manuelle"));
+        Files.writeString(copied.resolve("fichier"), "x");
+
+        store.initialize();
+
+        assertThat(part).doesNotExist();
+        assertThat(copied).as("laissé en place").isDirectory();
+    }
+
+    @Test
+    void unreadableDirectoryDoesNotPreventRecovery() throws IOException {
+        Assumptions.assumeTrue(root.getFileSystem().supportedFileAttributeViews().contains("posix"),
+                "droits POSIX nécessaires");
+        writePart10(store.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1.1"), "2.25.1.1.1");
+        Path locked = store.finalPath("IU_TO_B", "box-c", "2.25.1", "2.25.1.1", "2.25.1.1.2").getParent();
+        writePart10(locked.resolve("2.25.1.1.2.dcm"), "2.25.1.1.2");
+        Set<PosixFilePermission> before = Files.getPosixFilePermissions(locked);
+        Files.setPosixFilePermissions(locked, Set.of());
+        try {
+            Assumptions.assumeFalse(Files.isReadable(locked), "droits ignorés (administrateur)");
+
+            assertThat(store.recover()).as("le reste est repris").singleElement()
+                    .satisfies(r -> assertThat(r.destination()).isEqualTo("box-b"));
+        } finally {
+            Files.setPosixFilePermissions(locked, before);
+        }
     }
 
     @Test

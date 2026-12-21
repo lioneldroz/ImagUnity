@@ -4,13 +4,17 @@ import com.imagunity.domain.exam.ReceivedInstance;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.io.DicomInputStream;
@@ -26,16 +30,49 @@ import org.dcm4che3.io.DicomInputStream;
  * Cette organisation suffit à reconstituer les études en attente après un redémarrage. Une instance destinée à
  * plusieurs partenaires (routage par règles) y est en un exemplaire par partenaire : chaque transfert supprime les
  * siens. Les instances rangées sans partenaire (versions antérieures) sont encore reprises.
+ *
+ * <p>Ce qui ne peut pas être lu au démarrage (fichier, dossier) est signalé et ignoré : la box démarre quand même.
  */
 final class IncomingStore {
 
     private static final System.Logger LOG = System.getLogger(IncomingStore.class.getName());
     private static final String TEMP_DIR = ".tmp";
     private static final String SUFFIX = ".dcm";
+    /** Profondeur d'une instance sous la racine : AET, partenaire, étude, série, fichier. */
+    private static final int DEPTH = 5;
+    /** Profondeur d'une instance rangée sans partenaire (versions antérieures). */
+    private static final int LEGACY_DEPTH = 4;
 
-    /** Instance retrouvée sur le disque au démarrage. */
-    /** @param destination partenaire, ou {@code null} pour une instance rangée par une version antérieure */
+    /**
+     * Instance retrouvée sur le disque au démarrage.
+     *
+     * @param destination partenaire, ou {@code null} pour une instance rangée par une version antérieure
+     */
     record Recovered(String calledAet, String destination, String studyInstanceUid, ReceivedInstance instance) {
+    }
+
+    /** Emplacement d'une instance rangée, lu dans son chemin sous la racine. */
+    private record Location(String calledAet, String destination, String studyUid, String seriesUid,
+                            String sopInstanceUid) {
+
+        /** @return vide si ce chemin n'est pas celui d'une instance rangée */
+        static Optional<Location> of(Path relative) {
+            int depth = relative.getNameCount();
+            String fileName = relative.getFileName().toString();
+            if (!fileName.endsWith(SUFFIX) || (depth != DEPTH && depth != LEGACY_DEPTH)
+                    || name(relative, 0).equals(TEMP_DIR)) {
+                return Optional.empty();
+            }
+            String sopInstanceUid = fileName.substring(0, fileName.length() - SUFFIX.length());
+            return Optional.of(depth == DEPTH
+                    ? new Location(name(relative, 0), name(relative, 1), name(relative, 2), name(relative, 3),
+                            sopInstanceUid)
+                    : new Location(name(relative, 0), null, name(relative, 1), name(relative, 2), sopInstanceUid));
+        }
+
+        private static String name(Path path, int index) {
+            return path.getName(index).toString();
+        }
     }
 
     private final Path root;
@@ -52,13 +89,19 @@ final class IncomingStore {
     void initialize() throws IOException {
         Path temp = root.resolve(TEMP_DIR);
         Files.createDirectories(temp);
-        try (DirectoryStream<Path> parts = Files.newDirectoryStream(temp)) {
-            for (Path part : parts) {
-                Files.deleteIfExists(part);
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(temp)) {
+            for (Path entry : entries) {
+                if (Files.isDirectory(entry)) {
+                    LOG.log(Level.WARNING, "Dossier inattendu dans le dossier des réceptions en cours, laissé en place : "
+                            + entry);
+                } else {
+                    Files.deleteIfExists(entry);
+                }
             }
         }
     }
 
+    /** Fichier d'une nouvelle réception, dans le dossier créé par {@link #initialize()}. */
     Path newTempFile() {
         return root.resolve(TEMP_DIR).resolve(UUID.randomUUID() + ".part");
     }
@@ -84,7 +127,11 @@ final class IncomingStore {
         }
     }
 
-    /** Déplace atomiquement une réception terminée à son emplacement définitif. */
+    /**
+     * Déplace atomiquement une réception terminée à son emplacement définitif. Une instance déjà présente (même
+     * instance reçue deux fois) est remplacée : avec {@code ATOMIC_MOVE}, Java laisse ce remplacement au système,
+     * et Linux comme Windows remplacent le fichier.
+     */
     void commit(Path temp, Path target) throws IOException {
         Files.createDirectories(target.getParent());
         Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -93,29 +140,47 @@ final class IncomingStore {
     /** Retrouve les instances reçues mais pas encore prises en charge. */
     List<Recovered> recover() throws IOException {
         List<Recovered> recovered = new ArrayList<>();
-        try (Stream<Path> files = Files.walk(root, 5)) {
-            for (Path file : (Iterable<Path>) files.filter(p -> p.toString().endsWith(SUFFIX))::iterator) {
-                Path relative = root.relativize(file);
-                int depth = relative.getNameCount();
-                if ((depth != 4 && depth != 5) || relative.getName(0).toString().equals(TEMP_DIR)) {
-                    continue;
-                }
-                try {
-                    String destination = depth == 5 ? relative.getName(1).toString() : null;
-                    recovered.add(read(relative.getName(0).toString(), destination,
-                            relative.getName(depth - 3).toString(), relative.getName(depth - 2).toString(), file));
-                } catch (IOException | RuntimeException e) {
-                    LOG.log(Level.WARNING, "Instance illisible ignorée à la reprise : " + relative, e);
-                }
+        Path temp = root.resolve(TEMP_DIR);
+        Files.walkFileTree(root, Set.of(), DEPTH, new SimpleFileVisitor<>() {
+
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                return dir.equals(temp) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
             }
-        }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                if (attrs.isRegularFile()) {
+                    Path relative = root.relativize(file);
+                    Location.of(relative).ifPresent(location -> {
+                        try {
+                            recovered.add(read(location, file));
+                        } catch (IOException | RuntimeException e) {
+                            LOG.log(Level.WARNING, "Instance illisible ignorée à la reprise : " + relative, e);
+                        }
+                    });
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException e) {
+                LOG.log(Level.WARNING, "Élément illisible ignoré à la reprise : " + file, e);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path dir, IOException e) {
+                if (e != null) {
+                    LOG.log(Level.WARNING, "Dossier lu en partie à la reprise : " + dir, e);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
         return recovered;
     }
 
-    private static Recovered read(String calledAet, String destination, String studyUid, String seriesUid, Path file)
-            throws IOException {
-        String fileName = file.getFileName().toString();
-        String sopInstanceUid = fileName.substring(0, fileName.length() - SUFFIX.length());
+    private static Recovered read(Location location, Path file) throws IOException {
         Attributes fmi;
         try (DicomInputStream in = new DicomInputStream(file.toFile())) {
             fmi = in.readFileMetaInformation();
@@ -123,9 +188,9 @@ final class IncomingStore {
         if (fmi == null) {
             throw new IOException("Pas de méta-informations DICOM");
         }
-        ReceivedInstance instance = new ReceivedInstance(
-                fmi.getString(Tag.MediaStorageSOPClassUID), sopInstanceUid, seriesUid,
-                fmi.getString(Tag.TransferSyntaxUID), file, Files.size(file));
-        return new Recovered(calledAet, destination, studyUid, instance);
+        ReceivedInstance instance = new ReceivedInstance(fmi.getString(Tag.MediaStorageSOPClassUID),
+                location.sopInstanceUid(), location.seriesUid(), fmi.getString(Tag.TransferSyntaxUID), file,
+                Files.size(file));
+        return new Recovered(location.calledAet(), location.destination(), location.studyUid(), instance);
     }
 }
