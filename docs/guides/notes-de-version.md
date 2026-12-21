@@ -4,6 +4,8 @@
 
 ## Version suivante (en préparation)
 
+- **Garde-fous de publication de la configuration centrale** (interface du responsable, interface d'administration, service d'annuaire) : l'ancien bloc `routing` est refusé, un bloc `dicom` doit donner l'AET de la box, et un document de groupe ou d'organisation sans bloc `dicom` est refusé s'il remplacerait la configuration DICOM d'une box active (le message nomme les box). Le champ « Routage » disparaît de l'interface d'administration. À déployer : service d'annuaire et poste du responsable.
+
 - **Priorité des séries fixée par la seule configuration centrale** : les règles viennent du bloc `priority` publié par le responsable ; sans lui, toutes les séries ont la priorité 5. Les réglages locaux `IMAGUNITY_PRIORITY_RULES_*`, `IMAGUNITY_PRIORITY_DEFAULT` et `IMAGUNITY_PRIORITY_FILE` sont ignorés, avec un avertissement au démarrage : les retirer, et **publier les règles de priorité avant de mettre à jour une box** qui en avait.
 
 - **Restitution décrite par la seule configuration centrale** : les PACS de restitution et l'AET de la box viennent des routes entrantes et du champ `aet` du bloc `dicom`. **Avant de mettre à jour une box, publier sa configuration DICOM avec au moins une route entrante et l'AET de la box** : sans elles, les études reçues ne sont plus restituées (transfert en échec, accusé d'échec à l'émetteur, qui peut relancer). Les réglages locaux `IMAGUNITY_PACS_HOST`, `IMAGUNITY_PACS_PORT`, `IMAGUNITY_PACS_AET` et `IMAGUNITY_BOX_AET` sont ignorés, avec un avertissement au démarrage : les retirer.

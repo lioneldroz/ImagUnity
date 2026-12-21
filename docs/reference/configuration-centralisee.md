@@ -192,7 +192,14 @@ Bloc `dicom` du document de configuration, à côté de `priority` et `routing` 
 
 ### Un document par box
 
-L'interface du responsable produit un document **pour une seule box**. Il reprend les règles de priorité et de routage par champ du document qui s'appliquait à elle. Une box n'applique qu'un document, le plus récent qui la vise. Un document plus récent publié **pour un groupe ou pour toute l'organisation**, sans bloc `dicom`, remplacerait donc aussi ses nœuds et ses routes par sa configuration locale. Une fois les box configurées depuis l'interface du responsable, y gérer aussi leurs règles. L'interface d'administration du service d'annuaire montre et reprend le bloc `dicom` (champ JSON), pour ne pas le perdre.
+L'interface du responsable produit un document **pour une seule box**. Il reprend les règles de priorité du document qui s'appliquait à elle (pas l'ancien bloc `routing`, que les box n'appliquent plus). Une box n'applique qu'un document, le plus récent qui la vise.
+
+**Garde-fous de publication** (interface du responsable, interface d'administration et service d'annuaire, au brouillon comme à la publication) :
+- un document avec l'ancien bloc `routing` est refusé : décrire les routes dans le bloc `dicom` ;
+- un bloc `dicom` sans AET de la box est refusé : la box ne pourrait rien restituer ;
+- un document **pour un groupe ou pour toute l'organisation**, sans bloc `dicom`, est refusé s'il vise une box active dont le document en vigueur en a un : il le remplacerait, et la box refuserait tout envoi. Le message nomme les box concernées. Gérer alors les règles de priorité de ces box dans leur propre document, depuis l'interface du responsable.
+
+Ces garde-fous évitent une erreur de manipulation ; ils ne protègent pas d'un service d'annuaire compromis, qui ne peut de toute façon publier que des documents signés par le responsable. L'interface d'administration du service d'annuaire montre et reprend le bloc `dicom` (champ JSON), pour ne pas le perdre.
 
 *Vérifié en réel* (banc de fédération, deux organisations) : chaque responsable publie la configuration de sa box. A route son PACS vers la box de B. B restitue les séries `*CRANE*` venues de A à un second PACS, le reste au premier. Une étude de deux séries arrive série par série au bon PACS, accusé compris. Une source non déclarée est refusée dès l'association ([résultats](../../deploy/banc-essai/federation/resultats.md)).
 

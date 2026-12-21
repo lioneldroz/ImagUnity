@@ -850,7 +850,7 @@ function modifie() {
 
 function etiquetteConfig(b) {
   if (b.refusee && (!b.appliquee || b.refusee > b.appliquee)) return ["refus", "refus"];
-  if (!b.numero) return ["locale", "neutre"];
+  if (!b.numero) return ["aucune", "neutre"];
   if (b.appliquee !== undefined && b.appliquee !== null && b.appliquee < b.numero) return ["n° " + b.numero + " en attente", "attention"];
   return ["n° " + b.numero, ""];
 }
@@ -910,15 +910,15 @@ function afficherEtatBox() {
   const b = boxChoisie();
   if (!b) return;
   $("config-titre").textContent = b.nom;
-  const morceaux = [b.numero ? "Version en vigueur : n° " + b.numero + " (" + b.cible + ")" : "Aucune configuration centrale : configuration locale"];
+  const morceaux = [b.numero ? "Version en vigueur : n° " + b.numero + " (" + b.cible + ")" : "Aucune configuration centrale : la box refuse tout envoi et ne restitue rien"];
   if (b.appliquee !== undefined && b.appliquee !== null) morceaux.push("appliquée par la box : n° " + b.appliquee);
   if (b.refusee) morceaux.push("refus de la n° " + b.refusee + " : " + b.refus);
   if (b.groupes && b.groupes.length) morceaux.push("groupes : " + b.groupes.join(", "));
   $("config-etat").textContent = morceaux.join(" — ");
-  $("config-regles").textContent = (b.priorite || b.routage)
-    ? "Les règles " + [b.priorite ? "de priorité" : null, b.routage ? "de routage par champ" : null].filter(Boolean).join(" et ")
-      + " du document en vigueur sont reprises telles quelles dans le nouveau document."
-    : "";
+  $("config-regles").textContent = [
+    b.priorite ? "Les règles de priorité du document en vigueur sont reprises telles quelles dans le nouveau document." : null,
+    b.routage ? "Son ancien routage par champ n'est pas repris : les box ne l'appliquent plus, les routes ci-dessous le remplacent." : null,
+  ].filter(Boolean).join(" ");
 }
 
 function chargerEdition(depuis) {
@@ -1147,7 +1147,7 @@ function rendreNoeuds(focaliser) {
   const b = boxChoisie();
   afficherVerification();
   if (!edition.nodes.length) {
-    zone.append(element("li", "discret aucun-appareil", "Aucun appareil : la configuration locale de la box s'applique tant qu'aucun n'est déclaré."));
+    zone.append(element("li", "discret aucun-appareil", "Aucun appareil : tant qu'aucun n'est déclaré, la box refuse tout envoi et ne restitue rien."));
   }
   edition.nodes.forEach((n, i) => {
     const echec = etatAppareil(n, b).some((m) => m[1] === "refus");
@@ -1438,7 +1438,7 @@ async function essayer() {
         ? "Réception « " + r.route + " » (n° " + r.rang + ") → " + r.vers.join(", ") + "."
         : dicom.incoming.length
           ? "Aucune réception ne correspond : la box ne restituerait pas l'instance (signalé dans sa console)."
-          : "Aucune réception déclarée : la box restituerait au PACS de sa configuration locale.";
+          : "Aucune réception déclarée : la box ne restituerait pas l'instance (signalé dans sa console).";
     }
     if (!r.route) zone.classList.add("refus");
     annoncer(zone, texte);
@@ -1453,7 +1453,7 @@ function rendreRoutes() {
   $("config-sortantes").replaceChildren(...(edition.outgoing.length ? edition.outgoing.map((r, i) => rendreRoute(r, i, true))
     : [element("p", "discret", "Aucune route sortante.")]));
   $("config-entrantes").replaceChildren(...(edition.incoming.length ? edition.incoming.map((r, i) => rendreRoute(r, i, false))
-    : [element("p", "discret", "Aucune route entrante : restitution au PACS de la configuration locale.")]));
+    : [element("p", "discret", "Aucune route entrante : la box ne restituera rien.")]));
 }
 
 function dicomAPublier() {
@@ -1474,6 +1474,7 @@ function publierConfiguration() {
   let dicom;
   try {
     dicom = dicomAPublier();
+    if (!dicom.aet) throw new Error("AET de la box obligatoire : la box ne pourrait rien restituer sans lui");
   } catch (e) {
     message(e.message, "erreur");
     return;

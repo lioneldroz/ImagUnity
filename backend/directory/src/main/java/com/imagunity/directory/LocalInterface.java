@@ -697,7 +697,8 @@ final class LocalInterface implements AutoCloseable {
 
     /**
      * Signe et publie la configuration DICOM d'une box : un document qui la vise elle seule, de numéro suivant, qui
-     * garde les règles de priorité et de routage du document en vigueur pour elle.
+     * garde les règles de priorité du document en vigueur pour elle (l'ancien bloc de routage n'est pas repris : les
+     * box ne l'appliquent plus).
      */
     private Map<String, Object> publishConfiguration(JsonNode body) throws IOException {
         UUID boxId = boxId(body);
@@ -721,7 +722,7 @@ final class LocalInterface implements AutoCloseable {
         CentralConfiguration draft = CentralConfiguration.draft(publicKey.organization(),
                 CentralConfiguration.Target.of(List.of(boxId)), sequence, clock.instant(), "responsable",
                 comment.isEmpty() ? null : comment, current.map(CentralConfiguration::priority).orElse(null),
-                current.map(CentralConfiguration::routing).orElse(null), dicom);
+                null, dicom);
         Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
                 .asBoolean(false));
         HttpResponse<String> response = calls.post("/directory/v1/configurations", organization

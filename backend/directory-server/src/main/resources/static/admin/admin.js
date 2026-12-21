@@ -193,9 +193,8 @@ function afficher() {
       (d.target.groups || []).length ? "groupe" + (d.target.groups.length > 1 ? "s " : " ") + d.target.groups.join(", ") : null,
     ].filter(Boolean).join(" et "), "cible");
     if (d.priority) portee("priorité : " + d.priority.rules.length + " règle" + (d.priority.rules.length > 1 ? "s" : ""));
-    else portee("priorité locale", "locale");
-    if (d.routing) portee("routage : " + d.routing.rules.length + " règle" + (d.routing.rules.length > 1 ? "s" : ""));
-    else portee("routage local", "locale");
+    else portee("sans priorité : 5 pour toutes les séries", "locale");
+    if (d.routing) portee("ancien routage, ignoré par les box", "locale");
     if (d.dicom) {
       const noeuds = (d.dicom.nodes || []).length;
       const routes = (d.dicom.outgoing || []).length + (d.dicom.incoming || []).length;
@@ -215,7 +214,6 @@ function afficher() {
 
 function reprendreVersion(d) {
   $("priorite").value = d.priority ? JSON.stringify(d.priority, null, 2) : "";
-  $("routage").value = d.routing ? JSON.stringify(d.routing, null, 2) : "";
   $("dicom").value = d.dicom ? JSON.stringify(d.dicom, null, 2) : "";
   document.querySelector("input[name=cible][value=" + (d.target.all ? "toutes" : "liste") + "]").checked = true;
   for (const c of $("choix-box").querySelectorAll("input")) c.checked = !d.target.all && (d.target.boxes || []).includes(c.value);
@@ -240,7 +238,7 @@ function brouillon() {
   return {
     target: toutes ? { all: true } : { all: false, boxes, groups },
     author: $("auteur").value, comment: $("motif").value,
-    priority: lireJson("priorite", "Priorité"), routing: lireJson("routage", "Routage"),
+    priority: lireJson("priorite", "Priorité"),
     dicom: lireJson("dicom", "Configuration DICOM"),
   };
 }
@@ -315,12 +313,6 @@ async function essayer() {
     const morceaux = [];
     const etiquette = (t) => element("span", "valeur-essai", t);
     if (r.priority) morceaux.push(etiquette("priorité " + r.priority), element("span", null, r.priorityRule ? "règle « " + r.priorityRule + " »" : "par défaut"));
-    morceaux.push(element("span", "separateur", "·"));
-    if (r.routingRule) {
-      morceaux.push(element("span", null, "routage vers"), ...r.destinations.map(etiquette), element("span", null, "règle « " + r.routingRule + " »"));
-    } else {
-      morceaux.push(element("span", null, "aucune règle de routage ne correspond"));
-    }
     clearTimeout(minuteries.get(p));
     p.replaceChildren();
     minuteries.set(p, setTimeout(() => p.replaceChildren(...morceaux), 50));
