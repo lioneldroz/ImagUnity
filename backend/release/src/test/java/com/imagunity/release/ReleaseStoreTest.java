@@ -143,7 +143,6 @@ class ReleaseStoreTest {
         Files.writeString(keyFile, Files.readString(keyFile, StandardCharsets.UTF_8).replace("\"IU1\"", "\"IU2\""));
         assertThatThrownBy(() -> PublisherKey.read(keyFile)).hasMessageContaining("IU2");
         assertThat(new ReleaseException("x", new IOException()).getCause()).isInstanceOf(IOException.class);
-        assertThat(ReleaseTool.normalize(null)).isEmpty();
         assertThat(store).isNotNull();
     }
 }

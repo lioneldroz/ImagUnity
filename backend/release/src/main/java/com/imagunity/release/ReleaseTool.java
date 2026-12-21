@@ -16,7 +16,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -267,7 +266,7 @@ public final class ReleaseTool {
     private ReleaseStore store(String keyFile) throws IOException {
         PublisherKey key = PublisherKey.read(Path.of(keyFile));
         String actual = key.key().shortCode();
-        if (!normalize(actual).equals(normalize(environment.get("IMAGUNITY_RELEASE_CODE")))) {
+        if (!key.key().hasShortCode(environment.get("IMAGUNITY_RELEASE_CODE"))) {
             err.println("Erreur : empreinte de l'éditeur non confirmée : la clé installée a l'empreinte " + actual
                     + " ; après l'avoir vérifiée hors bande, la recopier dans IMAGUNITY_RELEASE_CODE");
             return null;
@@ -297,10 +296,6 @@ public final class ReleaseTool {
         } catch (IOException | RuntimeException e) {
             return 0; // pas de version livrée signée : choose la refuse de toute façon
         }
-    }
-
-    static String normalize(String code) {
-        return code == null ? "" : code.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
     }
 
     // --- Outils ---

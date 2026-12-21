@@ -63,4 +63,18 @@ class HybridKeysTest {
         assertThat(code).matches("[A-Z2-7]{4}(-[A-Z2-7]{4}){5}");
         assertThat(code).isNotEqualTo(OTHER.publicKey().shortCode());
     }
+
+    @Test
+    void typedShortCodeIgnoresDashesSpacesAndCase() {
+        HybridPublicKey key = KEYS.publicKey();
+        String code = key.shortCode();
+
+        assertThat(key.hasShortCode(code)).isTrue();
+        assertThat(key.hasShortCode(" " + code.replace("-", " ").toLowerCase(java.util.Locale.ROOT) + " ")).isTrue();
+        assertThat(key.hasShortCode(code.replace("-", ""))).isTrue();
+        assertThat(key.hasShortCode(OTHER.publicKey().shortCode())).isFalse();
+        assertThat(key.hasShortCode(code.substring(0, 9))).as("code incomplet").isFalse();
+        assertThat(key.hasShortCode(null)).isFalse();
+        assertThat(key.hasShortCode("")).isFalse();
+    }
 }

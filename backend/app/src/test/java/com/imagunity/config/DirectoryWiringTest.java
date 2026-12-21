@@ -172,7 +172,6 @@ class DirectoryWiringTest {
         assertThatThrownBy(() -> configuration.organizationKey(new DirectoryProperties(true, URI.create("http://x"),
                 key, "AAAA-BBBB", key, Duration.ofMinutes(5))))
                 .hasMessageContaining(ORG_KEYS.publicKey().shortCode());
-        assertThat(DirectoryConfiguration.normalize(null)).isEmpty();
 
         Path keys = dir.resolve("autre/identite.json");
         BoxIdentity created = DirectoryConfiguration.loadOrCreateIdentity(keys);

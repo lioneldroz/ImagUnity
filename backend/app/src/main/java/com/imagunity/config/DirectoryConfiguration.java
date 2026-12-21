@@ -28,7 +28,6 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -69,17 +68,13 @@ class DirectoryConfiguration {
         }
         KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(properties.organizationKey());
         String actual = key.key().shortCode();
-        if (!normalize(actual).equals(normalize(properties.organizationCode()))) {
+        if (!key.key().hasShortCode(properties.organizationCode())) {
             throw new IllegalStateException("Empreinte du responsable non confirmée : la clé installée a l'empreinte "
                     + actual + " ; après l'avoir vérifiée hors bande avec le responsable, la recopier dans "
                     + "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE");
         }
         LOG.info("Annuaire de l'organisation « {} » : clé du responsable épinglée ({})", key.organization(), actual);
         return key;
-    }
-
-    static String normalize(String code) {
-        return code == null ? "" : code.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
     }
 
     /** Identité de la box : créée au premier démarrage, puis relue. */
