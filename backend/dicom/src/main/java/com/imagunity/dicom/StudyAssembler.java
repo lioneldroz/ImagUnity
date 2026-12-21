@@ -8,9 +8,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,17 +29,23 @@ final class StudyAssembler {
     private record Key(String calledAet, String destination, String studyInstanceUid) {
     }
 
+    /** Étude en cours de réception. */
     private static final class Pending {
-        final String destination;
-        final Set<String> callingAets = new LinkedHashSet<>();
+        /** Émetteurs locaux (sans ordre : {@link ReceivedStudy} ne le conserve pas). */
+        final Set<String> callingAets = new HashSet<>();
         final Map<String, ReceivedInstance> instances = new LinkedHashMap<>();
+        /** Arrivée de la première instance ; pour une étude reprise après redémarrage, l'heure de la reprise. */
         final Instant first;
         Instant last;
 
-        Pending(String destination, Instant now) {
-            this.destination = destination;
+        Pending(Instant now) {
             this.first = now;
             this.last = now;
+        }
+
+        ReceivedStudy complete(Key key) {
+            return new ReceivedStudy(key.studyInstanceUid(), key.calledAet(), key.destination(), callingAets,
+                    List.copyOf(instances.values()), first, last);
         }
     }
 
@@ -63,7 +69,7 @@ final class StudyAssembler {
                           String studyInstanceUid, ReceivedInstance instance) {
         Instant now = clock.instant();
         Pending study = pending.computeIfAbsent(new Key(calledAet, destination, studyInstanceUid),
-                k -> new Pending(destination, now));
+                k -> new Pending(now));
         study.instances.put(instance.sopInstanceUid(), instance);
         if (callingAet != null) {
             study.callingAets.add(callingAet);
@@ -78,12 +84,9 @@ final class StudyAssembler {
             Instant limit = clock.instant().minus(idleTimeout);
             for (Iterator<Map.Entry<Key, Pending>> it = pending.entrySet().iterator(); it.hasNext(); ) {
                 Map.Entry<Key, Pending> entry = it.next();
-                Pending study = entry.getValue();
-                if (!study.last.isAfter(limit)) {
+                if (!entry.getValue().last.isAfter(limit)) {
                     it.remove();
-                    completed.add(new ReceivedStudy(entry.getKey().studyInstanceUid(), entry.getKey().calledAet(),
-                            study.destination, study.callingAets, List.copyOf(study.instances.values()),
-                            study.first, study.last));
+                    completed.add(entry.getValue().complete(entry.getKey()));
                 }
             }
         }
