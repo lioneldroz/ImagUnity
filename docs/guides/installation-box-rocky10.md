@@ -189,14 +189,13 @@ Tout se règle dans `/etc/imagunity/box.env`, au format systemd : une variable p
 | `IMAGUNITY_HTTP_PORT`, `IMAGUNITY_DICOM_PORT` | Ports de l'API et de l'entrée DICOM | `8080`, `11112` |
 | `IMAGUNITY_CONSOLE_PASSWORD` | Mot de passe de l'opérateur, haché (voir ci-dessous) | `'{bcrypt}$2y$10$…'` |
 | `IMAGUNITY_DICOM_LIMITS_ALLOWED_SOURCES` | Adresses ou réseaux autorisés à ouvrir une association DICOM | `192.168.1.10` |
-| `IMAGUNITY_PACS_HOST`, `…_PORT`, `…_AET`, `IMAGUNITY_BOX_AET` | Restitution des examens reçus au PACS | `192.168.1.10`, `104`, `PACS_CHU`, `IMAGUNITY` |
 | `IMAGUNITY_DIRECTORY_URL`, `IMAGUNITY_IU_RELAY` | Site central | `https://annuaire.exemple.org`, `https://relais.exemple.org` |
 | `IMAGUNITY_DIRECTORY_ORGANIZATION_CODE` | Empreinte du responsable | `XXXX-…` |
 | `IMAGUNITY_DIRECTORY_ENROLLMENT_CODE` | Code d'enrôlement donné par le responsable pour cette box (§ 9) | `2YFL-IRQX-LJOW-27MG-H45K` |
 | `IMAGUNITY_RELEASE_CODE` | Empreinte de l'éditeur | `XXXX-…` |
 | `IMAGUNITY_UPDATE_URL` | Canal de mises à jour : `pilote` ou `general` | `https://annuaire.exemple.org/mises-a-jour/general/` |
 
-Les PACS et modalités qui envoient à la box, les AET qu'elle accepte et ses routes ne se règlent pas ici : le responsable les publie dans la configuration centrale de la box ([configuration centralisée, § 11](../reference/configuration-centralisee.md#11-nœuds-et-routes-dicom)). Tant qu'elle n'est pas publiée, la box refuse tout envoi.
+Les PACS et modalités qui envoient à la box, son AET, les AET qu'elle accepte, ses routes et les PACS auxquels elle restitue ne se règlent pas ici : le responsable les publie dans la configuration centrale de la box ([configuration centralisée, § 11](../reference/configuration-centralisee.md#11-nœuds-et-routes-dicom)). Tant qu'elle n'est pas publiée, la box refuse tout envoi et ne restitue rien.
 
 Les autres réglages sont décrits dans les guides par sujet :
 - routage par champ DICOM : [routage DICOM](../reference/routage-dicom.md) ;
@@ -283,7 +282,7 @@ curl -s  $U http://192.168.1.78:8080/api/v1/peers                # partenaire «
 
 **Côté PACS** :
 - déclarer la destination DICOM `IU_TO_B`, à l'adresse et au port de la box ;
-- autoriser l'AET `IMAGUNITY_BOX_AET` à y déposer, pour la restitution des examens reçus.
+- autoriser l'AET de la box (celui de sa configuration centrale) à y déposer, pour la restitution des examens reçus.
 
 ## 10. Mises à jour automatiques
 

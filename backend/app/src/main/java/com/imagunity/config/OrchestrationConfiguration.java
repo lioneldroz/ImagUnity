@@ -33,6 +33,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 /** Persistance (signalée aux consoles), orchestrateurs d'envoi et de réception, appairage. */
 @Configuration(proxyBeanMethods = false)
@@ -89,9 +90,28 @@ class OrchestrationConfiguration {
         return new NotifyingInboundRepository(new JdbcInboundRepository(dataSource), events);
     }
 
+    /** Anciens réglages locaux de la restitution (PACS et AET de la box), remplacés par la configuration centrale. */
+    static final java.util.List<String> REMOVED_RESTORE_SETTINGS = java.util.List.of("IMAGUNITY_PACS_HOST",
+            "IMAGUNITY_PACS_PORT", "IMAGUNITY_PACS_AET", "IMAGUNITY_BOX_AET", "imagunity.restore.pacs-host",
+            "imagunity.restore.pacs-port", "imagunity.restore.pacs-aet", "imagunity.restore.box-aet");
+
+    /** Anciens réglages de restitution encore présents : ignorés, signalés au démarrage pour qu'on les retire. */
+    static java.util.List<String> leftoverRestoreSettings(Environment environment) {
+        return REMOVED_RESTORE_SETTINGS.stream().filter(key -> {
+            String value = environment.getProperty(key);
+            return value != null && !value.isBlank();
+        }).toList();
+    }
+
+    /** Restitution aux PACS des routes entrantes de la configuration centrale ({@link DirectoryConfiguration}). */
     @Bean
-    StudyRestorer studyRestorer(RestoreProperties properties) {
-        return new DicomRestorer(properties.restoreConfig());
+    StudyRestorer studyRestorer(Environment environment) {
+        java.util.List<String> leftovers = leftoverRestoreSettings(environment);
+        if (!leftovers.isEmpty()) {
+            LOG.warn("Réglages locaux de restitution ignorés, à retirer : {}. Les PACS de restitution et l'AET de la "
+                    + "box viennent désormais de la configuration centrale (routes entrantes)", leftovers);
+        }
+        return new DicomRestorer();
     }
 
     @Bean

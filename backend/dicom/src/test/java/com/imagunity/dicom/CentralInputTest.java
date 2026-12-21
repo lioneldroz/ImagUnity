@@ -175,7 +175,7 @@ class CentralInputTest {
         RestoreConfig toNord = new RestoreConfig("127.0.0.1", nordPort, "PACS_NORD", "IMAGUNITY_NORD");
         RestoreConfig toIrm = new RestoreConfig("127.0.0.1", irmPort, "PACS_IRM", "IMAGUNITY_NORD");
         UUID boxB = UUID.randomUUID();
-        DicomRestorer restorer = new DicomRestorer(new RestoreConfig("127.0.0.1", freePort(), "LOCAL", "LOCAL"));
+        DicomRestorer restorer = new DicomRestorer();
         AtomicReference<Optional<DicomRestorer.Router>> router = new AtomicReference<>(Optional.empty());
         restorer.router(router::get);
         router.set(Optional.of((origin, ds) -> {

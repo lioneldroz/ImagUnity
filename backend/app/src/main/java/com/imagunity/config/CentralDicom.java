@@ -35,7 +35,8 @@ import org.slf4j.LoggerFactory;
  * <ul>
  *   <li>entrée DICOM : sources admises (AET, et adresse si le nœud en a une), AET appelés, routes sortantes vers des
  *       box, désignées par leur identifiant d'annuaire et résolues en contacts appairés ;</li>
- *   <li>restitution : routes entrantes, vers un ou plusieurs PACS selon la box émettrice et le contenu ;</li>
+ *   <li>restitution : routes entrantes, vers un ou plusieurs PACS selon la box émettrice et le contenu, sous l'AET
+ *       de la box fixé par la configuration ;</li>
  *   <li>appairage automatique des box désignées par une route sortante, une à la fois, comme depuis la console
  *       (box active, échange permis par l'annuaire et les accords).</li>
  * </ul>
@@ -52,7 +53,6 @@ public final class CentralDicom {
     private final UUID self;
     private final PairingService pairing;
     private final String addressKind;
-    private final String localAet;
     private final Clock clock;
     private final Map<UUID, Instant> attempts = new ConcurrentHashMap<>();
     private final Echo echo;
@@ -80,16 +80,14 @@ public final class CentralDicom {
     /**
      * @param routing     configuration DICOM centrale en vigueur
      * @param addressKind clé de l'adresse de contact dans les entrées d'annuaire ({@code iu})
-     * @param localAet    AET de la box dans la configuration locale
      */
     public CentralDicom(Supplier<Optional<DicomRouting>> routing, PeerRepository peers, LocalDirectory directory,
-                        UUID self, PairingService pairing, String addressKind, String localAet, Clock clock) {
-        this(routing, peers, directory, self, pairing, addressKind, localAet, clock,
-                com.imagunity.dicom.DicomEcho::echo);
+                        UUID self, PairingService pairing, String addressKind, Clock clock) {
+        this(routing, peers, directory, self, pairing, addressKind, clock, com.imagunity.dicom.DicomEcho::echo);
     }
 
     CentralDicom(Supplier<Optional<DicomRouting>> routing, PeerRepository peers, LocalDirectory directory,
-                 UUID self, PairingService pairing, String addressKind, String localAet, Clock clock, Echo echo) {
+                 UUID self, PairingService pairing, String addressKind, Clock clock, Echo echo) {
         this.echo = echo;
         this.routing = routing;
         this.peers = peers;
@@ -97,7 +95,6 @@ public final class CentralDicom {
         this.self = self;
         this.pairing = pairing;
         this.addressKind = addressKind;
-        this.localAet = localAet;
         this.clock = clock;
     }
 
@@ -149,7 +146,7 @@ public final class CentralDicom {
 
         @Override
         public boolean calledKnown(String calledAet) {
-            return d.calledAets(localAet).contains(calledAet);
+            return d.calledAets(null).contains(calledAet);
         }
 
         @Override
@@ -184,11 +181,14 @@ public final class CentralDicom {
             DicomRouting.Incoming route = d.incomingFor(origin, dataset).orElseThrow(() ->
                     new DicomValidationException("Aucune route entrante ne correspond (box émettrice "
                             + (origin == null ? "inconnue" : label(origin)) + ")"));
-            String aet = d.aet() != null ? d.aet() : localAet;
+            if (d.aet() == null) {
+                throw new DicomValidationException("AET de la box absent de sa configuration centrale : "
+                        + "restitution impossible");
+            }
             List<RestoreConfig> targets = new ArrayList<>();
             for (String name : route.to()) {
                 DicomRouting.Node node = d.nodes().get(name);
-                targets.add(new RestoreConfig(node.host(), node.port(), node.aet(), aet));
+                targets.add(new RestoreConfig(node.host(), node.port(), node.aet(), d.aet()));
             }
             return targets;
         }
@@ -229,7 +229,10 @@ public final class CentralDicom {
         if (d.isEmpty()) {
             return 0;
         }
-        String aet = d.get().aet() != null ? d.get().aet() : localAet;
+        String aet = d.get().aet();
+        if (aet == null) {
+            return 0; // sans AET de la box, rien à essayer : la restitution le signale
+        }
         Instant now = clock.instant();
         int done = 0;
         for (DicomRouting.Node node : d.get().nodes().values()) {
