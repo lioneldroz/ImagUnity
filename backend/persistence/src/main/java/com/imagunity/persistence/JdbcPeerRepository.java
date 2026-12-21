@@ -53,6 +53,12 @@ public final class JdbcPeerRepository implements PeerRepository {
     }
 
     @Override
+    public Optional<Peer> findByBoxId(java.util.UUID boxId) {
+        return jdbc.sql("SELECT * FROM peer WHERE box_id = ? ORDER BY name").param(boxId)
+                .query(JdbcPeerRepository::peer).list().stream().findFirst();
+    }
+
+    @Override
     public void delete(String name) {
         jdbc.sql("DELETE FROM peer WHERE name = ?").param(name).update();
     }

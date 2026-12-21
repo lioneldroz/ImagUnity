@@ -149,11 +149,6 @@ class InstanceIntakeTest {
             public List<String> destinations(String source, String calledAet, Attributes dataset) {
                 return partners;
             }
-
-            @Override
-            public String describe() {
-                return "test";
-            }
         };
     }
 }

@@ -5,6 +5,7 @@ import com.imagunity.dicom.CentralInput;
 import com.imagunity.dicom.DicomRestorer;
 import com.imagunity.dicom.DicomValidationException;
 import com.imagunity.dicom.RestoreConfig;
+import com.imagunity.dicom.RouteRefusedException;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.domain.peer.Peer;
@@ -154,25 +155,19 @@ public final class CentralDicom {
         @Override
         public List<String> destinations(String source, String calledAet, Attributes dataset) {
             DicomRouting.Outgoing route = d.outgoingFor(source, calledAet, dataset).orElseThrow(() ->
-                    new IllegalArgumentException("Aucune route sortante ne correspond (source " + source + ", AET "
+                    new RouteRefusedException("Aucune route sortante ne correspond (source " + source + ", AET "
                             + calledAet + ")"));
-            List<Peer> paired = peers.findAll();
             List<String> names = new ArrayList<>();
             List<String> missing = new ArrayList<>();
+            // Une requête par box désignée (en général une ou deux), et non la liste entière des partenaires.
             for (UUID box : route.to()) {
-                paired.stream().filter(p -> box.equals(p.boxId())).findFirst().ifPresentOrElse(
-                        p -> names.add(p.name()), () -> missing.add(label(box)));
+                peers.findByBoxId(box).ifPresentOrElse(p -> names.add(p.name()), () -> missing.add(label(box)));
             }
             if (!missing.isEmpty()) {
-                throw new IllegalArgumentException("Route " + route.name() + " : box " + String.join(", ", missing)
+                throw new RouteRefusedException("Route " + route.name() + " : box " + String.join(", ", missing)
                         + " pas encore appairée(s) (appairage automatique en cours)");
             }
             return names;
-        }
-
-        @Override
-        public String describe() {
-            return d.nodes().size() + " nœud(s), " + d.outgoing().size() + " route(s) sortante(s)";
         }
     }
 

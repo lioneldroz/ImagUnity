@@ -76,17 +76,15 @@ class CentralInputTest {
         @Override
         public List<String> destinations(String source, String calledAet, Attributes dataset) {
             if (!paired) {
-                throw new IllegalArgumentException("box B pas encore appairée");
+                throw new RouteRefusedException("box B pas encore appairée");
+            }
+            if ("PANNE".equals(dataset.getString(Tag.Modality))) {
+                throw new IllegalArgumentException("bogue simulé");
             }
             if (!"CT".equals(dataset.getString(Tag.Modality))) {
-                throw new IllegalArgumentException("Aucune route sortante ne correspond");
+                throw new RouteRefusedException("Aucune route sortante ne correspond");
             }
             return List.of("box-b");
-        }
-
-        @Override
-        public String describe() {
-            return "essai";
         }
     }
 
@@ -120,6 +118,10 @@ class CentralInputTest {
             mr.setString(Tag.Modality, VR.CS, "MR");
             assertThat(ct.store("IMAGUNITY_NORD", List.of(mr))).as("aucune route").containsOnly(
                     Status.ProcessingFailure);
+            Attributes broken = TestDatasets.ct("2.25.75", "2.25.75.1", "2.25.75.1.1");
+            broken.setString(Tag.Modality, VR.CS, "PANNE");
+            assertThat(ct.store("IMAGUNITY_NORD", List.of(broken))).as("bogue : refusé aussi, journalisé en erreur")
+                    .containsOnly(Status.ProcessingFailure);
             input.paired = false;
             assertThat(ct.store("IMAGUNITY_NORD", List.of(TestDatasets.ct("2.25.72", "2.25.72.1", "2.25.72.1.1"))))
                     .as("box pas encore appairée").containsOnly(Status.ProcessingFailure);
