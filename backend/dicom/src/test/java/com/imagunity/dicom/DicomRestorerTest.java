@@ -222,7 +222,8 @@ class DicomRestorerTest {
         assertThatThrownBy(() -> restorer.restore(STUDY, instances))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("2 instance(s) refusée(s)")
-                .hasMessageContaining("A700");
+                .hasMessageContaining("instance " + STUDY + ".1.1 : statut A700")
+                .as("commentaire d'erreur du PACS repris").hasMessageContaining("Espace disque insuffisant");
     }
 
     @Test
