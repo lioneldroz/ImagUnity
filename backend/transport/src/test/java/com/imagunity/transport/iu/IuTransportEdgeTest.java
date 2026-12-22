@@ -178,7 +178,7 @@ class IuTransportEdgeTest {
                     new DescriptionFragment("t", 0, DescriptionFragment.MAX_PARTS + 1, "x"),
                     new DescriptionFragment("t", -1, 2, "x"), new DescriptionFragment(known.transferId(), 0, 1,
                             "rejoué"))) {
-                b.onMessage(SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B, Codec.json().writeValueAsString(bad),
+                b.inbox().onMessage(SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B, Codec.json().writeValueAsString(bad),
                         Instant.now()));
             }
             assertThat(b.store().incoming()).hasSize(before);
@@ -188,14 +188,14 @@ class IuTransportEdgeTest {
             assertThat(b.authenticatedBox(new com.imagunity.transport.PeerId(424242))).isEmpty();
 
             // Description complète mais d'un autre transfert que ses fragments : écartée.
-            b.onMessage(SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B, Codec.json()
+            b.inbox().onMessage(SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B, Codec.json()
                     .writeValueAsString(new DescriptionFragment("AUTRETRANSFERTxxxxxxxx", 0, 1,
                             known.description())), Instant.now()));
             assertThat(b.store().incoming()).hasSize(before);
 
             // Descriptions incomplètes d'un même pair : en nombre limité.
             for (int i = 0; i <= IncomingFiles.MAX_COLLECTING; i++) {
-                b.onMessage(SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B, Codec.json()
+                b.inbox().onMessage(SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B, Codec.json()
                         .writeValueAsString(new DescriptionFragment(String.format("F%021d", i), 0, 2, "x")),
                         Instant.now()));
             }

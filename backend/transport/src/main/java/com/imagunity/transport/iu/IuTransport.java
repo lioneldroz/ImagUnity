@@ -4,7 +4,6 @@ import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Codec;
-import com.imagunity.protocol.SignedMessage;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportException;
@@ -68,9 +67,8 @@ public final class IuTransport implements TransportPort {
     static final Duration UNREACHABLE_FOR = Duration.ofMinutes(1);
     /** Intervalle entre deux nettoyages de l'état des transferts terminés. */
     static final Duration CLEANUP_EVERY = Duration.ofHours(1);
-    /** Message reçu que l'orchestrateur n'a pas pu traiter : remis à cet intervalle, puis abandonné. */
+    /** Message reçu que l'orchestrateur n'a pas pu traiter : remis à cet intervalle ({@link Inbox}). */
     static final Duration REDELIVER_EVERY = Duration.ofMinutes(1);
-    static final Duration REDELIVER_FOR = Duration.ofDays(1);
 
     /**
      * Réglages.
@@ -149,6 +147,7 @@ public final class IuTransport implements TransportPort {
     /** Relais écartés récemment, et jusqu'à quand. */
     private final Map<URI, Instant> unreachable = new ConcurrentHashMap<>();
     private final IncomingFiles incoming;
+    private final Inbox inbox;
     private final MessageSealer sealer;
     private final IuOutbox outbox;
     private final ReceiveQueues queues;
@@ -156,13 +155,9 @@ public final class IuTransport implements TransportPort {
     /** Envois simultanés. */
     private final Semaphore sending;
     private final Transfers transfers = new Transfers();
-    /** Messages reçus en cours de traitement par les écouteurs. */
-    private final Set<Long> delivering = ConcurrentHashMap.newKeySet();
     /** Fichiers envoyés dont le retrait des relais a été demandé, à faire dès la fin de leur envoi. */
     private final Set<Long> discarding = ConcurrentHashMap.newKeySet();
     private final List<Thread> background = new CopyOnWriteArrayList<>();
-    /** Messages déjà remis (même message déposé sur plusieurs relais) : identifiant → réception. */
-    private final LinkedHashMap<String, Instant> delivered = new LinkedHashMap<>();
     private volatile boolean started;
     private volatile boolean closed;
     private int fragmentSize = DescriptionFragment.SIZE;
@@ -187,10 +182,11 @@ public final class IuTransport implements TransportPort {
         this.sealer = new MessageSealer(boxId, identity, directory, clock);
         this.outbox = new IuOutbox(store, messages, boxId, identity, this::addressesOf, clock,
                 settings.keepState(), id -> !directory.partnerRelays(id).isEmpty());
+        this.incoming = new IncomingFiles(settings, store, directory, transfers, listeners, http, clock, retry);
+        this.inbox = new Inbox(boxId, store, directory, incoming, listeners, clock);
         this.queues = new ReceiveQueues(settings.relays(), store, messages, boxId, identity, retry,
                 queue -> new IuMailbox(messages, queue, keys, boxId,
-                        id -> directory.partner(id).map(IuDirectory.Partner::signingKey), this::onMessage, clock));
-        this.incoming = new IncomingFiles(settings, store, directory, transfers, listeners, http, clock, retry);
+                        id -> directory.partner(id).map(IuDirectory.Partner::signingKey), inbox::onMessage, clock));
         // Équitable : les paquets partent dans l'ordre où ils sont confiés (les prioritaires d'abord).
         this.sending = new Semaphore(settings.parallel(), true);
     }
@@ -207,8 +203,8 @@ public final class IuTransport implements TransportPort {
         started = true;
         forgetOld();
         background.add(repeat("iu-nettoyage", cleanupEvery, this::forgetOld));
-        redeliver(false); // messages acquittés, mais pas encore traités à l'arrêt de la box
-        background.add(repeat("iu-remise", redeliverEvery, () -> redeliver(true)));
+        inbox.redeliver(false); // messages acquittés, mais pas encore traités à l'arrêt de la box
+        background.add(repeat("iu-remise", redeliverEvery, () -> inbox.redeliver(true)));
         outbox.start();
         for (IuStore.Outgoing outgoing : store.outgoing()) {
             if (!outgoing.announced()) {
@@ -292,105 +288,6 @@ public final class IuTransport implements TransportPort {
     private List<QueueAddress> addressesOf(UUID box) {
         return directory.partner(box).filter(IuDirectory.Partner::active).map(IuDirectory.Partner::addresses)
                 .orElse(List.of()).stream().map(QueueAddress::parse).toList();
-    }
-
-    /**
-     * Message vérifié d'une file : contact créé au besoin, puis remis à l'orchestrateur. Un même message, déposé dans les
-     * files de cette box sur plusieurs relais, n'est remis qu'une fois.
-     */
-    synchronized void onMessage(SignedMessage message) {
-        if (!deliveredLoaded) {
-            delivered.putAll(store.seenMessages());
-            deliveredLoaded = true;
-        }
-        forgetDelivered();
-        if (delivered.containsKey(message.messageId())) {
-            return;
-        }
-        handle(message);
-        delivered.put(message.messageId(), clock.instant());
-        // Gardé sur disque : un relais qui redépose un message déjà traité est ignoré, même après un redémarrage.
-        store.markSeen(message.messageId(), clock.instant());
-    }
-
-    private boolean deliveredLoaded;
-
-    private void forgetDelivered() {
-        Instant limit = clock.instant().minus(IuMailbox.SEEN);
-        if (delivered.values().removeIf(at -> at.isBefore(limit))) {
-            store.forgetSeenBefore(limit);
-        }
-    }
-
-    private void handle(SignedMessage message) {
-        Optional<IuDirectory.Partner> partner = directory.partner(message.boxId());
-        if (partner.isEmpty() || !partner.get().active()) {
-            LOG.log(Level.WARNING, "Message {0} de la box {1}, non active dans l''annuaire : écarté", message.type(),
-                    message.boxId());
-            return;
-        }
-        Optional<String> refusal = directory.refusal(boxId, message.boxId());
-        if (refusal.isPresent()) {
-            LOG.log(Level.WARNING, "Message {0} de la box {1} écarté : {2}", message.type(), message.boxId(),
-                    refusal.get());
-            return;
-        }
-        boolean[] created = new boolean[1];
-        IuStore.Contact contact = store.addContact(message.boxId(), created);
-        PeerId peer = new PeerId(contact.peerId());
-        if (created[0]) {
-            LOG.log(Level.INFO, "Nouveau contact IU-T : « {0} » ({1})", partner.get().displayName(),
-                    message.boxId());
-            listeners.emit(new TransportEvent.PeerConnected(peer, partner.get().displayName()));
-        }
-        switch (message.type()) {
-            case CONTACT -> {
-                // le contact est créé : rien d'autre à faire
-            }
-            // Enregistré avant d'être acquitté auprès du relais : il ne peut plus se perdre.
-            case TEXT -> deliver(store.addReceived(contact.peerId(), message.body(), clock.instant()));
-            case FILE -> incoming.onFragment(contact, message.body());
-            default -> LOG.log(Level.WARNING, "Message IU-T de type inconnu {0} : écarté", message.type());
-        }
-    }
-
-    /** Remet un message enregistré aux écouteurs ; oublié une fois que tous l'ont traité, sinon gardé. */
-    private void deliver(IuStore.Received message) {
-        if (closed || !delivering.add(message.seq())) {
-            return;
-        }
-        listeners.emit(new TransportEvent.MessageReceived(new PeerId(message.peerId()), message.text()))
-                .whenComplete((done, failure) -> {
-                    try {
-                        if (failure == null) {
-                            store.removeReceived(message.seq());
-                        }
-                    } finally {
-                        delivering.remove(message.seq());
-                    }
-                });
-    }
-
-    /**
-     * Remet de nouveau les messages que les écouteurs n'ont pas traités.
-     *
-     * @param giveUp abandonner les trop anciens ; faux au démarrage, où un message ancien (box longtemps arrêtée) a
-     *               encore droit à un essai
-     */
-    private void redeliver(boolean giveUp) {
-        Instant limit = clock.instant().minus(REDELIVER_FOR);
-        for (IuStore.Received message : store.received()) {
-            if (delivering.contains(message.seq())) {
-                continue;
-            }
-            if (giveUp && message.receivedAt().isBefore(limit)) {
-                LOG.log(Level.ERROR, "Message du contact {0}, reçu le {1}, jamais traité : abandonné",
-                        new PeerId(message.peerId()), message.receivedAt());
-                store.removeReceived(message.seq());
-                continue;
-            }
-            deliver(message);
-        }
     }
 
     // --- Envoi de fichiers ---
@@ -775,6 +672,10 @@ public final class IuTransport implements TransportPort {
         return store;
     }
 
+    Inbox inbox() {
+        return inbox;
+    }
+
     IuOutbox outbox() {
         return outbox;
     }
@@ -784,6 +685,7 @@ public final class IuTransport implements TransportPort {
         closed = true;
         transfers.closing();
         // Chaque fil est attendu : une fois fermé, le transport n'écrit plus dans son dossier d'état.
+        inbox.close();
         outbox.close();
         Threads.stop(background, Threads.STOP_WAIT);
         queues.close();

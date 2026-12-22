@@ -213,12 +213,12 @@ class IuTransportTest {
         PeerId[] peers = pair(a, b);
         SignedMessage text = SignedMessage.of(IuTransport.TEXT, RelayHarness.A, RelayHarness.B, "une seule fois",
                 Instant.now());
-        b.transport().onMessage(text);
+        b.transport().inbox().onMessage(text);
         assertThat(b.await(TransportEvent.MessageReceived.class, m -> m.text().equals("une seule fois")).peer())
                 .isEqualTo(peers[1]);
         b.transport().close();
         Box restarted = b(false);
-        restarted.transport().onMessage(text); // redéposé par un relais après le redémarrage
+        restarted.transport().inbox().onMessage(text); // redéposé par un relais après le redémarrage
         Thread.sleep(200);
         assertThat(restarted.all(TransportEvent.MessageReceived.class)).as("anti-rejeu gardé sur disque").isEmpty();
     }
@@ -403,10 +403,10 @@ class IuTransportTest {
         IuDirectory.Partner aEntry = entries.get(RelayHarness.A);
         entries.put(RelayHarness.A, new IuDirectory.Partner(aEntry.boxId(), aEntry.displayName(), false,
                 aEntry.signingKey(), aEntry.encryptionKey(), aEntry.address()));
-        b.transport().onMessage(SignedMessage.of(IuTransport.TEXT, RelayHarness.A, RelayHarness.B, "d'une box révoquée",
+        b.transport().inbox().onMessage(SignedMessage.of(IuTransport.TEXT, RelayHarness.A, RelayHarness.B, "d'une box révoquée",
                 Instant.now()));
         entries.remove(RelayHarness.A);
-        b.transport().onMessage(SignedMessage.of(IuTransport.TEXT, RelayHarness.A, RelayHarness.B, "d'une box inconnue",
+        b.transport().inbox().onMessage(SignedMessage.of(IuTransport.TEXT, RelayHarness.A, RelayHarness.B, "d'une box inconnue",
                 Instant.now()));
         entries.put(RelayHarness.A, aEntry);
         deposit(client, toB, "inconnu", "x");
@@ -452,7 +452,7 @@ class IuTransportTest {
         entries.put(RelayHarness.B, bEntry);
         refusals.clear();
         refusals.put(RelayHarness.B + "→" + RelayHarness.A, "hors du périmètre");
-        b.transport().onMessage(SignedMessage.of(IuTransport.TEXT, RelayHarness.A, RelayHarness.B, "hors périmètre",
+        b.transport().inbox().onMessage(SignedMessage.of(IuTransport.TEXT, RelayHarness.A, RelayHarness.B, "hors périmètre",
                 Instant.now()));
         refusals.clear();
 
