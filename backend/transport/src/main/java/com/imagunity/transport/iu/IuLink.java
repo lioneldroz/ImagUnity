@@ -3,7 +3,6 @@ package com.imagunity.transport.iu;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Codec;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.lang.System.Logger.Level;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -65,7 +64,10 @@ final class IuLink {
         }
     }
 
-    /** Enregistre un téléversement de {@code bytes} octets en {@code elapsed}. */
+    /**
+     * Enregistre un téléversement de {@code bytes} octets en {@code elapsed}. L'écriture sur disque est faite au mieux :
+     * le débit n'est qu'une indication, il ne doit jamais faire échouer l'envoi mesuré.
+     */
     synchronized void record(long bytes, Duration elapsed, Instant now) {
         if (bytes <= 0 || elapsed.compareTo(MIN_SAMPLE) < 0) {
             return;
@@ -78,7 +80,7 @@ final class IuLink {
             Files.writeString(tmp, Codec.json().writeValueAsString(estimate), StandardCharsets.UTF_8);
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            LOG.log(Level.WARNING, "Débit de la liaison non enregistré, gardé en mémoire : {0}", Retry.reason(e));
         }
     }
 

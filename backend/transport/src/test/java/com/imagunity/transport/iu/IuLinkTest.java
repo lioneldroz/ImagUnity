@@ -72,10 +72,14 @@ class IuLinkTest {
     }
 
     @Test
-    void anUnwritableStateFailsLoudlyAndBadSizesAreRefused() throws Exception {
+    void anUnwritableStateNeverFailsTheMeasuredSend() {
         IuLink link = new IuLink(dir.resolve("absent"));
-        assertThatThrownBy(() -> link.record(1_000_000, Duration.ofSeconds(1), Instant.now()))
-                .isInstanceOf(java.io.UncheckedIOException.class);
+        link.record(1_000_000, Duration.ofSeconds(1), Instant.now()); // dossier absent : écriture impossible
+        assertThat(link.bytesPerSecond().getAsDouble()).as("gardé en mémoire").isEqualTo(1_000_000);
+    }
+
+    @Test
+    void badSizesAreRefused() {
         assertThatThrownBy(() -> new IuTransport.Settings(URI.create("http://r"), dir, Duration.ofHours(1), 1,
                 Duration.ofDays(1), true, 3 * MIB)).hasMessageContaining("non admise");
         assertThat(new IuTransport.Settings(URI.create("http://r"), dir, Duration.ofHours(1), 1, Duration.ofDays(1),
