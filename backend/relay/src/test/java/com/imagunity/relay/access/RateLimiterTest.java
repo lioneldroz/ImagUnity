@@ -79,4 +79,20 @@ class RateLimiterTest {
 
         assertThat(limiter.size()).as("box:active, à moitié vide, gardé ; échecs pleins oubliés").isEqualTo(2);
     }
+
+    @Test
+    void aFullTableIsSweptOnceASecondAtMost() {
+        for (int i = 0; i <= RateLimiter.MAX_BUCKETS; i++) {
+            limiter.acquire("echecs:" + i, 6000); // plein de nouveau au bout de 10 ms
+        }
+        limiter.acquire("echecs:a", 6000);
+        int full = limiter.size();
+        clock.now = clock.now.plusMillis(100);
+        limiter.acquire("echecs:b", 6000);
+        assertThat(limiter.size()).as("table parcourue il y a 100 ms : pas de nouveau").isEqualTo(full + 1);
+
+        clock.now = clock.now.plusSeconds(1);
+        limiter.acquire("echecs:c", 6000);
+        assertThat(limiter.size()).isEqualTo(1);
+    }
 }
