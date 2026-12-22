@@ -10,6 +10,7 @@ import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.domain.exam.StudyRestorer;
 import com.imagunity.domain.inbound.InboundTransfer;
 import com.imagunity.domain.peer.Peer;
+import com.imagunity.domain.storage.FileDigests;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferState;
 import com.imagunity.packaging.PackageReader;
@@ -158,7 +159,7 @@ class EncryptedEndToEndTest {
         TransferPart part = transfersA.parts(transfersA.only().id()).getFirst();
         assertThat(part.file()).isEqualTo(sent);
         assertThat(part.size()).isEqualTo(Files.size(sent));
-        assertThat(part.sha256()).isEqualTo(LocalFiles.sha256(sent));
+        assertThat(part.sha256()).isEqualTo(FileDigests.sha256(sent));
         relay();
 
         assertThat(transfersA.only().state()).isEqualTo(TransferState.ACKNOWLEDGED);

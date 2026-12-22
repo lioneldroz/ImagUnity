@@ -4,6 +4,7 @@ import com.imagunity.directory.SealedFiles;
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.domain.storage.DurableFiles;
+import com.imagunity.domain.storage.FileDigests;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferRepository;
@@ -95,7 +96,7 @@ final class PacketSender {
         }
         DurableFiles.force(sealed);
         DurableFiles.force(sealed.toAbsolutePath().getParent());
-        TransferPart replaced = part.sealedAs(sealed, Files.size(sealed), LocalFiles.sha256(sealed));
+        TransferPart replaced = part.sealedAs(sealed, Files.size(sealed), FileDigests.sha256(sealed));
         transfers.updatePart(replaced);
         transfers.sync();
         Files.delete(part.file());

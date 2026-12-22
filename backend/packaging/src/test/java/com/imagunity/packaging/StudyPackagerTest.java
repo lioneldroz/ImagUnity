@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.domain.exam.SeriesPriority;
+import com.imagunity.domain.storage.FileDigests;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,7 +14,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -47,7 +47,7 @@ class StudyPackagerTest {
         PackagePart part = parts.getFirst();
         assertThat(part.file()).exists().hasFileName(part.manifest().packageGroupId() + "-1-of-1.tar.zst");
         assertThat(part.size()).isEqualTo(Files.size(part.file()));
-        assertThat(part.sha256()).isEqualTo(sha256(part.file()));
+        assertThat(part.sha256()).isEqualTo(FileDigests.sha256(part.file()));
 
         UnpackedPackage unpacked = reader.unpack(part.file(), dir.resolve("restored"));
 
@@ -60,7 +60,7 @@ class StudyPackagerTest {
                     .findFirst().orElseThrow();
             assertThat(restored.seriesInstanceUid()).isEqualTo(original.seriesInstanceUid());
             assertThat(restored.file()).hasSameBinaryContentAs(original.file());
-            assertThat(restored.entry().sha256()).isEqualTo(sha256(original.file()));
+            assertThat(restored.entry().sha256()).isEqualTo(FileDigests.sha256(original.file()));
         }
     }
 
@@ -204,12 +204,6 @@ class StudyPackagerTest {
         assertThatThrownBy(() -> packager.pack(badStudy, out())).hasMessageContaining("Study");
         assertThatThrownBy(() -> packager.pack(badSeries, out())).hasMessageContaining("Series");
         assertThatThrownBy(() -> packager.pack(badSop, out())).hasMessageContaining("SOP");
-    }
-
-    static String sha256(Path file) throws IOException {
-        var digest = StudyPackager.sha256();
-        digest.update(Files.readAllBytes(file));
-        return HexFormat.of().formatHex(digest.digest());
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.imagunity.domain.exam.StudyRestorer;
 import com.imagunity.domain.inbound.InboundTransfer;
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
+import com.imagunity.domain.storage.FileDigests;
 import com.imagunity.packaging.PackageManifest;
 import com.imagunity.packaging.PackageReader;
 import com.imagunity.packaging.UnpackedPackage;
@@ -50,7 +51,7 @@ final class PacketRestorer {
         // le dépaquetage refuserait d'écraser les fichiers déjà extraits et le transfert échouerait.
         LocalFiles.deleteTree(work);
         try {
-            if (Files.size(packet) != part.size() || !LocalFiles.sha256(packet).equals(part.sha256())) {
+            if (Files.size(packet) != part.size() || !FileDigests.sha256(packet).equals(part.sha256())) {
                 throw new IOException("Empreinte du paquet " + part.index() + "/" + part.count()
                         + " différente de l'annonce");
             }

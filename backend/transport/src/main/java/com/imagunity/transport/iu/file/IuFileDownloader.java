@@ -1,5 +1,6 @@
 package com.imagunity.transport.iu.file;
 
+import com.imagunity.domain.storage.FileDigests;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Chunks;
 import com.imagunity.protocol.FileDescription;
@@ -120,7 +121,7 @@ public final class IuFileDownloader {
             received += layout.payload(chunk.index());
             progress.accept(received);
         }
-        if (Files.size(target) != layout.size() || !PacketDigest.sha256(target).equals(description.digest())) {
+        if (Files.size(target) != layout.size() || !FileDigests.sha256(target).equals(description.digest())) {
             throw new TransportException("Paquet " + description.fileName()
                     + " réassemblé différent de la description (taille ou empreinte)");
         }

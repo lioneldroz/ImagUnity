@@ -1,11 +1,8 @@
 package com.imagunity.orchestration;
 
+import com.imagunity.directory.Digests;
 import com.imagunity.domain.peer.Peer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import tools.jackson.core.JacksonException;
@@ -105,12 +102,7 @@ public final class TransferMessages {
         parts.stream().sorted(Comparator.comparingInt(TransferAnnouncement.Part::index))
                 .forEach(p -> text.append(p.index()).append(':').append(p.count()).append(':').append(p.size())
                         .append(':').append(p.sha256()).append('\n'));
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(text.toString().getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return Digests.hex(text.toString());
     }
 
     private String envelope(String type, String field, Object body) {

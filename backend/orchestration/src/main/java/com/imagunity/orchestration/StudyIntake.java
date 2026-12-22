@@ -3,6 +3,7 @@ package com.imagunity.orchestration;
 import com.imagunity.domain.exam.ReceivedFiles;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
+import com.imagunity.domain.storage.FileDigests;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferRepository;
@@ -208,7 +209,7 @@ final class StudyIntake {
     /** Vrai si le fichier reçu est celui qui a été empaqueté ; faux dans le doute (empreinte inconnue). */
     private static boolean sameContent(ReceivedInstance instance, String packagedSha256) {
         try {
-            return LocalFiles.sha256(instance.file()).equals(packagedSha256);
+            return FileDigests.sha256(instance.file()).equals(packagedSha256);
         } catch (NoSuchFileException e) {
             return true; // déjà pris en charge : rien à envoyer
         } catch (IOException e) {

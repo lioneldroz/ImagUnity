@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.luben.zstd.ZstdOutputStream;
+import com.imagunity.domain.storage.FileDigests;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -73,9 +74,9 @@ class PackageReaderTest {
     }
 
     private PackageManifest validManifest() {
-        var digest = StudyPackager.sha256();
+        var digest = FileDigests.sha256();
         digest.update(DATA);
-        return manifest(StudyPackager.hex(digest), DATA.length, PackageManifest.entryPath(SERIES, SOP));
+        return manifest(FileDigests.hex(digest), DATA.length, PackageManifest.entryPath(SERIES, SOP));
     }
 
     private Entry manifestEntry(PackageManifest manifest) {

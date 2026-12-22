@@ -2,6 +2,7 @@ package com.imagunity.packaging;
 
 import com.github.luben.zstd.ZstdInputStream;
 import com.imagunity.domain.exam.DicomUids;
+import com.imagunity.domain.storage.FileDigests;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -78,7 +79,7 @@ public final class PackageReader {
      */
     public UnpackedPackage unpack(Path packageFile, Path targetDir) throws IOException {
         Files.createDirectories(targetDir);
-        MessageDigest fileDigest = StudyPackager.sha256();
+        MessageDigest fileDigest = FileDigests.sha256();
         Map<String, Extracted> extracted = new HashMap<>();
         PackageManifest manifest = null;
         try {
@@ -131,14 +132,14 @@ public final class PackageReader {
                     }
                     Path out = targetDir.resolve(m.group(1)).resolve(m.group(2) + ".dcm");
                     Files.createDirectories(out.getParent());
-                    MessageDigest digest = StudyPackager.sha256();
+                    MessageDigest digest = FileDigests.sha256();
                     long size;
                     try (OutputStream os = Files.newOutputStream(out, StandardOpenOption.CREATE_NEW)) {
                         // Enregistré avant l'écriture : supprimé en cas d'échec, même partiel.
                         extracted.put(name, new Extracted(m.group(1), m.group(2), out, -1, null));
                         size = copyAtMost(new DigestInputStream(tar, digest), os, entry.getSize());
                     }
-                    extracted.put(name, new Extracted(m.group(1), m.group(2), out, size, StudyPackager.hex(digest)));
+                    extracted.put(name, new Extracted(m.group(1), m.group(2), out, size, FileDigests.hex(digest)));
                 }
                 // Lire la fin du fichier pour que l'empreinte couvre tous ses octets.
                 digested.transferTo(OutputStream.nullOutputStream());
@@ -161,7 +162,7 @@ public final class PackageReader {
                         extracted.get(instance.path()).file()));
             }
         }
-        return new UnpackedPackage(manifest, instances, StudyPackager.hex(fileDigest));
+        return new UnpackedPackage(manifest, instances, FileDigests.hex(fileDigest));
     }
 
     /**

@@ -6,6 +6,7 @@ import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.domain.exam.SeriesPriority;
 import com.imagunity.domain.storage.DurableFiles;
+import com.imagunity.domain.storage.FileDigests;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,11 +19,9 @@ import java.nio.file.attribute.FileTime;
 import java.security.DigestInputStream;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -132,7 +131,7 @@ public final class StudyPackager {
                                   Path outputDir) throws IOException {
         Path target = outputDir.resolve(groupId + "-" + index + "-of-" + count + SUFFIX);
         Path temp = outputDir.resolve(target.getFileName() + ".part");
-        MessageDigest fileDigest = sha256();
+        MessageDigest fileDigest = FileDigests.sha256();
         Map<String, List<PackageManifest.InstanceEntry>> series = new LinkedHashMap<>();
         PackageManifest manifest;
         try {
@@ -151,7 +150,7 @@ public final class StudyPackager {
                     entry.setSize(size);
                     entry.setLastModifiedTime(modTime);
                     tar.putArchiveEntry(entry);
-                    MessageDigest digest = sha256();
+                    MessageDigest digest = FileDigests.sha256();
                     try (InputStream in = new DigestInputStream(Files.newInputStream(instance.file()), digest)) {
                         if (in.transferTo(tar) != size) {
                             throw new IOException("Instance modifiée pendant l'empaquetage");
@@ -160,7 +159,7 @@ public final class StudyPackager {
                     tar.closeArchiveEntry();
                     series.computeIfAbsent(instance.seriesInstanceUid(), k -> new ArrayList<>())
                             .add(new PackageManifest.InstanceEntry(instance.sopInstanceUid(), instance.sopClassUid(),
-                                    instance.transferSyntaxUid(), path, size, hex(digest)));
+                                    instance.transferSyntaxUid(), path, size, FileDigests.hex(digest)));
                 }
 
                 manifest = new PackageManifest(PackageManifest.FORMAT, PackageManifest.VERSION, groupId, index, count,
@@ -183,7 +182,7 @@ public final class StudyPackager {
         } finally {
             Files.deleteIfExists(temp);
         }
-        return new PackagePart(target, manifest, Files.size(target), hex(fileDigest));
+        return new PackagePart(target, manifest, Files.size(target), FileDigests.hex(fileDigest));
     }
 
     /** Premier dossier déjà présent en remontant depuis {@code dir} : au-dessous, tout sera créé. */
@@ -199,17 +198,5 @@ public final class StudyPackager {
         if (!DicomUids.isValid(uid)) {
             throw new IllegalArgumentException(what + " invalide");
         }
-    }
-
-    static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 indisponible", e);
-        }
-    }
-
-    static String hex(MessageDigest digest) {
-        return HexFormat.of().formatHex(digest.digest());
     }
 }

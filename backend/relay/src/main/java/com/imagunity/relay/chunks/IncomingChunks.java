@@ -1,5 +1,6 @@
 package com.imagunity.relay.chunks;
 
+import com.imagunity.domain.storage.FileDigests;
 import com.imagunity.relay.common.RelayException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -8,10 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 
@@ -62,7 +61,7 @@ public final class IncomingChunks {
     /** Écrit au plus {@code limit} + 1 octets du flux dans un fichier temporaire, en calculant l'empreinte. */
     public Received receive(InputStream in, long limit) throws IOException {
         Path temp = directory.resolve(UUID.randomUUID() + ".part");
-        MessageDigest digest = sha256();
+        MessageDigest digest = FileDigests.sha256();
         long size;
         try (OutputStream out = new DigestOutputStream(Files.newOutputStream(temp), digest)) {
             size = in.transferTo(new LimitedOutputStream(out, limit + 1));
@@ -73,15 +72,7 @@ public final class IncomingChunks {
             Files.deleteIfExists(temp);
             throw e;
         }
-        return new Received(temp, size, HexFormat.of().formatHex(digest.digest()));
-    }
-
-    private static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return new Received(temp, size, FileDigests.hex(digest));
     }
 
     /** Corps plus gros que le morceau annoncé. */

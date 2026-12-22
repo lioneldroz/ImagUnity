@@ -3,6 +3,7 @@ package com.imagunity.transport.iu.file;
 import com.imagunity.directory.Digests;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Suite;
+import com.imagunity.domain.storage.FileDigests;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Chunks;
 import com.imagunity.protocol.Codec;
@@ -158,7 +159,7 @@ public final class IuFileUploader {
         random.nextBytes(padding);
         // Paquet lu en entier avant de créer quoi que ce soit : illisible, il ne laisse pas de morceau sur le relais.
         List<String> digests = Chunks.digests(packet, layout, padding);
-        String packetDigest = PacketDigest.sha256(packet);
+        String packetDigest = FileDigests.sha256(packet);
         List<ChunkState> chunks = createChunks(digests, chunkSize, ttl);
         return new UploadState(OpaqueIds.id(), packet.getFileName().toString(), client.relay().toString(),
                 chunkSize, layout.size(), packetDigest, clock.instant().plus(ttl),
