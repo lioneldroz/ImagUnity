@@ -60,7 +60,7 @@ public final class IuTransport implements TransportPort {
     static final String FILE = "iu.file";
     /** Intervalle entre deux nettoyages de l'état des transferts terminés. */
     static final Duration CLEANUP_EVERY = Duration.ofHours(1);
-    /** Message reçu que l'orchestrateur n'a pas pu traiter : remis à cet intervalle ({@link Inbox}). */
+    /** Message ou offre de fichier que l'orchestrateur n'a pas pu traiter : remis à cet intervalle ({@link Inbox}). */
     static final Duration REDELIVER_EVERY = Duration.ofMinutes(1);
 
     /**
@@ -171,7 +171,10 @@ public final class IuTransport implements TransportPort {
         forgetOld();
         background.add(repeat("iu-nettoyage", cleanupEvery, this::forgetOld));
         inbox.redeliver(false); // messages acquittés, mais pas encore traités à l'arrêt de la box
-        background.add(repeat("iu-remise", redeliverEvery, () -> inbox.redeliver(true)));
+        background.add(repeat("iu-remise", redeliverEvery, () -> {
+            inbox.redeliver(true);
+            incoming.offerAgain();
+        }));
         outbox.start();
         outgoing.resume();
         incoming.resume();

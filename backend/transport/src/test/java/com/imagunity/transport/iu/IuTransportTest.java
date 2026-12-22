@@ -653,4 +653,31 @@ class IuTransportTest {
         assertThat(b.events()).isEmpty();
         assertThat(b.transport().store().received()).isEmpty();
     }
+
+    @Test
+    void anOfferThatCouldNotBeHandledIsMadeAgain() throws Exception {
+        Box a = a(true);
+        Box b = b(false);
+        b.transport().redeliverEvery(Duration.ofMillis(50));
+        java.util.concurrent.atomic.AtomicBoolean refused = new java.util.concurrent.atomic.AtomicBoolean(true);
+        b.transport().subscribe(event -> event instanceof TransportEvent.FileOffered && refused.get()
+                ? java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("annuaire figé"))
+                : java.util.concurrent.CompletableFuture.completedFuture(null));
+        b.transport().start();
+        PeerId[] peers = pair(a, b);
+        a.transport().sendFile(peers[0], randomFile(dir.resolve("envoi/paquet-7.tar.zst.iu1"), 1000));
+
+        for (int i = 0; i < 600 && b.all(TransportEvent.FileOffered.class).size() < 3; i++) {
+            Thread.sleep(20);
+        }
+        assertThat(b.all(TransportEvent.FileOffered.class)).as("proposé de nouveau tant qu'il est refusé")
+                .hasSizeGreaterThanOrEqualTo(3).extracting(TransportEvent.FileOffered::fileId)
+                .containsOnly(b.all(TransportEvent.FileOffered.class).getFirst().fileId());
+
+        refused.set(false);
+        Thread.sleep(300);
+        int offers = b.all(TransportEvent.FileOffered.class).size();
+        Thread.sleep(300);
+        assertThat(b.all(TransportEvent.FileOffered.class)).as("traité : plus proposé").hasSize(offers);
+    }
 }

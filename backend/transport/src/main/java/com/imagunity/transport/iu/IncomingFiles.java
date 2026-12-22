@@ -52,6 +52,8 @@ final class IncomingFiles {
      * bloque pas non plus les autres réceptions : la sienne rend sa place tant que les morceaux n'arrivent pas.
      */
     private final Places receptions;
+    /** Offres que l'orchestrateur n'a pas pu traiter ; après un redémarrage, {@link #catchUp} refait toutes les offres. */
+    private final Set<Long> unhandledOffers = ConcurrentHashMap.newKeySet();
 
     IncomingFiles(IuTransport.Settings settings, IuStore store, IuDirectory directory, Transfers transfers,
                   Listeners listeners, HttpClient http, Clock clock, Retry retry) {
@@ -81,9 +83,7 @@ final class IncomingFiles {
         for (IuStore.Incoming incoming : store.incoming()) {
             PeerId peer = new PeerId(incoming.peerId());
             if (incoming.status() == IuStore.Status.OFFERED) {
-                FileDescription description = FileDescription.fromJson(incoming.description());
-                listeners.emit(new TransportEvent.FileOffered(peer, incoming.fileId(), description.fileName(),
-                        description.size()));
+                offer(incoming);
                 replayed++;
             } else if (incoming.status() == IuStore.Status.RECEIVED) {
                 listeners.emit(new TransportEvent.FileReceived(peer, incoming.fileId(), Path.of(incoming.target())));
@@ -91,6 +91,27 @@ final class IncomingFiles {
             }
         }
         return replayed;
+    }
+
+    /** Propose un fichier à l'orchestrateur ; s'il ne peut pas le traiter, l'offre sera refaite. */
+    private void offer(IuStore.Incoming offered) {
+        FileDescription description = FileDescription.fromJson(offered.description());
+        listeners.emit(new TransportEvent.FileOffered(new PeerId(offered.peerId()), offered.fileId(),
+                description.fileName(), description.size())).whenComplete((done, failure) -> {
+                    if (failure != null) {
+                        unhandledOffers.add(offered.fileId());
+                    }
+                });
+    }
+
+    /** Refait les offres que l'orchestrateur n'a pas pu traiter, sauf celles de plus d'un jour. */
+    void offerAgain() {
+        Instant limit = clock.instant().minus(Inbox.REDELIVER_FOR);
+        for (Long fileId : List.copyOf(unhandledOffers)) {
+            unhandledOffers.remove(fileId);
+            store.incoming(fileId).filter(i -> i.status() == IuStore.Status.OFFERED && !i.createdAt().isBefore(limit))
+                    .ifPresent(this::offer);
+        }
     }
 
     /** Oublie les réceptions commencées avant {@code limit}, sauf celles en cours. */
@@ -170,8 +191,7 @@ final class IncomingFiles {
                 incoming.transferId(), null, description.toJson(), null, List.of(), IuStore.Status.OFFERED,
                 incoming.createdAt());
         store.save(offered);
-        listeners.emit(new TransportEvent.FileOffered(new PeerId(contact.peerId()), offered.fileId(),
-                description.fileName(), description.size()));
+        offer(offered);
     }
 
     /**

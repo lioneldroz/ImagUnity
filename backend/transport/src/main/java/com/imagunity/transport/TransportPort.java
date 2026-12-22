@@ -86,7 +86,8 @@ public interface TransportPort extends AutoCloseable {
      * l'événement n'a pas pu être traité.
      *
      * <p>Un {@link TransportEvent.MessageReceived} est gardé par le transport tant qu'un écouteur ne l'a pas traité, et
-     * remis de nouveau à tous, y compris après un redémarrage : les écouteurs doivent être idempotents.
+     * remis de nouveau à tous, y compris après un redémarrage ; un {@link TransportEvent.FileOffered} est
+     * proposé de nouveau de la même façon. Les écouteurs doivent être idempotents.
      */
     default void subscribe(Function<TransportEvent, CompletableFuture<Void>> listener) {
         addListener(event -> listener.apply(event));
