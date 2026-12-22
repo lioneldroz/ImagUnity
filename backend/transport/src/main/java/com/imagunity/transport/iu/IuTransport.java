@@ -719,10 +719,10 @@ public final class IuTransport implements TransportPort {
             threads.add(Thread.ofVirtual().name("iu-copie-" + i).start(() -> {
                 long[] last = {uploadedBytes(current[copy]), System.nanoTime()};
                 try {
-                    IuFileUploader.UploadState done = uploader.upload(file, current[copy], s -> {
+                    IuFileUploader.UploadState done = uploader.uploadChunks(file, current[copy], (s, index) -> {
                         synchronized (lock) {
                             current[copy] = s;
-                            save.run();
+                            store.markUploaded(base.fileId(), s.relay(), index);
                         }
                     }, bytes -> {
                         long now = System.nanoTime();
@@ -967,6 +967,9 @@ public final class IuTransport implements TransportPort {
             return;
         }
         boolean sameTarget = target.toAbsolutePath().toString().equals(incoming.target());
+        if (sameTarget && incoming.status() == IuStore.Status.DOWNLOADING && running.contains(fileId)) {
+            return; // déjà en cours : son état, qui avance, n'est pas réécrit
+        }
         IuStore.Incoming downloading = new IuStore.Incoming(fileId, incoming.peerId(), incoming.boxId(),
                 incoming.transferId(), null, incoming.description(), target.toAbsolutePath().toString(),
                 sameTarget ? incoming.done() : List.of(), IuStore.Status.DOWNLOADING, incoming.createdAt());
@@ -987,7 +990,7 @@ public final class IuTransport implements TransportPort {
                 (description.early() ? patientDownloader : downloader).download(description, target,
                         Set.copyOf(done), index -> {
                     done.add(index);
-                    store.save(withDone(start, done));
+                    store.markReceived(start.fileId(), index);
                 }, bytes -> emit(new TransportEvent.FileProgress(start.fileId(), TransportEvent.Direction.RECEIVING,
                         bytes, description.size())), place);
             } finally {
@@ -1002,15 +1005,9 @@ public final class IuTransport implements TransportPort {
                 return; // arrêt de la box : la réception reprendra au démarrage
             }
             LOG.log(Level.WARNING, "Réception IU-T {0} en échec : {1}", start.fileId(), e.getMessage());
-            store.save(withDone(start, done).with(IuStore.Status.FAILED));
+            store.save(start.withDone(done).with(IuStore.Status.FAILED));
             emit(new TransportEvent.FileFailed(start.fileId(), Retry.reason(e)));
         }
-    }
-
-    private static IuStore.Incoming withDone(IuStore.Incoming incoming, Set<Integer> done) {
-        return new IuStore.Incoming(incoming.fileId(), incoming.peerId(), incoming.boxId(), incoming.transferId(),
-                null, incoming.description(), incoming.target(), done.stream().sorted().toList(), incoming.status(),
-                incoming.createdAt());
     }
 
     // --- Événements ---

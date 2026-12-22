@@ -31,6 +31,7 @@ import java.util.stream.Stream;
  * recus/&lt;n&gt;.json         messages reçus, pas encore traités par l'orchestrateur
  * envois/&lt;id&gt;.json       envois de fichiers (morceaux et leurs clés)
  * receptions/&lt;id&gt;.json   réceptions de fichiers (description, morceaux déjà écrits)
+ * …/&lt;id&gt;.avancement      morceaux téléversés ou reçus depuis la dernière écriture de l'état du même nom
  * </pre>
  * Chaque fichier est écrit à côté puis mis en place d'un coup : une coupure ne laisse pas de fichier tronqué. Les
  * fichiers sont lisibles par la box seule.
@@ -147,6 +148,14 @@ final class IuStore {
         Incoming with(Status next) {
             return new Incoming(fileId, peerId, boxId, transferId, fragments, description, target, done, next,
                     createdAt);
+        }
+
+        /** Avec ces morceaux en plus parmi ceux déjà reçus. */
+        Incoming withDone(java.util.Collection<Integer> more) {
+            java.util.Set<Integer> all = new java.util.TreeSet<>(done);
+            all.addAll(more);
+            return new Incoming(fileId, peerId, boxId, transferId, fragments, description, target, List.copyOf(all),
+                    status, createdAt);
         }
 
         /** Fichier reçu et vérifié : ni description ni avancement, seul le résultat est encore utile. */
@@ -302,33 +311,65 @@ final class IuStore {
 
     // --- Envois ---
 
+    /** Enregistre l'état complet d'un envoi, avancement compris. */
     synchronized void save(Outgoing outgoing) {
         write(dir.resolve("envois").resolve(outgoing.fileId() + ".json"), Codec.json().writeValueAsString(outgoing));
+        delete(progressFile("envois", outgoing.fileId()));
+    }
+
+    /** Note un morceau téléversé sur ce relais, sans réécrire l'état de l'envoi. */
+    synchronized void markUploaded(long fileId, String relay, int index) {
+        appendProgress(progressFile("envois", fileId), index, relay);
     }
 
     synchronized Optional<Outgoing> outgoing(long fileId) {
         return read(dir.resolve("envois").resolve(fileId + ".json"))
-                .map(j -> Codec.json().readValue(j, Outgoing.class));
+                .map(j -> withProgress(Codec.json().readValue(j, Outgoing.class)));
     }
 
     synchronized List<Outgoing> outgoing() {
-        return list("envois", Outgoing.class);
+        return list("envois", Outgoing.class).stream().map(this::withProgress).toList();
+    }
+
+    private Outgoing withProgress(Outgoing outgoing) {
+        java.util.Map<String, java.util.Set<Integer>> uploaded = progress(progressFile("envois", outgoing.fileId()));
+        return uploaded.isEmpty() ? outgoing : outgoing.withAll(outgoing.all().stream()
+                .map(copy -> copy.withUploaded(uploaded.getOrDefault(copy.relay(), java.util.Set.of()))).toList());
     }
 
     synchronized void deleteOutgoing(long fileId) {
+        delete(progressFile("envois", fileId));
         delete(dir.resolve("envois").resolve(fileId + ".json"));
     }
 
     // --- Réceptions ---
 
+    /** Enregistre l'état complet d'une réception, avancement compris. */
     synchronized void save(Incoming incoming) {
+        Path progress = progressFile("receptions", incoming.fileId());
+        if (incoming.status() == Status.DOWNLOADING && incoming.done().isEmpty()) {
+            // Téléchargement repris de zéro (autre emplacement) : l'ancien avancement ne doit jamais s'y appliquer. Dans
+            // les autres cas, il n'est supprimé qu'une fois repris dans l'état : un arrêt brutal ne le perd pas.
+            delete(progress);
+        }
         write(dir.resolve("receptions").resolve(incoming.fileId() + ".json"),
                 Codec.json().writeValueAsString(incoming));
+        delete(progress);
+    }
+
+    /** Note un morceau reçu et écrit, sans réécrire l'état de la réception. */
+    synchronized void markReceived(long fileId, int index) {
+        appendProgress(progressFile("receptions", fileId), index, RECEIVED_CHUNK);
     }
 
     synchronized Optional<Incoming> incoming(long fileId) {
         return read(dir.resolve("receptions").resolve(fileId + ".json"))
-                .map(j -> Codec.json().readValue(j, Incoming.class));
+                .map(j -> withProgress(Codec.json().readValue(j, Incoming.class)));
+    }
+
+    private Incoming withProgress(Incoming incoming) {
+        java.util.Set<Integer> received = progress(progressFile("receptions", incoming.fileId())).get(RECEIVED_CHUNK);
+        return received == null || incoming.status() != Status.DOWNLOADING ? incoming : incoming.withDone(received);
     }
 
     synchronized Optional<Incoming> incoming(UUID boxId, String transferId) {
@@ -337,11 +378,58 @@ final class IuStore {
     }
 
     synchronized List<Incoming> incoming() {
-        return list("receptions", Incoming.class);
+        return list("receptions", Incoming.class).stream().map(this::withProgress).toList();
     }
 
     synchronized void deleteIncoming(long fileId) {
+        delete(progressFile("receptions", fileId));
         delete(dir.resolve("receptions").resolve(fileId + ".json"));
+    }
+
+    // --- Avancement par morceau ---
+
+    /** Origine notée pour un morceau reçu (pour un morceau téléversé : le relais). */
+    private static final String RECEIVED_CHUNK = "recu";
+    private static final java.util.regex.Pattern PROGRESS = java.util.regex.Pattern.compile("(\\d{1,9}) (\\S+);");
+
+    private Path progressFile(String sub, long fileId) {
+        return dir.resolve(sub).resolve(fileId + ".avancement");
+    }
+
+    /**
+     * Ajoute un morceau, forcé sur le disque. La fin de ligne est écrite avant et le {@code ;} après : un ajout coupé
+     * n'est jamais lu comme un autre rang, même complété par l'ajout suivant.
+     */
+    private static void appendProgress(Path file, int index, String origin) {
+        try {
+            boolean created = !Files.exists(file);
+            append(file, "\n" + index + " " + origin + ";");
+            if (created) {
+                restrict(file);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void append(Path file, String text) throws IOException {
+        try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(file,
+                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(text.getBytes(StandardCharsets.UTF_8));
+            while (bytes.hasRemaining()) {
+                channel.write(bytes);
+            }
+            channel.force(true);
+        }
+    }
+
+    /** Morceaux notés, par origine. */
+    private static java.util.Map<String, java.util.Set<Integer>> progress(Path file) {
+        java.util.Map<String, java.util.Set<Integer>> progress = new java.util.HashMap<>();
+        read(file).ifPresent(text -> text.lines().map(PROGRESS::matcher).filter(java.util.regex.Matcher::matches)
+                .forEach(m -> progress.computeIfAbsent(m.group(2), k -> new java.util.HashSet<>())
+                        .add(Integer.parseInt(m.group(1)))));
+        return progress;
     }
 
     // --- Fichiers ---

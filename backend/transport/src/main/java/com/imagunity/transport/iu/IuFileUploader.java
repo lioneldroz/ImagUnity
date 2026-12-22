@@ -22,9 +22,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
+import java.util.function.ObjIntConsumer;
 
 /**
  * Envoi d'un paquet par IU-FILE (spécification § 5, 6) : découpage et empreintes, création de tous les morceaux, puis
@@ -84,6 +86,12 @@ public final class IuFileUploader {
             return chunks.stream().allMatch(ChunkState::uploaded);
         }
 
+        /** Avec ces morceaux notés téléversés. */
+        UploadState withUploaded(Set<Integer> indexes) {
+            return new UploadState(transferId, fileName, relay, chunkSize, size, digest, expiresAt,
+                    chunks.stream().map(c -> indexes.contains(c.index()) ? c.uploadedNow() : c).toList(), paddingKey);
+        }
+
         UploadState with(ChunkState chunk) {
             List<ChunkState> updated = new ArrayList<>(chunks);
             updated.set(chunk.index(), chunk);
@@ -113,6 +121,10 @@ public final class IuFileUploader {
      */
     public record ChunkState(int index, String digest, String senderId, String senderKey, String recipientId,
                              String retrievalKey, boolean uploaded) {
+
+        ChunkState uploadedNow() {
+            return new ChunkState(index, digest, senderId, senderKey, recipientId, retrievalKey, true);
+        }
     }
 
     /** Découpe le paquet et crée tous ses morceaux sur le relais (requêtes légères, sans données). */
@@ -202,6 +214,13 @@ public final class IuFileUploader {
      */
     public UploadState upload(Path packet, UploadState state, Consumer<UploadState> checkpoint,
                               LongConsumer progress) throws IOException {
+        return uploadChunks(packet, state, (current, index) -> checkpoint.accept(current), progress);
+    }
+
+    /** Comme {@link #upload} ; {@code checkpoint} reçoit aussi le rang du morceau qui vient d'être téléversé. */
+    UploadState uploadChunks(Path packet, UploadState state, ObjIntConsumer<UploadState> checkpoint,
+                             LongConsumer progress)
+            throws IOException {
         ChunkLayout layout = new ChunkLayout(state.size(), state.chunkSize(), state.chunks().size());
         if (Files.size(packet) != state.size()) {
             throw new TransportException("Paquet modifié depuis la préparation de l'envoi : " + packet);
@@ -222,9 +241,8 @@ public final class IuFileUploader {
                 client.upload(chunk.senderId(), key, content);
                 return null;
             });
-            current = current.with(new ChunkState(chunk.index(), chunk.digest(), chunk.senderId(), chunk.senderKey(),
-                    chunk.recipientId(), chunk.retrievalKey(), true));
-            checkpoint.accept(current);
+            current = current.with(chunk.uploadedNow());
+            checkpoint.accept(current, chunk.index());
             done += layout.payload(chunk.index());
             progress.accept(done);
         }
