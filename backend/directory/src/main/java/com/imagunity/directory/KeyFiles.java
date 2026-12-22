@@ -8,13 +8,8 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
 import java.security.KeyPair;
-import java.security.PrivateKey;
-import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Arrays;
-import java.util.Base64;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
@@ -182,13 +177,13 @@ public final class KeyFiles {
             }
         }
         return new HybridKemKeyPair(
-                new KeyPair(publicKey.x25519(), privateKey(Suite.X25519, parts.x25519Private())),
-                new KeyPair(publicKey.mlKem768(), privateKey(Suite.ML_KEM_768, parts.mlKem768Private())));
+                new KeyPair(publicKey.x25519(), KeyEncoding.privateKey(Suite.X25519, parts.x25519Private())),
+                new KeyPair(publicKey.mlKem768(), KeyEncoding.privateKey(Suite.ML_KEM_768, parts.mlKem768Private())));
     }
 
     private static String encryptionContent(HybridKemKeyPair keys, char[] passphrase) {
-        EncryptionParts parts = new EncryptionParts(base64(keys.x25519().getPrivate()),
-                base64(keys.mlKem768().getPrivate()));
+        EncryptionParts parts = new EncryptionParts(KeyEncoding.text(keys.x25519().getPrivate()),
+                KeyEncoding.text(keys.mlKem768().getPrivate()));
         if (passphrase == null) {
             return Json.write(new EncryptionKeyFile(Suite.ID, ENCRYPTION_USAGE, keys.publicKey().encoded(),
                     parts.x25519Private(), parts.mlKem768Private(), null));
@@ -204,8 +199,8 @@ public final class KeyFiles {
     }
 
     private static String content(HybridKeyPair keys, char[] passphrase) {
-        PrivateParts parts = new PrivateParts(base64(keys.ed25519().getPrivate()),
-                base64(keys.mlDsa65().getPrivate()));
+        PrivateParts parts = new PrivateParts(KeyEncoding.text(keys.ed25519().getPrivate()),
+                KeyEncoding.text(keys.mlDsa65().getPrivate()));
         if (passphrase == null) {
             return Json.write(new PrivateKeyFile(Suite.ID, keys.publicKey().encoded(), parts.ed25519Private(),
                     parts.mlDsa65Private(), null));
@@ -286,8 +281,8 @@ public final class KeyFiles {
             }
         }
         return new HybridKeyPair(
-                new KeyPair(publicKey.ed25519(), privateKey(Suite.ED25519, parts.ed25519Private())),
-                new KeyPair(publicKey.mlDsa65(), privateKey(Suite.ML_DSA_65, parts.mlDsa65Private())));
+                new KeyPair(publicKey.ed25519(), KeyEncoding.privateKey(Suite.ED25519, parts.ed25519Private())),
+                new KeyPair(publicKey.mlDsa65(), KeyEncoding.privateKey(Suite.ML_DSA_65, parts.mlDsa65Private())));
     }
 
     private static PrivateKeyFile readFile(Path file) throws IOException {
@@ -317,18 +312,5 @@ public final class KeyFiles {
         Organization.requireValidId(key.organization());
         key.key();
         return key;
-    }
-
-    private static String base64(PrivateKey key) {
-        return Base64.getEncoder().encodeToString(key.getEncoded());
-    }
-
-    private static PrivateKey privateKey(String algorithm, String base64) {
-        try {
-            return KeyFactory.getInstance(algorithm)
-                    .generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(base64)));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new DirectoryException("Clé privée " + algorithm + " illisible", e);
-        }
     }
 }

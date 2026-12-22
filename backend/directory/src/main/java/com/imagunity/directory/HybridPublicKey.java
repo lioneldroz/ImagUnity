@@ -1,11 +1,7 @@
 package com.imagunity.directory;
 
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
 import java.security.PublicKey;
-import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Objects;
 
@@ -26,7 +22,7 @@ public record HybridPublicKey(PublicKey ed25519, PublicKey mlDsa65) {
 
     /** Forme publiée : chaque clé en X.509, encodée en base64. */
     public Encoded encoded() {
-        return new Encoded(base64(ed25519), base64(mlDsa65));
+        return new Encoded(KeyEncoding.text(ed25519), KeyEncoding.text(mlDsa65));
     }
 
     /** Relit une clé publiée. */
@@ -34,8 +30,8 @@ public record HybridPublicKey(PublicKey ed25519, PublicKey mlDsa65) {
         if (encoded == null || encoded.ed25519() == null || encoded.mlDsa65() == null) {
             throw new DirectoryException("Clé publique incomplète");
         }
-        return new HybridPublicKey(publicKey(Suite.ED25519, encoded.ed25519()),
-                publicKey(Suite.ML_DSA_65, encoded.mlDsa65()));
+        return new HybridPublicKey(KeyEncoding.publicKey(Suite.ED25519, encoded.ed25519(), "Clé publique"),
+                KeyEncoding.publicKey(Suite.ML_DSA_65, encoded.mlDsa65(), "Clé publique"));
     }
 
     /** Empreinte : SHA-256 de {@code IU1}, puis des deux clés publiées, en hexadécimal. */
@@ -77,19 +73,6 @@ public record HybridPublicKey(PublicKey ed25519, PublicKey mlDsa65) {
     private byte[] digest() {
         Encoded e = encoded();
         return Digests.sha256(Suite.ID + "\n" + e.ed25519() + "\n" + e.mlDsa65());
-    }
-
-    private static String base64(PublicKey key) {
-        return Base64.getEncoder().encodeToString(key.getEncoded());
-    }
-
-    private static PublicKey publicKey(String algorithm, String base64) {
-        try {
-            return KeyFactory.getInstance(algorithm)
-                    .generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(base64)));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new DirectoryException("Clé publique " + algorithm + " illisible", e);
-        }
     }
 
     /**

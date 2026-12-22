@@ -1,10 +1,6 @@
 package com.imagunity.directory;
 
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
 import java.security.PublicKey;
-import java.security.spec.X509EncodedKeySpec;
-import java.util.Base64;
 import java.util.Objects;
 
 /**
@@ -23,7 +19,7 @@ public record HybridKemPublicKey(PublicKey x25519, PublicKey mlKem768) {
 
     /** Forme publiée : chaque clé en X.509, encodée en base64. */
     public Encoded encoded() {
-        return new Encoded(base64(x25519), base64(mlKem768));
+        return new Encoded(KeyEncoding.text(x25519), KeyEncoding.text(mlKem768));
     }
 
     /** Relit une clé publiée. */
@@ -31,27 +27,14 @@ public record HybridKemPublicKey(PublicKey x25519, PublicKey mlKem768) {
         if (encoded == null || encoded.x25519() == null || encoded.mlKem768() == null) {
             throw new DirectoryException("Clé de chiffrement incomplète");
         }
-        return new HybridKemPublicKey(publicKey(Suite.X25519, encoded.x25519()),
-                publicKey(Suite.ML_KEM_768, encoded.mlKem768()));
+        return new HybridKemPublicKey(KeyEncoding.publicKey(Suite.X25519, encoded.x25519(), "Clé de chiffrement"),
+                KeyEncoding.publicKey(Suite.ML_KEM_768, encoded.mlKem768(), "Clé de chiffrement"));
     }
 
     /** Empreinte : SHA-256 de {@code IU1-chiffrement}, puis des deux clés publiées, en hexadécimal. */
     public String fingerprint() {
         Encoded e = encoded();
         return Digests.hex(Suite.ID + "-chiffrement\n" + e.x25519() + "\n" + e.mlKem768());
-    }
-
-    private static String base64(PublicKey key) {
-        return Base64.getEncoder().encodeToString(key.getEncoded());
-    }
-
-    private static PublicKey publicKey(String algorithm, String base64) {
-        try {
-            return KeyFactory.getInstance(algorithm)
-                    .generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(base64)));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new DirectoryException("Clé de chiffrement " + algorithm + " illisible", e);
-        }
     }
 
     /**
