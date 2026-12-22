@@ -76,8 +76,7 @@ public final class IuMsgClient {
         HttpRequest request = builder(relay, BASE, signed, boxId.toString(), signed.signDeposit(identity))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(body))
                 .build();
-        JsonNode ids = Codec.json().readTree(send(request, 201));
-        return new Ids(ids.get("sendId").asString(), ids.get("recvId").asString());
+        return IuFileClient.parse(send(request, 201), IuMsgClient::ids);
     }
 
     /** Dépose une enveloppe dans la file d'une autre box. */
@@ -87,7 +86,7 @@ public final class IuMsgClient {
         HttpRequest request = builder(to.relay(), path, signed, boxId.toString(), signed.signDeposit(identity))
                 .header("Content-Type", "application/octet-stream")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(envelope)).build();
-        return Codec.json().readTree(send(request, 202)).get("messageId").asString();
+        return IuFileClient.parse(send(request, 202), node -> node.get("messageId").asString());
     }
 
     /** Relève les messages en attente, en attendant au plus {@code wait} s'il n'y en a aucun. */
@@ -104,10 +103,10 @@ public final class IuMsgClient {
         if (response.statusCode() != 200) {
             throw IuFileClient.refused(response.statusCode(), response.body());
         }
-        return Codec.json().readTree(response.body()).valueStream()
+        return IuFileClient.parse(response.body(), messages -> messages.valueStream()
                 .map(m -> new Received(m.get("messageId").asString(), Instant.parse(m.get("receivedAt").asString()),
                         Codec.fromBase64Url(m.get("content").asString(), "Message")))
-                .toList();
+                .toList());
     }
 
     /** Acquitte (supprime) un message relevé. */
@@ -121,9 +120,12 @@ public final class IuMsgClient {
     public Ids rotate(URI relay, String recvId, PrivateKey queueKey) throws IOException {
         String path = BASE + "/" + recvId + "/rotate";
         SignedRequest signed = SignedRequest.of("POST", path, null, clock.instant());
-        JsonNode ids = Codec.json().readTree(send(builder(relay, path, signed, recvId,
-                signed.signCapability(queueKey)).POST(HttpRequest.BodyPublishers.noBody()).build(), 200));
-        return new Ids(ids.get("sendId").asString(), ids.get("recvId").asString());
+        return IuFileClient.parse(send(builder(relay, path, signed, recvId, signed.signCapability(queueKey))
+                .POST(HttpRequest.BodyPublishers.noBody()).build(), 200), IuMsgClient::ids);
+    }
+
+    private static Ids ids(JsonNode node) {
+        return new Ids(node.get("sendId").asString(), node.get("recvId").asString());
     }
 
     private static String base(URI relay) {

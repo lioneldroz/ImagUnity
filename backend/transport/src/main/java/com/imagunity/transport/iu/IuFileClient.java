@@ -73,9 +73,8 @@ public final class IuFileClient {
         HttpRequest request = builder(BASE, signed, boxId.toString(), signed.signDeposit(identity))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(json)).build();
-        JsonNode created = Codec.json().readTree(send(request, 201));
-        return new Created(created.get("senderId").asString(),
-                created.get("recipientIds").valueStream().map(JsonNode::asString).toList());
+        return parse(send(request, 201), created -> new Created(created.get("senderId").asString(),
+                created.get("recipientIds").valueStream().map(JsonNode::asString).toList()));
     }
 
     /** Téléverse le contenu d'un morceau. */
@@ -221,10 +220,9 @@ public final class IuFileClient {
     public State state(String senderId, PrivateKey key) throws IOException {
         String path = BASE + "/" + senderId;
         SignedRequest signed = SignedRequest.of("GET", path, null, clock.instant());
-        JsonNode state = Codec.json().readTree(send(builder(path, signed, senderId, signed.signCapability(key))
-                .GET().build(), 200));
-        return new State(state.get("uploaded").asBoolean(), state.get("recipientsAcked").asInt(),
-                state.get("recipients").asInt());
+        return parse(send(builder(path, signed, senderId, signed.signCapability(key)).GET().build(), 200),
+                state -> new State(state.get("uploaded").asBoolean(), state.get("recipientsAcked").asInt(),
+                        state.get("recipients").asInt()));
     }
 
     private HttpRequest.Builder builder(String path, SignedRequest signed, String keyId, String signature) {
@@ -256,6 +254,18 @@ public final class IuFileClient {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Requête interrompue", e);
+        }
+    }
+
+    /**
+     * Lit une réponse JSON du relais. Illisible ou incomplète (page HTML d'un proxy, par exemple), elle vaut une erreur
+     * réseau : {@link IOException}, à réessayer.
+     */
+    static <T> T parse(byte[] body, Function<JsonNode, T> reader) throws IOException {
+        try {
+            return reader.apply(Codec.json().readTree(body));
+        } catch (RuntimeException e) {
+            throw new IOException("Réponse illisible du relais : " + Retry.reason(e), e);
         }
     }
 
