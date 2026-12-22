@@ -18,7 +18,14 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import javax.sql.DataSource;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -282,5 +289,30 @@ class QueueApiTest {
         Assertions.assertThatThrownBy(() -> store.deposit(recvId, "m".repeat(22),
                         UUID.randomUUID(), new byte[] {1}, now, now.plusSeconds(60)))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void simultaneousRequestsForTheSameQueueAllFindIt() throws Exception {
+        var jdbc = JdbcClient.create(dataSource);
+        QueueService.CreateRequest request = new QueueService.CreateRequest("IU1",
+                Codec.base64Url(queueKey.getPublic().getEncoded()), RelayFixture.ACTIVE_SEND_ID);
+        for (int round = 0; round < 30; round++) {
+            jdbc.sql("DELETE FROM queue").update();
+            CyclicBarrier together = new CyclicBarrier(4);
+            Set<QueueService.Ids> found = new HashSet<>();
+            try (var executor = Executors.newFixedThreadPool(4)) {
+                List<Future<QueueService.Ids>> answers = new ArrayList<>();
+                for (int i = 0; i < 4; i++) {
+                    answers.add(executor.submit(() -> {
+                        together.await();
+                        return queues.create(RelayFixture.ACTIVE, request);
+                    }));
+                }
+                for (Future<QueueService.Ids> answer : answers) {
+                    found.add(answer.get());
+                }
+            }
+            assertThat(found).as("la même file pour tous").hasSize(1);
+        }
     }
 }

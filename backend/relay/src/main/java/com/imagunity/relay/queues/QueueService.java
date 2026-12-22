@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -79,29 +80,43 @@ public final class QueueService {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Suite non prise en charge");
         }
         CapabilityKeys.decode(request.queueKey());
-        if (request.sendId() != null) {
-            Optional<QueueStore.Queue> existing = store.bySendId(request.sendId());
-            if (existing.isPresent() && existing.get().boxId().equals(boxId)) {
-                // Même box, même adresse réservée : demande répétée (réponse perdue, ou box arrêtée avant d'avoir
-                // enregistré sa file). La file et ses messages sont gardés ; seule sa clé de relève est remplacée.
-                store.updateKey(request.sendId(), request.queueKey());
-                return new Ids(existing.get().sendId(), existing.get().recvId());
-            }
+        Optional<Ids> repeated = repeated(boxId, request);
+        if (repeated.isPresent()) {
+            return repeated.get();
         }
         if (store.countOf(boxId) >= properties.maxQueuesPerBox()) {
             throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Nombre maximal de files de cette box atteint");
         }
-        String sendId = request.sendId() == null ? OpaqueIds.capability() : reserved(boxId, request.sendId());
-        Ids ids = new Ids(sendId, OpaqueIds.capability());
-        store.create(new QueueStore.Queue(ids.recvId(), ids.sendId(), boxId, request.queueKey(), clock.instant()));
+        if (request.sendId() != null) {
+            requireReserved(boxId, request.sendId());
+        }
+        Ids ids = new Ids(request.sendId() == null ? OpaqueIds.capability() : request.sendId(), OpaqueIds.capability());
+        try {
+            store.create(new QueueStore.Queue(ids.recvId(), ids.sendId(), boxId, request.queueKey(), clock.instant()));
+        } catch (DuplicateKeyException e) {
+            // Identifiant pris entre-temps : par la même demande, répétée en même temps, ou par une autre box.
+            return repeated(boxId, request).orElseThrow(() -> new RelayException(HttpStatus.CONFLICT,
+                    "File déjà créée"));
+        }
         return ids;
     }
 
     /**
-     * Identifiant de dépôt réservé par la box avant son enrôlement : admis seulement s'il est celui d'une adresse
-     * publiée dans son entrée d'annuaire signée (aucune autre box ne peut se l'approprier), et pas encore pris.
+     * Même box, même adresse réservée : demande répétée (réponse perdue, ou box arrêtée avant d'avoir enregistré sa
+     * file). La file et ses messages sont gardés ; seule sa clé de relève est remplacée.
      */
-    private String reserved(UUID boxId, String sendId) {
+    private Optional<Ids> repeated(UUID boxId, CreateRequest request) {
+        Optional<QueueStore.Queue> existing = Optional.ofNullable(request.sendId()).flatMap(store::bySendId)
+                .filter(queue -> queue.boxId().equals(boxId));
+        existing.ifPresent(queue -> store.updateKey(queue.sendId(), request.queueKey()));
+        return existing.map(queue -> new Ids(queue.sendId(), queue.recvId()));
+    }
+
+    /**
+     * Identifiant de dépôt réservé par la box avant son enrôlement : admis seulement s'il est celui d'une adresse
+     * publiée dans son entrée d'annuaire signée (aucune autre box ne peut se l'approprier).
+     */
+    private void requireReserved(UUID boxId, String sendId) {
         if (!ID.matcher(sendId).matches()) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Identifiant de dépôt invalide");
         }
@@ -109,10 +124,6 @@ public final class QueueService {
             throw new RelayException(HttpStatus.CONFLICT,
                     "Identifiant de dépôt absent de l'entrée d'annuaire de la box");
         }
-        if (store.bySendId(sendId).isPresent()) {
-            throw new RelayException(HttpStatus.CONFLICT, "File déjà créée");
-        }
-        return sendId;
     }
 
     /** File désignée par son identifiant de dépôt ; 404 sinon. */
