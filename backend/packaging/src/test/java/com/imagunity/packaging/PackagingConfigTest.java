@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 class PackagingConfigTest {
 
     @Test
-    void defaultsStayBelowTheXftpLimit() {
+    void defaultPackagesStayBelowOneGigabyte() {
         PackagingConfig config = PackagingConfig.defaults();
 
         assertThat(config.maxPartSize()).isLessThan(1024L * 1024 * 1024);
