@@ -172,8 +172,11 @@ public final class IuTransport implements TransportPort {
     private final IuOutbox outbox;
     private final List<Consumer<TransportEvent>> listeners = new CopyOnWriteArrayList<>();
     private final Semaphore transfers;
-    /** Réceptions simultanées : séparées des envois, un pair qui fait attendre ne bloque pas les envois de la box. */
-    private final Semaphore receptions;
+    /**
+     * Réceptions simultanées : séparées des envois, un pair qui fait attendre ne bloque pas les envois de la box. Il ne
+     * bloque pas non plus les autres réceptions : la sienne rend sa place tant que les morceaux n'arrivent pas.
+     */
+    private final Places receptions;
     private final Set<Thread> workers = ConcurrentHashMap.newKeySet();
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
     /** Fichiers envoyés dont le retrait des relais a été demandé, à faire dès la fin de leur envoi. */
@@ -215,7 +218,7 @@ public final class IuTransport implements TransportPort {
                 settings.keepState(), id -> !directory.partnerRelays(id).isEmpty());
         // Équitable : les paquets partent dans l'ordre où ils sont confiés (les prioritaires d'abord).
         this.transfers = new Semaphore(settings.parallel(), true);
-        this.receptions = new Semaphore(settings.parallel(), true);
+        this.receptions = new Places(settings.parallel());
     }
 
     /**
@@ -924,8 +927,9 @@ public final class IuTransport implements TransportPort {
         Path target = Path.of(start.target());
         Set<Integer> done = ConcurrentHashMap.newKeySet();
         done.addAll(start.done());
+        Places.Place place = receptions.new Place();
         try {
-            receptions.acquire();
+            place.acquire();
             try {
                 Files.createDirectories(target.toAbsolutePath().getParent());
                 (description.early() ? patientDownloader : downloader).download(description, target,
@@ -933,9 +937,9 @@ public final class IuTransport implements TransportPort {
                     done.add(index);
                     store.save(withDone(start, done));
                 }, bytes -> emit(new TransportEvent.FileProgress(start.fileId(), TransportEvent.Direction.RECEIVING,
-                        bytes, description.size())));
+                        bytes, description.size())), place);
             } finally {
-                receptions.release();
+                place.release();
             }
             store.save(start.received());
             emit(new TransportEvent.FileReceived(new PeerId(start.peerId()), start.fileId(), target));

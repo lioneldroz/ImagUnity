@@ -48,22 +48,57 @@ public final class IuFileDownloader {
     }
 
     /**
+     * Tour de passage d'un téléchargement, quand leur nombre est limité : rendu pendant qu'un morceau se fait attendre,
+     * repris avant de demander le morceau suivant.
+     */
+    interface Turn {
+
+        /** Sans limite. */
+        Turn ALWAYS = new Turn() {
+            @Override
+            public void acquire() {
+            }
+
+            @Override
+            public void release() {
+            }
+        };
+
+        void acquire() throws InterruptedException;
+
+        void release();
+    }
+
+    /** Comme {@link #download(FileDescription, Path, Set, IntConsumer, LongConsumer, Turn)}, sans limite de nombre. */
+    public void download(FileDescription description, Path target, Set<Integer> done, IntConsumer onChunk,
+                         LongConsumer progress) throws IOException {
+        download(description, target, done, onChunk, progress, Turn.ALWAYS);
+    }
+
+    /**
      * Télécharge le paquet dans {@code target}.
      *
      * @param done      morceaux déjà écrits dans {@code target} (reprise), à ne pas retélécharger
      * @param onChunk   reçoit le rang de chaque morceau écrit et acquitté (à enregistrer pour reprendre)
      * @param progress  reçoit le nombre d'octets utiles reçus
+     * @param turn      tour de passage, rendu tant qu'aucune réplique ne fournit le morceau demandé
      * @throws TransportException si un morceau ne peut pas être obtenu, ou si le paquet réassemblé est altéré
      */
-    public void download(FileDescription description, Path target, Set<Integer> done, IntConsumer onChunk,
-                         LongConsumer progress) throws IOException {
+    void download(FileDescription description, Path target, Set<Integer> done, IntConsumer onChunk,
+                  LongConsumer progress, Turn turn) throws IOException {
         ChunkLayout layout = description.layout();
         long received = done.stream().mapToLong(layout::payload).sum();
         for (FileDescription.Chunk chunk : description.chunks()) {
             if (done.contains(chunk.index())) {
                 continue;
             }
-            Fetched fetched = fetch(description, layout, chunk, target);
+            try {
+                turn.acquire(); // rendu si le morceau précédent s'est fait attendre
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new TransportException("Téléchargement du morceau " + chunk.index() + " interrompu", e);
+            }
+            Fetched fetched = fetch(description, layout, chunk, target, turn);
             IuFileClient client = fetched.client();
             FileDescription.Replica replica = fetched.replica();
             // Le morceau est noté reçu avant d'être acquitté : un acquittement ne se reprend pas (le relais oublie le
@@ -96,8 +131,8 @@ public final class IuFileDownloader {
      * expirée) ou altérée est écartée. Entre deux tours, attente croissante comme {@link Retry}, jusqu'à sa patience.
      * Avec une seule réplique, le comportement est celui de {@link Retry#run}.
      */
-    private Fetched fetch(FileDescription description, ChunkLayout layout, FileDescription.Chunk chunk, Path target)
-            throws IOException {
+    private Fetched fetch(FileDescription description, ChunkLayout layout, FileDescription.Chunk chunk, Path target,
+                          Turn turn) throws IOException {
         java.util.List<FileDescription.Replica> replicas = new java.util.ArrayList<>(chunk.replicas());
         java.time.Instant now = clock.instant();
         // Stable : l'ordre de la description est gardé, les relais en échec récent passent après les autres.
@@ -154,6 +189,9 @@ public final class IuFileDownloader {
                 throw new TransportException("Téléchargement du morceau " + chunk.index() + " impossible : "
                         + (failure == null ? "aucune réplique" : Retry.reason(failure)), failure);
             }
+            // Morceau pas encore téléversé (émetteur arrêté, peut-être pour des heures) ou relais injoignable : les
+            // autres réceptions passent. L'attente continue sans place ; un seul morceau peut alors arriver en plus.
+            turn.release();
             try {
                 retry.sleeper().sleep(delay);
             } catch (InterruptedException e) {

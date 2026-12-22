@@ -161,6 +161,66 @@ class IuTransportEarlyTest {
         }
     }
 
+    /** Annonce à B un fichier de A, tel que décrit. */
+    private void announce(IuFileUploader.UploadState state, boolean early) throws Exception {
+        entries.put(RelayHarness.A, new IuDirectory.Partner(RelayHarness.A, "Site a", true,
+                RelayHarness.A_KEYS.publicKey(), RelayHarness.A_KEM.publicKey(), RelayHarness.relayUrl
+                + "/iu/v1/queues/" + "a".repeat(43)));
+        new IuMsgClient(http, Clock.systemUTC()).deposit(QueueAddress.parse(entries.get(RelayHarness.B).address()),
+                RelayHarness.A, RelayHarness.A_KEYS, SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B,
+                        Codec.json().writeValueAsString(new IuTransport.Fragment(state.transferId(), 0, 1,
+                                IuFileUploader.description(state, early).toJson())), Instant.now())
+                        .seal(RelayHarness.A_KEYS, RelayHarness.B_KEM.publicKey()));
+    }
+
+    private static TransportEvent.FileOffered offered(List<TransportEvent> events, String name) throws Exception {
+        for (int i = 0; i < 500; i++) {
+            for (TransportEvent event : events) {
+                if (event instanceof TransportEvent.FileOffered o && o.fileName().equals(name)) {
+                    return o;
+                }
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("Fichier non proposé : " + name);
+    }
+
+    @Test
+    void sendersThatStoppedDoNotBlockTheOtherReceptions() throws Exception {
+        List<TransportEvent> bEvents = new CopyOnWriteArrayList<>();
+        IuTransport b = box("b-muets", RelayHarness.B, RelayHarness.B_KEYS, RelayHarness.B_KEM, true, bEvents);
+        IuFileUploader uploader = new IuFileUploader(new IuFileClient(RelayHarness.relayUrl, http, Clock.systemUTC()),
+                RelayHarness.A, RelayHarness.A_KEYS, Clock.systemUTC(), quick);
+        // Autant de fichiers annoncés, mais jamais téléversés, que de réceptions simultanées (2).
+        List<Path> packets = new java.util.ArrayList<>();
+        List<IuFileUploader.UploadState> stalled = new java.util.ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            Path packet = packet("muet-" + i + ".tar.zst.iu1", 600_000 + i);
+            packets.add(packet);
+            IuFileUploader.UploadState state = uploader.prepare(packet, 256 * ChunkLayout.KIB, Duration.ofMinutes(10));
+            stalled.add(state);
+            announce(state, true);
+            b.receiveFile(offered(bEvents, "muet-" + i + ".tar.zst.iu1").fileId(), dir.resolve("recu/muet-" + i));
+        }
+        Path complete = packet("complet.tar.zst.iu1", 600_000);
+        IuFileUploader.UploadState ready = uploader.prepare(complete, 256 * ChunkLayout.KIB, Duration.ofMinutes(10));
+        announce(uploader.upload(complete, ready, s -> { }, n -> { }), false);
+        long completeId = offered(bEvents, "complet.tar.zst.iu1").fileId();
+        b.receiveFile(completeId, dir.resolve("recu/complet"));
+
+        TransportEvent.FileReceived received = await(bEvents, TransportEvent.FileReceived.class);
+        assertThat(received.fileId()).as("le fichier complet n'attend pas les émetteurs arrêtés").isEqualTo(completeId);
+        assertThat(Files.mismatch(complete, received.path())).isEqualTo(-1);
+
+        // Un émetteur redémarre : sa réception, restée en attente, se termine.
+        uploader.upload(packets.getFirst(), stalled.getFirst(), s -> { }, n -> { });
+        for (int i = 0; i < 500 && bEvents.stream().filter(TransportEvent.FileReceived.class::isInstance).count() < 2;
+                i++) {
+            Thread.sleep(20);
+        }
+        assertThat(Files.mismatch(packets.getFirst(), dir.resolve("recu/muet-0"))).isEqualTo(-1);
+    }
+
     @Test
     void anAbandonedEarlySendStopsTheReceiver() throws Exception {
         List<TransportEvent> bEvents = new CopyOnWriteArrayList<>();
