@@ -207,7 +207,7 @@ Règles du relais :
 - un morceau est **supprimé** quand tous ses destinataires l'ont acquitté, à la demande de l'émetteur, ou à l'expiration de son `ttl` ;
 - `ttl` est plafonné par la configuration du relais (proposition : 72 h par défaut, 7 jours au plus) ;
 - un morceau créé mais pas téléversé expire au bout d'une durée courte (proposition : 24 h) ;
-- un morceau pas encore téléversé répond `425 Too Early` ; avec `wait`, le relais garde la requête ouverte jusqu'à la fin du téléversement ou jusqu'au délai demandé (plafonné, proposition : 30 s) ;
+- un morceau pas encore téléversé, ou dont le relais a perdu le contenu, répond `425 Too Early` (l'émetteur peut le renvoyer) ; avec `wait`, le relais garde la requête ouverte jusqu'à la fin du téléversement ou jusqu'au délai demandé (plafonné, proposition : 30 s) ;
 - le relais ne journalise aucun identifiant de morceau associé à une adresse IP au-delà de ce qu'exige la lutte contre les abus.
 
 ### 6.3 Signature des requêtes

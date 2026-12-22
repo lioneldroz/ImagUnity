@@ -30,6 +30,12 @@ public final class DiskChunkContents implements ChunkContents {
     }
 
     @Override
+    public boolean holds(String senderId, long size) throws IOException {
+        Path file = path(senderId);
+        return Files.isRegularFile(file) && Files.size(file) == size;
+    }
+
+    @Override
     public void delete(String senderId) throws IOException {
         Files.deleteIfExists(path(senderId));
     }

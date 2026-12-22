@@ -51,6 +51,13 @@ final class FakeS3 implements AutoCloseable {
                         objects.put(bucket + "/" + key, body);
                         status = 200;
                     }
+                    case "HEAD" -> {
+                        byte[] object = objects.get(bucket + "/" + key);
+                        status = object == null ? 404 : 200;
+                        if (object != null) {
+                            exchange.getResponseHeaders().set("Content-Length", Integer.toString(object.length));
+                        }
+                    }
                     case "GET" -> {
                         answer = objects.get(bucket + "/" + key);
                         status = answer == null ? 404 : 200;

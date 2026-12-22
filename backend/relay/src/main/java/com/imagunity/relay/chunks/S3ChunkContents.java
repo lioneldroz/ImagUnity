@@ -18,6 +18,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /**
@@ -115,6 +116,17 @@ public final class S3ChunkContents implements ChunkContents, AutoCloseable {
                     .contentType("application/octet-stream"), RequestBody.fromFile(received.temp()));
         } catch (SdkException e) {
             throw new IOException("Dépôt sur le stockage S3 impossible : " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public boolean holds(String senderId, long size) throws IOException {
+        try {
+            return s3.headObject(b -> b.bucket(bucket).key(key(senderId))).contentLength() == size;
+        } catch (NoSuchKeyException e) {
+            return false;
+        } catch (SdkException e) {
+            throw new IOException("Lecture sur le stockage S3 impossible : " + e.getMessage(), e);
         }
     }
 

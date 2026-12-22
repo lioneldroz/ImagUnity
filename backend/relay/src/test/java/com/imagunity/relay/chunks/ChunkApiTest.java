@@ -334,4 +334,30 @@ class ChunkApiTest {
         assertThat(store.recipients("orphelin")).isEmpty();
         assertThat(store.bytesOf(box)).as("rien ne compte dans le quota").isZero();
     }
+
+    @Test
+    void aChunkWhoseContentIsLostCanBeSentAgain() throws Exception {
+        JsonNode ids = create(3600);
+        String senderId = ids.get("senderId").asString();
+        String chunkPath = "/iu/v1/chunks/" + senderId;
+        String recipientId = ids.get("recipientIds").get(0).asString();
+        String recipientPath = "/iu/v1/chunks/" + recipientId;
+        assertThat(send(capability("PUT", chunkPath, senderId, sender.getPrivate(), content)).statusCode())
+                .isEqualTo(204);
+
+        for (byte[] left : new byte[][] {null, {1, 2, 3}}) { // disparu, puis tronqué
+            Files.delete(contents.path(senderId));
+            if (left != null) {
+                Files.write(contents.path(senderId), left);
+            }
+            assertThat(send(capability("GET", recipientPath, recipientId, recipient.getPrivate(), null)).statusCode())
+                    .as("contenu perdu : à redemander plus tard").isEqualTo(425);
+            assertThat(new String(send(capability("GET", chunkPath, senderId, sender.getPrivate(), null)).body(),
+                    StandardCharsets.UTF_8)).contains("\"uploaded\":false");
+            assertThat(send(capability("PUT", chunkPath, senderId, sender.getPrivate(), content)).statusCode())
+                    .isEqualTo(204);
+            assertThat(send(capability("GET", recipientPath, recipientId, recipient.getPrivate(), null)).body())
+                    .as("renvoyé, donc réécrit").isEqualTo(content);
+        }
+    }
 }

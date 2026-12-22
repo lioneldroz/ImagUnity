@@ -15,6 +15,9 @@ public interface ChunkContents {
     /** Met en place un téléversement vérifié ; le fichier temporaire peut être supprimé ensuite. */
     void commit(IncomingChunks.Received received, String senderId) throws IOException;
 
+    /** Vrai si le stockage détient ce morceau en entier ({@code size} octets) ; faux s'il est perdu ou tronqué. */
+    boolean holds(String senderId, long size) throws IOException;
+
     /** Contenu d'un morceau téléversé, de {@code size} octets ({@code Range} pris en charge). */
     Resource open(String senderId, long size) throws IOException;
 

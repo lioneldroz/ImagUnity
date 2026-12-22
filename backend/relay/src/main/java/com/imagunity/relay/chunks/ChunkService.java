@@ -129,7 +129,7 @@ public final class ChunkService {
                 throw new RelayException(HttpStatus.BAD_REQUEST,
                         "Morceau différent de celui annoncé (taille ou empreinte)");
             }
-            if (chunk.uploaded()) {
+            if (stored(chunk)) {
                 return; // déjà reçu : renvoi après une réponse perdue
             }
             contents.commit(received, chunk.senderId());
@@ -146,14 +146,26 @@ public final class ChunkService {
     /**
      * Contenu d'un morceau, en attendant au plus {@code wait} s'il n'est pas encore téléversé.
      *
-     * @throws RelayException 425 si le morceau n'est toujours pas téléversé
+     * @throws RelayException 425 si le morceau n'est toujours pas téléversé, ou si son contenu est perdu : l'émetteur
+     *                        peut le renvoyer, ou un stockage momentanément absent le retrouver
      */
-    public Resource download(ChunkStore.Recipient recipient, Duration wait)
-            throws InterruptedException, IOException {
+    public Resource download(ChunkStore.Recipient recipient, Duration wait) throws InterruptedException, IOException {
         ChunkStore.Chunk chunk = polling.await(wait, () -> Optional.of(chunk(recipient.senderId()))
-                .filter(ChunkStore.Chunk::uploaded)).orElseThrow(() -> new RelayException(HttpStatus.TOO_EARLY,
-                "Morceau pas encore téléversé", RETRY_DOWNLOAD));
+                .filter(ChunkStore.Chunk::uploaded)).orElseThrow(ChunkService::notUploaded);
+        if (!stored(chunk)) {
+            LOG.log(Level.WARNING, "Contenu d'un morceau reçu absent ou tronqué sur le stockage");
+            throw notUploaded();
+        }
         return contents.open(chunk.senderId(), chunk.size());
+    }
+
+    private static RelayException notUploaded() {
+        return new RelayException(HttpStatus.TOO_EARLY, "Morceau pas encore téléversé", RETRY_DOWNLOAD);
+    }
+
+    /** Vrai si le morceau a été reçu et que le stockage le détient toujours. */
+    private boolean stored(ChunkStore.Chunk chunk) throws IOException {
+        return chunk.uploaded() && contents.holds(chunk.senderId(), chunk.size());
     }
 
     /** Acquitte un retrait ; le morceau est supprimé quand tous ses destinataires l'ont acquitté. */
@@ -164,9 +176,9 @@ public final class ChunkService {
         }
     }
 
-    public State state(ChunkStore.Chunk chunk) {
+    public State state(ChunkStore.Chunk chunk) throws IOException {
         List<ChunkStore.Recipient> recipients = store.recipients(chunk.senderId());
-        return new State(chunk.uploaded(), (int) recipients.stream().filter(ChunkStore.Recipient::acked).count(),
+        return new State(stored(chunk), (int) recipients.stream().filter(ChunkStore.Recipient::acked).count(),
                 recipients.size());
     }
 

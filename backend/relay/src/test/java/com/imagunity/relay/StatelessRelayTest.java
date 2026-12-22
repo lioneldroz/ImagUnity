@@ -142,6 +142,9 @@ class StatelessRelayTest {
             IncomingChunks.Received received = incoming.receive(new ByteArrayInputStream(content), 1000);
             s3.commit(received, "expediteur-1");
             assertThat(service.objects).containsKey("imagunity-relais/morceaux/expediteur-1");
+            assertThat(s3.holds("expediteur-1", content.length)).isTrue();
+            assertThat(s3.holds("expediteur-1", content.length + 1)).as("tronqué").isFalse();
+            assertThat(s3.holds("autre", content.length)).as("absent").isFalse();
             var resource = s3.open("expediteur-1", content.length);
             assertThat(resource.exists()).isTrue();
             assertThat(resource.contentLength()).isEqualTo(content.length);
@@ -159,6 +162,8 @@ class StatelessRelayTest {
                     .hasMessageContaining("Dépôt");
             assertThatThrownBy(() -> s3.open("expediteur-2", 1).getInputStream()).isInstanceOf(IOException.class)
                     .hasMessageContaining("Lecture");
+            assertThatThrownBy(() -> s3.holds("expediteur-2", 1)).as("panne, pas une perte")
+                    .isInstanceOf(IOException.class);
             assertThatThrownBy(() -> s3.delete("expediteur-2")).isInstanceOf(IOException.class);
             assertThatThrownBy(s3::ensureBucket).isInstanceOf(IOException.class).hasMessageContaining("inaccessible");
             service.failWith = 0;
