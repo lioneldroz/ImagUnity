@@ -357,6 +357,55 @@ class DirectoryWiringTest {
         }
     }
 
+    @Test
+    void anEntryReadWhileTheDatabaseIsDownIsReadAgain() throws Exception {
+        UUID box = UUID.randomUUID();
+        SignedDocument entry = new com.imagunity.directory.Organization("chu-exemple", ORG_KEYS).enroll(
+                com.imagunity.directory.EnrollmentRequest.create(HybridKeyPair.generate(), box, "Box",
+                        java.util.Map.of(), Instant.now()), Instant.now(), Duration.ofDays(30), 1);
+        // Lecture par différence : l'entrée n'est servie que par une lecture complète (since=0).
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/directory/v1/entries", exchange -> {
+            boolean full = "since=0".equals(exchange.getRequestURI().getQuery());
+            byte[] bytes = ("{\"organization\":\"chu-exemple\",\"cursor\":7,\"entries\":[" + (full ? entry.toJson()
+                    : "") + "]}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        boolean[] down = {true};
+        EntryCache cache = new EntryCache() {
+            @Override
+            public void save(UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
+                if (down[0]) {
+                    throw new IllegalStateException("base indisponible");
+                }
+            }
+
+            @Override
+            public List<SignedDocument> entries() {
+                return List.of();
+            }
+        };
+        try {
+            LocalDirectory local = new LocalDirectory(new EntryVerifier("chu-exemple", ORG_KEYS.publicKey(),
+                    SerialMemory.inMemory(), Clock.systemUTC()), cache, Clock.systemUTC());
+            DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:"
+                    + server.getAddress().getPort()), Duration.ofSeconds(5));
+            assertThatThrownBy(() -> DirectoryConfiguration.synchronize(local, client, null, Runnable::run))
+                    .hasMessageContaining("base indisponible");
+            down[0] = false;
+            PeerHandshake handshake = new PeerHandshake(new InMemoryPeers(), new DisabledTransport(), identity, local,
+                    Runnable::run, Clock.systemUTC(), Duration.ofHours(1));
+            DirectoryConfiguration.synchronize(local, client, handshake, r -> { });
+            assertThat(local.entry(box)).as("relue dès l'intervalle suivant").isPresent();
+        } finally {
+            server.stop(0);
+        }
+    }
+
     /** Dépôt de partenaires vide. */
     private static final class InMemoryPeers implements PeerRepository {
         @Override

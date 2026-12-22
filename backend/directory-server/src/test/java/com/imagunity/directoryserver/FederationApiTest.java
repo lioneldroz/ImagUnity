@@ -1,6 +1,7 @@
 package com.imagunity.directoryserver;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
@@ -71,6 +72,9 @@ class FederationApiTest {
 
     @Autowired
     private RecognitionStore store;
+
+    @Autowired
+    private javax.sql.DataSource database;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -192,5 +196,49 @@ class FederationApiTest {
         service.refreshPartners();
         assertThat(calls[0]).isGreaterThanOrEqualTo(1);
         assertThat(store.partnerEntries(other.publicKey().fingerprint())).isEmpty();
+    }
+
+    @Test
+    void aPartnerEntryReadWhileTheDatabaseIsDownIsReadAgain() throws Exception {
+        UUID box = UUID.randomUUID();
+        Organization other = new Organization("franche-comte", HybridKeyPair.generate());
+        SignedDocument entry = other.enroll(EnrollmentRequest.create(HybridKeyPair.generate(), box, "Box", Map.of(),
+                Instant.now()), Instant.now(), Duration.ofDays(30), 1);
+        // Lecture par différence : l'entrée n'est servie que par une lecture complète (since=0).
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/directory/v1/entries", exchange -> {
+            boolean full = "since=0".equals(exchange.getRequestURI().getQuery());
+            byte[] bytes = ("{\"organization\":\"franche-comte\",\"cursor\":7,\"entries\":[" + (full ? entry.toJson()
+                    : "") + "]}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        boolean[] down = {true};
+        RecognitionStore failing = new RecognitionStore(database) {
+            @Override
+            boolean savePartnerEntry(String partner, UUID boxId, long serial, SignedDocument document,
+                                     Instant fetchedAt) {
+                if (down[0] && boxId.equals(box)) {
+                    throw new IllegalStateException("base indisponible");
+                }
+                return super.savePartnerEntry(partner, boxId, serial, document, fetchedAt);
+            }
+        };
+        FederationService service = new FederationService(failing, A.id(), A.publicKey(), Clock.systemUTC());
+        try {
+            service.publish(A.recognize(new Recognition.Partner(other.id(), other.publicKey().encoded(),
+                    "http://127.0.0.1:" + server.getAddress().getPort(), List.of(RELAY_B)), Recognition.Scope.none(),
+                    Instant.now(), Duration.ofDays(1)));
+            assertThatThrownBy(service::refreshPartners).hasMessageContaining("base indisponible");
+            down[0] = false;
+            service.refreshPartners();
+            assertThat(store.partnerEntries(other.publicKey().fingerprint())).as("relue dès l'intervalle suivant")
+                    .containsExactly(entry);
+        } finally {
+            server.stop(0);
+        }
     }
 }

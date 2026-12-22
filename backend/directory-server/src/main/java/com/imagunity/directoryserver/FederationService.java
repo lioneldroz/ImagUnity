@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,8 @@ public class FederationService {
     private final Clock clock;
     private final Function<URI, List<SignedDocument>> partnerDirectory;
     private final Function<URI, Optional<com.imagunity.directory.Freshness>> partnerFreshness;
+    /** Entoure la lecture d'un annuaire et son enregistrement : voir {@link DirectoryClient#reading}. */
+    private final BiConsumer<URI, Runnable> reading;
 
     public FederationService(RecognitionStore store, String organization, HybridPublicKey organizationKey,
                              Clock clock) {
@@ -57,7 +60,8 @@ public class FederationService {
     private FederationService(RecognitionStore store, String organization, HybridPublicKey organizationKey,
                               Clock clock, PartnerClients clients) {
         this(store, organization, organizationKey, clock, directory -> clients.of(directory).fetch(),
-                directory -> clients.of(directory).fetchFreshness());
+                directory -> clients.of(directory).fetchFreshness(), (directory, work) -> clients.of(directory)
+                        .reading(work));
     }
 
     /** Un client par annuaire de partenaire, pour garder son curseur (lecture par différence). */
@@ -87,6 +91,15 @@ public class FederationService {
     FederationService(RecognitionStore store, String organization, HybridPublicKey organizationKey, Clock clock,
                       Function<URI, List<SignedDocument>> partnerDirectory,
                       Function<URI, Optional<com.imagunity.directory.Freshness>> partnerFreshness) {
+        this(store, organization, organizationKey, clock, partnerDirectory, partnerFreshness,
+                (directory, work) -> work.run());
+    }
+
+    private FederationService(RecognitionStore store, String organization, HybridPublicKey organizationKey, Clock clock,
+                              Function<URI, List<SignedDocument>> partnerDirectory,
+                              Function<URI, Optional<com.imagunity.directory.Freshness>> partnerFreshness,
+                              BiConsumer<URI, Runnable> reading) {
+        this.reading = reading;
         this.store = store;
         this.organization = organization;
         this.organizationKey = organizationKey;
@@ -216,45 +229,48 @@ public class FederationService {
             if (r.statusAt(clock.instant()) != BoxEntry.Status.ACTIVE) {
                 continue;
             }
-            Recognition.Partner p = r.partner();
-            // Preuve de fraîcheur d'abord : plus ancienne que les entrées lues ensuite, elle n'en signale aucune à tort.
-            try {
-                partnerFreshness.apply(URI.create(p.directory())).ifPresent(f -> {
-                    com.imagunity.directory.FreshnessProof proof = f.verify(p.organization(), p.publicKey(),
-                            clock.instant());
-                    if (store.partnerFreshness(p.fingerprint()).filter(f::replacedBy).isPresent()) {
-                        throw new DirectoryException("signée par une clé déléguée depuis remplacée");
-                    }
-                    store.savePartnerFreshness(p.fingerprint(), f, proof.issuedAt(), clock.instant());
-                });
-            } catch (DirectoryException e) {
-                LOG.warn("Preuve de fraîcheur de « {} » écartée : {}", p.organization(), e.getMessage());
-            }
-            List<SignedDocument> documents;
-            try {
-                documents = partnerDirectory.apply(URI.create(p.directory()));
-            } catch (DirectoryException e) {
-                LOG.warn("Annuaire de « {} » illisible : {}", p.organization(), e.getMessage());
-                continue;
-            }
-            EntryVerifier entries = new EntryVerifier(p.organization(), p.publicKey(), SerialMemory.inMemory(), clock);
-            int relayed = 0;
-            int rejected = 0;
-            for (SignedDocument document : documents) {
-                try {
-                    BoxEntry entry = entries.verify(document).entry();
-                    if (store.savePartnerEntry(p.fingerprint(), entry.boxId(), entry.serial(), document,
-                            clock.instant())) {
-                        relayed++;
-                    }
-                } catch (DirectoryException e) {
-                    rejected++;
+            reading.accept(URI.create(r.partner().directory()), () -> refresh(r.partner()));
+        }
+    }
+
+    private void refresh(Recognition.Partner p) {
+        // Preuve de fraîcheur d'abord : plus ancienne que les entrées lues ensuite, elle n'en signale aucune à tort.
+        try {
+            partnerFreshness.apply(URI.create(p.directory())).ifPresent(f -> {
+                com.imagunity.directory.FreshnessProof proof = f.verify(p.organization(), p.publicKey(),
+                        clock.instant());
+                if (store.partnerFreshness(p.fingerprint()).filter(f::replacedBy).isPresent()) {
+                    throw new DirectoryException("signée par une clé déléguée depuis remplacée");
                 }
+                store.savePartnerFreshness(p.fingerprint(), f, proof.issuedAt(), clock.instant());
+            });
+        } catch (DirectoryException e) {
+            LOG.warn("Preuve de fraîcheur de « {} » écartée : {}", p.organization(), e.getMessage());
+        }
+        List<SignedDocument> documents;
+        try {
+            documents = partnerDirectory.apply(URI.create(p.directory()));
+        } catch (DirectoryException e) {
+            LOG.warn("Annuaire de « {} » illisible : {}", p.organization(), e.getMessage());
+            return;
+        }
+        EntryVerifier entries = new EntryVerifier(p.organization(), p.publicKey(), SerialMemory.inMemory(), clock);
+        int relayed = 0;
+        int rejected = 0;
+        for (SignedDocument document : documents) {
+            try {
+                BoxEntry entry = entries.verify(document).entry();
+                if (store.savePartnerEntry(p.fingerprint(), entry.boxId(), entry.serial(), document,
+                        clock.instant())) {
+                    relayed++;
+                }
+            } catch (DirectoryException e) {
+                rejected++;
             }
-            if (relayed > 0 || rejected > 0) {
-                LOG.info("Annuaire de « {} » : {} entrée(s) nouvelle(s) relayée(s), {} écartée(s)", p.organization(),
-                        relayed, rejected);
-            }
+        }
+        if (relayed > 0 || rejected > 0) {
+            LOG.info("Annuaire de « {} » : {} entrée(s) nouvelle(s) relayée(s), {} écartée(s)", p.organization(),
+                    relayed, rejected);
         }
     }
 }

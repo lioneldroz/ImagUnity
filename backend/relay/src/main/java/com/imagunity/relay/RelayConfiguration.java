@@ -74,24 +74,28 @@ class RelayConfiguration {
      */
     static void synchronize(LocalDirectory directory, DirectoryClient client) {
         try {
-            if (directory.freshnessChecked()) {
-                directory.synchronizeFreshness(client::fetchFreshness);
-            }
-            LocalDirectory.SyncStatus status = directory.synchronize(client::fetch);
-            LOG.log(Level.DEBUG, "Annuaire lu : {0} entrée(s) retenue(s)", status.accepted());
-            if (directory.federated()) {
-                directory.synchronizeRecognitions(client::fetchRecognitions);
-                for (com.imagunity.directory.Recognition r : directory.activeRecognitions()) {
-                    String partner = r.partner().fingerprint();
-                    directory.synchronizePartnerFreshness(partner, () -> client.fetchPartnerFreshness(partner));
-                    directory.synchronizePartner(partner, () -> client.fetchPartnerEntries(partner));
-                }
-            }
-            if (directory.incomplete()) {
-                client.resetCursors();
-            }
+            client.reading(() -> read(directory, client));
         } catch (RuntimeException e) {
             LOG.log(Level.ERROR, "Lecture de l'annuaire en échec, nouvel essai au prochain intervalle", e);
+        }
+    }
+
+    private static void read(LocalDirectory directory, DirectoryClient client) {
+        if (directory.freshnessChecked()) {
+            directory.synchronizeFreshness(client::fetchFreshness);
+        }
+        LocalDirectory.SyncStatus status = directory.synchronize(client::fetch);
+        LOG.log(Level.DEBUG, "Annuaire lu : {0} entrée(s) retenue(s)", status.accepted());
+        if (directory.federated()) {
+            directory.synchronizeRecognitions(client::fetchRecognitions);
+            for (com.imagunity.directory.Recognition r : directory.activeRecognitions()) {
+                String partner = r.partner().fingerprint();
+                directory.synchronizePartnerFreshness(partner, () -> client.fetchPartnerFreshness(partner));
+                directory.synchronizePartner(partner, () -> client.fetchPartnerEntries(partner));
+            }
+        }
+        if (directory.incomplete()) {
+            client.resetCursors();
         }
     }
 

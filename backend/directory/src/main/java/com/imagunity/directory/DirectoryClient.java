@@ -105,6 +105,20 @@ public final class DirectoryClient {
         cursors.clear();
     }
 
+    /**
+     * Fait ces lectures et enregistre ce qu'elles rendent. En cas d'échec (base indisponible), la prochaine lecture des
+     * entrées sera complète : sinon, celles déjà lues mais pas enregistrées, une révocation peut-être, ne seraient pas
+     * relues avant la lecture complète quotidienne.
+     */
+    public void reading(Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            resetCursors();
+            throw e;
+        }
+    }
+
     /** Requête vers {@code pathAndQuery}, signée par le lecteur ou faite avec le compte, s'il y en a un. */
     private HttpRequest.Builder authenticated(String pathAndQuery) {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + pathAndQuery));

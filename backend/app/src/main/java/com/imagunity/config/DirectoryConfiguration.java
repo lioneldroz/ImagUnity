@@ -530,6 +530,11 @@ class DirectoryConfiguration {
 
     static void synchronize(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
                             java.util.concurrent.Executor executor) {
+        client.reading(() -> read(directory, client));
+        executor.execute(handshake::greetUnbound);
+    }
+
+    private static void read(LocalDirectory directory, DirectoryClient client) {
         // Preuve de fraîcheur d'abord : plus ancienne que les entrées lues ensuite, elle n'en signale aucune à tort.
         if (directory.freshnessChecked()) {
             directory.synchronizeFreshness(client::fetchFreshness);
@@ -550,6 +555,5 @@ class DirectoryConfiguration {
             // Lecture par différence en défaut d'après la preuve de fraîcheur : la prochaine lecture est complète.
             client.resetCursors();
         }
-        executor.execute(handshake::greetUnbound);
     }
 }

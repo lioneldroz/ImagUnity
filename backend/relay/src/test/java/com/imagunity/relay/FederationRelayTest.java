@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EnrollmentRequest;
+import com.imagunity.directory.EntryCache;
+import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.Recognition;
+import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.SignedRequest;
@@ -20,6 +23,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPairGenerator;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -176,5 +180,52 @@ class FederationRelayTest {
         }
         assertThatCode(() -> RelayConfiguration.synchronize(null, null)).as("erreur imprévue journalisée")
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void anEntryReadWhileTheDatabaseIsDownIsReadAgain() throws Exception {
+        UUID box = UUID.randomUUID();
+        SignedDocument entry = RelayFixture.ORGANIZATION.enroll(EnrollmentRequest.create(HybridKeyPair.generate(), box,
+                "Box", Map.of(), Instant.now()), Instant.now(), Duration.ofDays(30), 1);
+        // Lecture par différence : l'entrée n'est servie que par une lecture complète (since=0).
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/directory/v1/entries", exchange -> {
+            boolean full = "since=0".equals(exchange.getRequestURI().getQuery());
+            byte[] bytes = ("{\"organization\":\"chu-exemple\",\"cursor\":7,\"entries\":[" + (full ? entry.toJson()
+                    : "") + "]}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        boolean[] down = {true};
+        EntryCache cache = new EntryCache() {
+            @Override
+            public void save(UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
+                if (down[0]) {
+                    throw new IllegalStateException("base indisponible");
+                }
+            }
+
+            @Override
+            public List<SignedDocument> entries() {
+                return List.of();
+            }
+        };
+        try {
+            LocalDirectory local = new LocalDirectory(new EntryVerifier(RelayFixture.ORGANIZATION.id(),
+                    RelayFixture.ORGANIZATION.publicKey(), SerialMemory.inMemory(), Clock.systemUTC()), cache,
+                    Clock.systemUTC());
+            DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:"
+                    + server.getAddress().getPort()), Duration.ofSeconds(5));
+            RelayConfiguration.synchronize(local, client);
+            assertThat(local.entry(box)).isEmpty();
+            down[0] = false;
+            RelayConfiguration.synchronize(local, client);
+            assertThat(local.entry(box)).as("relue dès l'intervalle suivant").isPresent();
+        } finally {
+            server.stop(0);
+        }
     }
 }
