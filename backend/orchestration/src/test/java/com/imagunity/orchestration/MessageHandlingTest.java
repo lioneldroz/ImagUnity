@@ -37,9 +37,10 @@ class MessageHandlingTest {
     void aMessageThatCannotBeHandledIsReportedToTheTransport() {
         FakeTransport transport = new FakeTransport();
         new SendOrchestrator(new InMemoryRepositories.Transfers(), peers, new StudyPackager(PackagingConfig.defaults()),
-                transport, dir.resolve("outbox"), Runnable::run, Clock.systemUTC()).start();
+                transport, dir.resolve("outbox"), Runnable::run, Clock.systemUTC(), PeerSecurity.none()).start();
         new ReceiveOrchestrator(new InMemoryRepositories.Inbound(), peers, transport, new PackageReader(1L << 30),
-                (study, instances) -> { }, dir.resolve("inbox"), 1L << 30, Runnable::run, Clock.systemUTC()).start();
+                (study, instances) -> { }, dir.resolve("inbox"), 1L << 30, Runnable::run, Clock.systemUTC(),
+                PeerSecurity.none()).start();
         new PeerHandshake(peers, transport, null, null, Runnable::run).start();
 
         TransportEvent hello = new TransportEvent.MessageReceived(new PeerId(5), "{\"type\":\"imagunity.peer.hello\",\"version\":1}");

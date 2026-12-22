@@ -75,40 +75,10 @@ public final class ReceiveOrchestrator {
 
     public ReceiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
                                PackageReader reader, StudyRestorer restorer, Path inboxDir, long maxFileSize,
-                               Executor executor, Clock clock) {
-        this(inbound, peers, transport, reader, restorer, inboxDir, maxFileSize, executor, clock,
-                PeerAuthorization.allowAll());
-    }
-
-    public ReceiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
-                               PackageReader reader, StudyRestorer restorer, Path inboxDir, long maxFileSize,
-                               Executor executor, Clock clock, PeerAuthorization authorization) {
-        this(inbound, peers, transport, reader, restorer, inboxDir, maxFileSize, executor, clock, authorization, null);
-    }
-
-    /**
-     * @param authorization décide si l'on peut recevoir du partenaire (annuaire)
-     * @param signer        vérifie les annonces et signe les accusés ({@code null} : messages non signés)
-     */
-    public ReceiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
-                               PackageReader reader, StudyRestorer restorer, Path inboxDir, long maxFileSize,
-                               Executor executor, Clock clock, PeerAuthorization authorization,
-                               MessageSigner signer) {
-        this(inbound, peers, transport, reader, restorer, inboxDir, maxFileSize, executor, clock, authorization, signer,
-                PacketEncryption.none());
-    }
-
-    /**
-     * @param encryption déchiffre les paquets chiffrés pour cette box, et refuse les paquets en clair si le chiffrement
-     *                   est exigé
-     */
-    public ReceiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
-                               PackageReader reader, StudyRestorer restorer, Path inboxDir, long maxFileSize,
-                               Executor executor, Clock clock, PeerAuthorization authorization,
-                               MessageSigner signer, PacketEncryption encryption) {
-        this.authorization = authorization;
-        this.encryption = encryption;
-        this.messages = new TransferMessages(signer);
+                               Executor executor, Clock clock, PeerSecurity security) {
+        this.authorization = security.authorization();
+        this.encryption = security.encryption();
+        this.messages = new TransferMessages(security.signer());
         this.inbound = inbound;
         this.peers = peers;
         this.transport = transport;

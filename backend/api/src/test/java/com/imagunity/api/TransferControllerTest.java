@@ -8,6 +8,7 @@ import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferState;
+import com.imagunity.orchestration.PeerSecurity;
 import com.imagunity.orchestration.RetryRefusedException;
 import com.imagunity.orchestration.SendOrchestrator;
 import com.imagunity.packaging.PackagingConfig;
@@ -82,7 +83,7 @@ class TransferControllerTest {
     private final ConsoleEvents events = new ConsoleEvents(Runnable::run);
     private final TransferController controller = new TransferController(transfers, inbound, peers,
             new SendOrchestrator(transfers, peers, new StudyPackager(PackagingConfig.defaults()), transport,
-                    Path.of("outbox"), Runnable::run, clock),
+                    Path.of("outbox"), Runnable::run, clock, PeerSecurity.none()),
             events, new ConsoleProperties(Duration.ofMinutes(30)), clock);
 
     private Transfer transfer(String study, TransferState state, Instant updatedAt) {

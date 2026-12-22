@@ -112,36 +112,10 @@ public final class SendOrchestrator {
     }
 
     public SendOrchestrator(TransferRepository transfers, PeerRepository peers, StudyPackager packager,
-                            TransportPort transport, Path outboxDir, Executor executor, Clock clock) {
-        this(transfers, peers, packager, transport, outboxDir, executor, clock, PeerAuthorization.allowAll());
-    }
-
-    public SendOrchestrator(TransferRepository transfers, PeerRepository peers, StudyPackager packager,
-                            TransportPort transport, Path outboxDir, Executor executor, Clock clock,
-                            PeerAuthorization authorization) {
-        this(transfers, peers, packager, transport, outboxDir, executor, clock, authorization, null);
-    }
-
-    /**
-     * @param authorization décide si l'on peut envoyer au partenaire (annuaire)
-     * @param signer        signe les annonces et vérifie les accusés ({@code null} : messages non signés)
-     */
-    public SendOrchestrator(TransferRepository transfers, PeerRepository peers, StudyPackager packager,
-                            TransportPort transport, Path outboxDir, Executor executor, Clock clock,
-                            PeerAuthorization authorization, MessageSigner signer) {
-        this(transfers, peers, packager, transport, outboxDir, executor, clock, authorization, signer,
-                PacketEncryption.none());
-    }
-
-    /**
-     * @param encryption chiffre les paquets pour la box destinataire, au moment de les confier au transport
-     */
-    public SendOrchestrator(TransferRepository transfers, PeerRepository peers, StudyPackager packager,
-                            TransportPort transport, Path outboxDir, Executor executor, Clock clock,
-                            PeerAuthorization authorization, MessageSigner signer, PacketEncryption encryption) {
-        this.authorization = authorization;
-        this.encryption = encryption;
-        this.messages = new TransferMessages(signer);
+                            TransportPort transport, Path outboxDir, Executor executor, Clock clock, PeerSecurity security) {
+        this.authorization = security.authorization();
+        this.encryption = security.encryption();
+        this.messages = new TransferMessages(security.signer());
         this.transfers = transfers;
         this.peers = peers;
         this.packager = packager;

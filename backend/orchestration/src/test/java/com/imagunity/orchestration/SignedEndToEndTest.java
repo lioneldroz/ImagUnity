@@ -56,12 +56,14 @@ class SignedEndToEndTest {
         InMemoryRepositories.Peers peersB = new InMemoryRepositories.Peers();
         peersB.save(new Peer("box-a", A_SEEN_BY_B.value(), "box-a", DirectoryFixture.NOW).boundTo(boxA.boxId()));
         sender = new SendOrchestrator(transfersA, peersA, new StudyPackager(PackagingConfig.defaults()), transportA,
-                dir.resolve("a/outbox"), Runnable::run, clock, new DirectoryPeerAuthorization(directory),
-                new MessageSigner(boxA, directory));
+                dir.resolve("a/outbox"), Runnable::run, clock,
+                new PeerSecurity(new DirectoryPeerAuthorization(directory), new MessageSigner(boxA, directory),
+                        PacketEncryption.none()));
         sender.start();
         new ReceiveOrchestrator(inboundB, peersB, transportB, new PackageReader(1L << 30),
                 (study, instances) -> pacsB.addAll(instances), dir.resolve("b/inbox"), 1L << 30, Runnable::run, clock,
-                new DirectoryPeerAuthorization(directory), new MessageSigner(boxB, directory)).start();
+                new PeerSecurity(new DirectoryPeerAuthorization(directory), new MessageSigner(boxB, directory),
+                        PacketEncryption.none())).start();
     }
 
     private ReceivedStudy study() throws IOException {

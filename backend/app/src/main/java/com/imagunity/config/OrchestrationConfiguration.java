@@ -1,19 +1,20 @@
 package com.imagunity.config;
 
-import com.imagunity.configuration.ReloadablePriority;
 import com.imagunity.api.ConsoleEvents;
 import com.imagunity.api.ConsoleProperties;
 import com.imagunity.api.NotifyingInboundRepository;
 import com.imagunity.api.NotifyingTransferRepository;
+import com.imagunity.configuration.ReloadablePriority;
 import com.imagunity.dicom.DicomRestorer;
 import com.imagunity.domain.exam.StudyRestorer;
 import com.imagunity.domain.inbound.InboundRepository;
 import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.domain.transfer.TransferRepository;
 import com.imagunity.orchestration.MessageSigner;
-import com.imagunity.orchestration.PairingService;
 import com.imagunity.orchestration.PacketEncryption;
+import com.imagunity.orchestration.PairingService;
 import com.imagunity.orchestration.PeerAuthorization;
+import com.imagunity.orchestration.PeerSecurity;
 import com.imagunity.orchestration.ReceiveOrchestrator;
 import com.imagunity.orchestration.SendOrchestrator;
 import com.imagunity.packaging.PackageReader;
@@ -118,9 +119,8 @@ class OrchestrationConfiguration {
                                       ObjectProvider<MessageSigner> signer,
                                       ObjectProvider<PacketEncryption> encryption, ReloadablePriority priority) {
         return new SendOrchestrator(transfers, peers, new StudyPackager(properties.packagingConfig(), priority),
-                transport,
-                properties.outboxDir(), orchestrationExecutor, clock,
-                authorization.getObject(), signer.getObject(), encryption.getObject());
+                transport, properties.outboxDir(), orchestrationExecutor, clock,
+                new PeerSecurity(authorization.getObject(), signer.getObject(), encryption.getObject()));
     }
 
     @Bean
@@ -159,9 +159,10 @@ class OrchestrationConfiguration {
                                             ObjectProvider<PeerAuthorization> authorization,
                                             ObjectProvider<MessageSigner> signer,
                                             ObjectProvider<PacketEncryption> encryption) {
-        return new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(properties.maxUnpackedSize().toBytes()),
-                restorer, properties.inboxDir(), properties.maxInboundFileSize().toBytes(), orchestrationExecutor,
-                clock, authorization.getObject(), signer.getObject(), encryption.getObject());
+        return new ReceiveOrchestrator(inbound, peers, transport,
+                new PackageReader(properties.maxUnpackedSize().toBytes()), restorer, properties.inboxDir(),
+                properties.maxInboundFileSize().toBytes(), orchestrationExecutor, clock,
+                new PeerSecurity(authorization.getObject(), signer.getObject(), encryption.getObject()));
     }
 
     @Bean

@@ -7,6 +7,7 @@ import com.imagunity.dicom.DicomStoreScp;
 import com.imagunity.dicom.StudyListener;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
+import com.imagunity.orchestration.PeerSecurity;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
@@ -110,7 +111,7 @@ class DicomInputConfigurationTest {
                 List.of(new ReceivedInstance("1.2", "2.25.1.1.1", "2.25.1.1", "1.2", Path.of("x.dcm"), 10)), now, now);
         List<Runnable> scheduled = new java.util.ArrayList<>();
         var orchestrator = new com.imagunity.orchestration.SendOrchestrator(null, null, null, null, storage,
-                scheduled::add, java.time.Clock.systemUTC());
+                scheduled::add, java.time.Clock.systemUTC(), PeerSecurity.none());
 
         configuration.studyListener(orchestrator).studyReceived(study);
 

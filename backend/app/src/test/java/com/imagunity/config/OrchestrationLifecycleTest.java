@@ -3,6 +3,7 @@ package com.imagunity.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.imagunity.orchestration.PairingService;
+import com.imagunity.orchestration.PeerSecurity;
 import com.imagunity.orchestration.ReceiveOrchestrator;
 import com.imagunity.orchestration.SendOrchestrator;
 import com.imagunity.packaging.PackageReader;
@@ -75,9 +76,9 @@ class OrchestrationLifecycleTest {
 
     private SmartLifecycle lifecycle() {
         SendOrchestrator sender = new SendOrchestrator(null, null, new StudyPackager(PackagingConfig.defaults()),
-                transport, Path.of("outbox"), idle, Clock.systemUTC());
+                transport, Path.of("outbox"), idle, Clock.systemUTC(), PeerSecurity.none());
         ReceiveOrchestrator receiver = new ReceiveOrchestrator(null, null, transport, new PackageReader(1), null,
-                Path.of("inbox"), 1, idle, Clock.systemUTC());
+                Path.of("inbox"), 1, idle, Clock.systemUTC(), PeerSecurity.none());
         PairingService pairing = new PairingService(null, transport, Clock.systemUTC(), Duration.ofHours(1));
         return new OrchestrationConfiguration().orchestrationLifecycle(sender, receiver, pairing, transport);
     }

@@ -55,7 +55,7 @@ class SendOrchestratorTest {
 
     private SendOrchestrator orchestrator(PackagingConfig config) {
         return new SendOrchestrator(transfers, peers, new StudyPackager(config), transport, dir.resolve("outbox"),
-                Runnable::run, clock);
+                Runnable::run, clock, PeerSecurity.none());
     }
 
     private ReceivedStudy study(String destination, int series, int perSeries) throws IOException {
@@ -378,7 +378,7 @@ class SendOrchestratorTest {
             }
         };
         orchestrator = new SendOrchestrator(transfers, peers, new StudyPackager(PackagingConfig.defaults()), transport,
-                dir.resolve("outbox"), Runnable::run, ticking);
+                dir.resolve("outbox"), Runnable::run, ticking, PeerSecurity.none());
     }
 
     /** L'image 1 de la série 1, dans cette version. */
@@ -651,7 +651,7 @@ class SendOrchestratorTest {
             }
         };
         SendOrchestrator fragile = new SendOrchestrator(broken, peers, new StudyPackager(PackagingConfig.defaults()),
-                transport, dir.resolve("outbox"), Runnable::run, clock);
+                transport, dir.resolve("outbox"), Runnable::run, clock, PeerSecurity.none());
 
         ReceivedStudy study = study("box-b", 1, 1);
         var handled = fragile.submit(study); // l'erreur n'est pas propagée, mais rendue à l'entrée DICOM
@@ -907,7 +907,8 @@ class SendOrchestratorTest {
     void refusedPartnerFailsTheTransfer() throws IOException {
         orchestrator = new SendOrchestrator(transfers, peers, new StudyPackager(PackagingConfig.defaults()), transport,
                 dir.resolve("outbox"), Runnable::run, clock,
-                peer -> java.util.Optional.of("Box du partenaire « box-b » révoquée dans l'annuaire"));
+                new PeerSecurity(peer -> java.util.Optional.of("Box du partenaire « box-b » révoquée dans l'annuaire"),
+                        null, PacketEncryption.none()));
 
         orchestrator.handleStudy(study("box-b", 1, 1));
 

@@ -65,7 +65,7 @@ class ReceiveOrchestratorTest {
             instances.forEach(i -> restoredFilesSeen.add(i.file()));
         };
         return new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(1L << 30), pacs,
-                dir.resolve("inbox"), maxFileSize, Runnable::run, clock);
+                dir.resolve("inbox"), maxFileSize, Runnable::run, clock, PeerSecurity.none());
     }
 
     /** Paquets produits par un vrai empaqueteur, comme chez l'émetteur. */
@@ -523,7 +523,7 @@ class ReceiveOrchestratorTest {
     void failingStepIsLoggedNotPropagated() {
         // Dépôt des partenaires absent : l'étape échoue, l'erreur est journalisée et rien n'est enregistré.
         ReceiveOrchestrator fragile = new ReceiveOrchestrator(inbound, null, transport, new PackageReader(1),
-                (s, i) -> { }, dir, 10, Runnable::run, clock);
+                (s, i) -> { }, dir, 10, Runnable::run, clock, PeerSecurity.none());
         fragile.start();
 
         transport.emit(new TransportEvent.FileOffered(SENDER, 1, "x", 1));
@@ -727,7 +727,8 @@ class ReceiveOrchestratorTest {
     void refusedPartnerIsNeitherDownloadedNorAnnounced() throws IOException {
         orchestrator = new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(1L << 30),
                 (s, i) -> restored.add(i), dir.resolve("inbox"), 1L << 30, Runnable::run, clock,
-                peer -> java.util.Optional.of("Partenaire « box-a » pas encore vérifié par l'annuaire"));
+                new PeerSecurity(peer -> java.util.Optional.of("Partenaire « box-a » pas encore vérifié par l'annuaire"),
+                        null, PacketEncryption.none()));
         List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
 
         offer(parts.getFirst());

@@ -65,14 +65,14 @@ class EndToEndAckTest {
         };
 
         sendOrchestratorA = new SendOrchestrator(transfersA, peersA, new StudyPackager(new PackagingConfig(2500, 3)),
-                transportA, dir.resolve("a/outbox"), Runnable::run, clock);
+                transportA, dir.resolve("a/outbox"), Runnable::run, clock, PeerSecurity.none());
         sendOrchestratorA.start();
         new ReceiveOrchestrator(new InMemoryRepositories.Inbound(), peersA, transportA, new PackageReader(1L << 30),
-                restorer, dir.resolve("a/inbox"), 1L << 30, Runnable::run, clock).start();
+                restorer, dir.resolve("a/inbox"), 1L << 30, Runnable::run, clock, PeerSecurity.none()).start();
         new SendOrchestrator(new InMemoryRepositories.Transfers(), peersB, new StudyPackager(PackagingConfig.defaults()),
-                transportB, dir.resolve("b/outbox"), Runnable::run, clock).start();
+                transportB, dir.resolve("b/outbox"), Runnable::run, clock, PeerSecurity.none()).start();
         new ReceiveOrchestrator(new InMemoryRepositories.Inbound(), peersB, transportB, new PackageReader(1L << 30),
-                restorer, dir.resolve("b/inbox"), 1L << 30, Runnable::run, clock).start();
+                restorer, dir.resolve("b/inbox"), 1L << 30, Runnable::run, clock, PeerSecurity.none()).start();
     }
 
     private ReceivedStudy study() throws IOException {
