@@ -48,7 +48,7 @@ class VectorsTest {
         JsonNode v = vectors().get("capabilityRequest");
         SignedRequest request = SignedRequest.received(v.get("method").asString(), v.get("path").asString(),
                 v.get("timestamp").asString(), v.get("requestId").asString(),
-                v.get("body").asString().getBytes(StandardCharsets.UTF_8));
+                Codec.sha256Hex(Codec.utf8(v.get("body").asString())));
         PrivateKey key = KeyFactory.getInstance("Ed25519").generatePrivate(new PKCS8EncodedKeySpec(
                 b64(v.get("ed25519Pkcs8"))));
 
@@ -61,7 +61,7 @@ class VectorsTest {
         JsonNode v = vectors().get("depositRequest");
         SignedRequest request = SignedRequest.received(v.get("method").asString(), v.get("path").asString(),
                 v.get("timestamp").asString(), v.get("requestId").asString(),
-                v.get("body").asString().getBytes(StandardCharsets.UTF_8));
+                Codec.sha256Hex(Codec.utf8(v.get("body").asString())));
         HybridPublicKey key = HybridPublicKey.decode(new HybridPublicKey.Encoded(
                 v.get("signingKeys").get("ed25519").asString(), v.get("signingKeys").get("mlDsa65").asString()));
 

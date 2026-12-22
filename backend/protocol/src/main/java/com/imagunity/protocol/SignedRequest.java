@@ -11,7 +11,6 @@ import java.security.Signature;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -70,16 +69,20 @@ public record SignedRequest(String method, String path, long timestamp, String r
                 Codec.sha256Hex(body == null ? new byte[0] : body));
     }
 
-    /** Requête reçue, d'après ses en-têtes et son corps. */
+    /**
+     * Requête reçue, d'après ses en-têtes et l'empreinte de son corps.
+     *
+     * @throws ProtocolException si l'un d'eux est absent ou mal formé
+     */
     public static SignedRequest received(String method, String path, String timestamp, String requestId,
-                                         byte[] body) {
+                                         String bodySha256) {
         long seconds;
         try {
-            seconds = Long.parseLong(Objects.requireNonNull(timestamp, "horodatage"));
-        } catch (NumberFormatException | NullPointerException e) {
+            seconds = Long.parseLong(timestamp);
+        } catch (NumberFormatException e) { // absent compris
             throw new ProtocolException("Horodatage de requête absent ou invalide");
         }
-        return new SignedRequest(method, path, seconds, requestId, Codec.sha256Hex(body == null ? new byte[0] : body));
+        return new SignedRequest(method, path, seconds, requestId, bodySha256);
     }
 
     /** Chaîne canonique signée. */

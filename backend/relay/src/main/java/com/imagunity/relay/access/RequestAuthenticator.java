@@ -126,13 +126,9 @@ public final class RequestAuthenticator {
     private SignedRequest parsed(HttpServletRequest request, String bodySha256) {
         SignedRequest signed;
         try {
-            String timestamp = request.getHeader(SignedRequest.TIMESTAMP);
-            if (timestamp == null) {
-                throw new ProtocolException("Horodatage absent");
-            }
-            signed = new SignedRequest(request.getMethod(), request.getRequestURI(), Long.parseLong(timestamp),
-                    request.getHeader(SignedRequest.REQUEST_ID), bodySha256);
-        } catch (ProtocolException | NumberFormatException e) {
+            signed = SignedRequest.received(request.getMethod(), request.getRequestURI(),
+                    request.getHeader(SignedRequest.TIMESTAMP), request.getHeader(SignedRequest.REQUEST_ID), bodySha256);
+        } catch (ProtocolException e) {
             throw failed(request, new RelayException(HttpStatus.UNAUTHORIZED, "Requête signée mal formée : "
                     + e.getMessage()));
         }
