@@ -14,6 +14,9 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -28,6 +31,8 @@ public class RecognitionService {
     private final String organization;
     private final HybridPublicKey organizationKey;
     private final Clock clock;
+    /** Reconnaissances écartées, déjà signalées dans le journal. */
+    private final Set<SignedDocument> discarded = ConcurrentHashMap.newKeySet();
 
     public RecognitionService(RecognitionStore store, String organization, HybridPublicKey organizationKey,
                               Clock clock) {
@@ -80,10 +85,24 @@ public class RecognitionService {
         return store.current();
     }
 
-    /** Reconnaissances des partenaires dont l'accord est actif. */
+    /**
+     * Reconnaissances des partenaires dont l'accord est actif. Celles qui ne se vérifient plus (clé du responsable
+     * remplacée) sont écartées : le responsable les signe de nouveau.
+     */
     public List<Recognition> active() {
-        return store.current().stream().map(this::verify)
+        return store.current().stream().flatMap(this::verified)
                 .filter(r -> r.statusAt(clock.instant()) == BoxEntry.Status.ACTIVE).toList();
+    }
+
+    private Stream<Recognition> verified(SignedDocument document) {
+        try {
+            return Stream.of(verify(document));
+        } catch (DirectoryException e) {
+            if (discarded.add(document)) {
+                LOG.warn("Reconnaissance publiée écartée : {}", e.getMessage());
+            }
+            return Stream.empty();
+        }
     }
 
     /** Reconnaissance active de ce partenaire (empreinte de sa clé), s'il y en a une. */
