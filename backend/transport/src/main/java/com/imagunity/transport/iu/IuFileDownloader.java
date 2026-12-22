@@ -12,8 +12,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntConsumer;
 import java.util.function.LongConsumer;
 
@@ -31,9 +37,9 @@ public final class IuFileDownloader {
     private final Clock clock;
     private final Retry retry;
     /** Partagé par les réceptions menées en parallèle : table sûre en accès concurrent. */
-    private final Map<String, IuFileClient> clients = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, IuFileClient> clients = new ConcurrentHashMap<>();
     /** Relais en échec récent : essayés en dernier. */
-    private final Map<String, java.time.Instant> failing = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Instant> failing = new ConcurrentHashMap<>();
     static final Duration FAILING_FOR = Duration.ofMinutes(1);
 
     public IuFileDownloader(HttpClient http, Clock clock, Retry retry) {
@@ -128,15 +134,15 @@ public final class IuFileDownloader {
      */
     private Fetched fetch(FileDescription description, ChunkLayout layout, FileDescription.Chunk chunk, Path target,
                           Turn turn) throws IOException {
-        java.util.List<FileDescription.Replica> replicas = new java.util.ArrayList<>(chunk.replicas());
-        java.time.Instant now = clock.instant();
+        List<FileDescription.Replica> replicas = new ArrayList<>(chunk.replicas());
+        Instant now = clock.instant();
         // Stable : l'ordre de la description est gardé, les relais en échec récent passent après les autres.
-        replicas.sort(java.util.Comparator.comparing(r -> failing.getOrDefault(r.relay(), java.time.Instant.MIN)
+        replicas.sort(Comparator.comparing(r -> failing.getOrDefault(r.relay(), Instant.MIN)
                 .isAfter(now)));
         Duration waited = Duration.ZERO;
         // Temps réel écoulé (attentes longues comprises) : la patience ne se prolonge pas indéfiniment, et rien n'est
         // attendu au-delà de l'expiration annoncée des morceaux.
-        java.time.Instant giveUp = clock.instant().plus(retry.patience());
+        Instant giveUp = clock.instant().plus(retry.patience());
         if (description.expiresAt().isBefore(giveUp)) {
             giveUp = description.expiresAt();
         }
@@ -144,7 +150,7 @@ public final class IuFileDownloader {
         RuntimeException refused = null;
         Exception failure = null;
         while (true) {
-            for (java.util.Iterator<FileDescription.Replica> it = replicas.iterator(); it.hasNext(); ) {
+            for (Iterator<FileDescription.Replica> it = replicas.iterator(); it.hasNext(); ) {
                 FileDescription.Replica replica = it.next();
                 IuFileClient client = clients.computeIfAbsent(replica.relay(),
                         relay -> new IuFileClient(URI.create(relay), http, clock));

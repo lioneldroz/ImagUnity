@@ -4,19 +4,34 @@ import com.imagunity.protocol.Codec;
 import com.imagunity.transport.TransportException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -128,7 +143,7 @@ final class IuStore {
                     String description, String target, List<Integer> done, Status status, Instant createdAt) {
 
         Incoming {
-            fragments = fragments == null ? null : java.util.Collections.unmodifiableList(new ArrayList<>(fragments));
+            fragments = fragments == null ? null : Collections.unmodifiableList(new ArrayList<>(fragments));
             done = List.copyOf(done);
         }
 
@@ -138,8 +153,8 @@ final class IuStore {
         }
 
         /** Avec ces morceaux en plus parmi ceux déjà reçus. */
-        Incoming withDone(java.util.Collection<Integer> more) {
-            java.util.Set<Integer> all = new java.util.TreeSet<>(done);
+        Incoming withDone(Collection<Integer> more) {
+            Set<Integer> all = new TreeSet<>(done);
             all.addAll(more);
             return new Incoming(fileId, peerId, boxId, transferId, fragments, description, target, List.copyOf(all),
                     status, createdAt);
@@ -178,13 +193,13 @@ final class IuStore {
     // --- File de réception ---
 
     /** Nom de fichier propre à un relais. */
-    private static String key(java.net.URI relay) {
+    private static String key(URI relay) {
         return Codec.sha256Hex(RelayUrl.normalize(relay.toString()).getBytes(StandardCharsets.UTF_8))
                 .substring(0, 16);
     }
 
     /** File de réception de la box sur ce relais. */
-    synchronized Optional<IuMailbox.Queue> queue(java.net.URI relay) {
+    synchronized Optional<IuMailbox.Queue> queue(URI relay) {
         Optional<IuMailbox.Queue> keyed = read(dir.resolve("file-" + key(relay) + ".json"))
                 .map(IuMailbox.Queue::fromJson);
         if (keyed.isPresent()) {
@@ -196,7 +211,7 @@ final class IuStore {
     }
 
     synchronized void saveQueue(IuMailbox.Queue queue) {
-        write(dir.resolve("file-" + key(java.net.URI.create(queue.relay())) + ".json"), queue.toJson());
+        write(dir.resolve("file-" + key(URI.create(queue.relay())) + ".json"), queue.toJson());
     }
 
     /**
@@ -205,7 +220,7 @@ final class IuStore {
      *
      * @param primary relais principal : un identifiant réservé par une version à un seul relais lui revient
      */
-    synchronized Optional<String> reservedSendId(java.net.URI relay, boolean primary) {
+    synchronized Optional<String> reservedSendId(URI relay, boolean primary) {
         Optional<String> keyed = read(dir.resolve("file-reservee-" + key(relay) + ".txt")).map(String::strip);
         if (keyed.isPresent() || !primary) {
             return keyed;
@@ -213,7 +228,7 @@ final class IuStore {
         return read(dir.resolve("file-reservee.txt")).map(String::strip);
     }
 
-    synchronized void saveReservedSendId(java.net.URI relay, String sendId) {
+    synchronized void saveReservedSendId(URI relay, String sendId) {
         write(dir.resolve("file-reservee-" + key(relay) + ".txt"), sendId);
     }
 
@@ -319,9 +334,9 @@ final class IuStore {
     }
 
     private Outgoing withProgress(Outgoing outgoing) {
-        java.util.Map<String, java.util.Set<Integer>> uploaded = progress(progressFile("envois", outgoing.fileId()));
+        Map<String, Set<Integer>> uploaded = progress(progressFile("envois", outgoing.fileId()));
         return uploaded.isEmpty() ? outgoing : outgoing.withAll(outgoing.all().stream()
-                .map(copy -> copy.withUploaded(uploaded.getOrDefault(copy.relay(), java.util.Set.of()))).toList());
+                .map(copy -> copy.withUploaded(uploaded.getOrDefault(copy.relay(), Set.of()))).toList());
     }
 
     synchronized void deleteOutgoing(long fileId) {
@@ -355,7 +370,7 @@ final class IuStore {
     }
 
     private Incoming withProgress(Incoming incoming) {
-        java.util.Set<Integer> received = progress(progressFile("receptions", incoming.fileId())).get(RECEIVED_CHUNK);
+        Set<Integer> received = progress(progressFile("receptions", incoming.fileId())).get(RECEIVED_CHUNK);
         return received == null || incoming.status() != Status.DOWNLOADING ? incoming : incoming.withDone(received);
     }
 
@@ -377,7 +392,7 @@ final class IuStore {
 
     /** Origine notée pour un morceau reçu (pour un morceau téléversé : le relais). */
     private static final String RECEIVED_CHUNK = "recu";
-    private static final java.util.regex.Pattern PROGRESS = java.util.regex.Pattern.compile("(\\d{1,9}) (\\S+);");
+    private static final Pattern PROGRESS = Pattern.compile("(\\d{1,9}) (\\S+);");
 
     private Path progressFile(String sub, long fileId) {
         return dir.resolve(sub).resolve(fileId + ".avancement");
@@ -400,9 +415,9 @@ final class IuStore {
     }
 
     private static void append(Path file, String text) throws IOException {
-        try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(file,
-                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(text.getBytes(StandardCharsets.UTF_8));
+        try (FileChannel channel = FileChannel.open(file,
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+            ByteBuffer bytes = ByteBuffer.wrap(text.getBytes(StandardCharsets.UTF_8));
             while (bytes.hasRemaining()) {
                 channel.write(bytes);
             }
@@ -411,10 +426,10 @@ final class IuStore {
     }
 
     /** Morceaux notés, par origine. */
-    private static java.util.Map<String, java.util.Set<Integer>> progress(Path file) {
-        java.util.Map<String, java.util.Set<Integer>> progress = new java.util.HashMap<>();
-        read(file).ifPresent(text -> text.lines().map(PROGRESS::matcher).filter(java.util.regex.Matcher::matches)
-                .forEach(m -> progress.computeIfAbsent(m.group(2), k -> new java.util.HashSet<>())
+    private static Map<String, Set<Integer>> progress(Path file) {
+        Map<String, Set<Integer>> progress = new HashMap<>();
+        read(file).ifPresent(text -> text.lines().map(PROGRESS::matcher).filter(Matcher::matches)
+                .forEach(m -> progress.computeIfAbsent(m.group(2), k -> new HashSet<>())
                         .add(Integer.parseInt(m.group(1)))));
         return progress;
     }
@@ -467,10 +482,10 @@ final class IuStore {
         try {
             // Écrit et forcé sur le disque avant d'être mis en place : sans cela, une coupure de courant peut laisser,
             // sous le nom définitif, un fichier vide (écriture retardée du système de fichiers).
-            try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(tmp,
-                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
-                    java.nio.file.StandardOpenOption.WRITE)) {
-                java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(content.getBytes(StandardCharsets.UTF_8));
+            try (FileChannel channel = FileChannel.open(tmp,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE)) {
+                ByteBuffer bytes = ByteBuffer.wrap(content.getBytes(StandardCharsets.UTF_8));
                 while (bytes.hasRemaining()) {
                     channel.write(bytes);
                 }
@@ -541,13 +556,13 @@ final class IuStore {
 
     // --- Messages déjà traités (anti-rejeu, gardé au redémarrage) ---
 
-    private java.nio.file.Path seenFile() {
+    private Path seenFile() {
         return dir.resolve("messages-vus.txt");
     }
 
     /** Identifiants des messages déjà traités, avec leur date de traitement. */
-    synchronized java.util.Map<String, Instant> seenMessages() {
-        java.util.Map<String, Instant> seen = new java.util.LinkedHashMap<>();
+    synchronized Map<String, Instant> seenMessages() {
+        Map<String, Instant> seen = new LinkedHashMap<>();
         try {
             if (Files.exists(seenFile())) {
                 for (String line : Files.readAllLines(seenFile())) {
@@ -555,30 +570,30 @@ final class IuStore {
                     if (parts.length == 2) {
                         try {
                             seen.put(parts[0], Instant.parse(parts[1]));
-                        } catch (java.time.format.DateTimeParseException e) {
+                        } catch (DateTimeParseException e) {
                             // ligne abîmée : ignorée
                         }
                     }
                 }
             }
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
         return seen;
     }
 
     synchronized void markSeen(String messageId, Instant at) {
         try {
-            Files.writeString(seenFile(), messageId + " " + at + "\n", java.nio.file.StandardOpenOption.CREATE,
-                    java.nio.file.StandardOpenOption.APPEND);
+            Files.writeString(seenFile(), messageId + " " + at + "\n", StandardOpenOption.CREATE,
+                    StandardOpenOption.APPEND);
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 
     /** Oublie les messages traités avant {@code limit}. */
     synchronized void forgetSeenBefore(Instant limit) {
-        java.util.Map<String, Instant> kept = seenMessages();
+        Map<String, Instant> kept = seenMessages();
         kept.values().removeIf(at -> at.isBefore(limit));
         StringBuilder text = new StringBuilder();
         kept.forEach((id, at) -> text.append(id).append(' ').append(at).append('\n'));

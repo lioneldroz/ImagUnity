@@ -1,6 +1,9 @@
 package com.imagunity.transport;
 
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -29,8 +32,8 @@ public interface TransportPort extends AutoCloseable {
      * Adresses de contact à publier dans la demande d'enrôlement (champ {@code transport} de l'entrée) : une par relais
      * pour un transport à plusieurs relais ({@code iu}, {@code iu-2}…).
      */
-    default java.util.Map<String, String> contactAddresses() {
-        return java.util.Map.of(addressKind(), contactAddress());
+    default Map<String, String> contactAddresses() {
+        return Map.of(addressKind(), contactAddress());
     }
 
     /** Clé de l'adresse de contact dans le champ {@code transport} des entrées d'annuaire. */
@@ -49,8 +52,8 @@ public interface TransportPort extends AutoCloseable {
      * contact), si le transport en connaît une. La poignée de main et l'appairage exigent qu'elle corresponde à la box
      * annoncée : une box ne peut pas se faire enregistrer sous l'identité d'une autre.
      */
-    default java.util.Optional<java.util.UUID> authenticatedBox(PeerId peer) {
-        return java.util.Optional.empty();
+    default Optional<UUID> authenticatedBox(PeerId peer) {
+        return Optional.empty();
     }
 
     /** Envoie un petit message de signalisation (quelques Ko au plus). */

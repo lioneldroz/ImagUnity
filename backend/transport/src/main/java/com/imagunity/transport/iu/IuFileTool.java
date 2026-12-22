@@ -12,9 +12,11 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -176,12 +178,12 @@ public final class IuFileTool {
                 new com.imagunity.directory.EntryCache() {
                     @Override
                     public void save(UUID boxId, long serial, com.imagunity.directory.SignedDocument document,
-                                     java.time.Instant fetchedAt) {
+                                     Instant fetchedAt) {
                     }
 
                     @Override
-                    public java.util.List<com.imagunity.directory.SignedDocument> entries() {
-                        return java.util.List.of();
+                    public List<com.imagunity.directory.SignedDocument> entries() {
+                        return List.of();
                     }
                 }, Clock.systemUTC());
         directory.synchronize(new com.imagunity.directory.DirectoryClient(URI.create(require(o, "annuaire")),
@@ -213,8 +215,8 @@ public final class IuFileTool {
         try {
             Path temporary = path.resolveSibling(path.getFileName() + ".nouveau");
             Files.writeString(temporary, state.toJson());
-            Files.move(temporary, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
             throw new TransportException("État d'envoi non enregistré : " + e.getMessage(), e);
         }

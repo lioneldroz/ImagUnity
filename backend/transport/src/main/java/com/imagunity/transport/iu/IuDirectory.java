@@ -6,9 +6,13 @@ import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.transport.TransportException;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Ce que le transport IU-T lit dans l'annuaire signé de l'organisation (spécification § 9) : clés et adresse de file
@@ -47,7 +51,7 @@ public interface IuDirectory {
     }
 
     /** Clés {@code transport} des adresses de file : {@code iu}, {@code iu-2}, {@code iu-3}… */
-    java.util.regex.Pattern ADDRESS_KEY = java.util.regex.Pattern.compile("iu(?:-([2-9]|[1-9][0-9]))?");
+    Pattern ADDRESS_KEY = Pattern.compile("iu(?:-([2-9]|[1-9][0-9]))?");
 
     Optional<Partner> partner(UUID boxId);
 
@@ -109,15 +113,15 @@ public interface IuDirectory {
     private static List<String> addresses(BoxEntry entry) {
         record Keyed(int rank, String address) {
         }
-        List<Keyed> keyed = new java.util.ArrayList<>();
+        List<Keyed> keyed = new ArrayList<>();
         entry.transport().forEach((key, value) -> {
-            java.util.regex.Matcher m = ADDRESS_KEY.matcher(key);
+            Matcher m = ADDRESS_KEY.matcher(key);
             String address = normalized(value);
             if (m.matches() && address != null) {
                 keyed.add(new Keyed(m.group(1) == null ? 1 : Integer.parseInt(m.group(1)), address));
             }
         });
-        return keyed.stream().sorted(java.util.Comparator.comparingInt(Keyed::rank)).map(Keyed::address).toList();
+        return keyed.stream().sorted(Comparator.comparingInt(Keyed::rank)).map(Keyed::address).toList();
     }
 
     /** Adresse sous sa forme canonique, ou {@code null} si absente ou invalide. */

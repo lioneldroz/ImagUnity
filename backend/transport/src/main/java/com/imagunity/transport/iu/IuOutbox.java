@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -20,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Boîte d'envoi IU-MSG : les messages scellés sont enregistrés, puis déposés en arrière-plan dans la file du
@@ -47,9 +49,9 @@ final class IuOutbox implements AutoCloseable {
     private final HybridKeyPair identity;
     private final Function<UUID, List<QueueAddress>> addressesOf;
     private final Clock clock;
-    private final java.util.function.Predicate<UUID> partnerBox;
+    private final Predicate<UUID> partnerBox;
     /** Dernier avertissement « accord à sens unique » par box : au plus un par heure. */
-    private final java.util.Map<UUID, java.time.Instant> oneWayWarned = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Instant> oneWayWarned = new ConcurrentHashMap<>();
     private final Duration maxAge;
     private final Semaphore signal = new Semaphore(0);
     /** Dépôts en cours, par suite (box, rang de la file). */
@@ -66,7 +68,7 @@ final class IuOutbox implements AutoCloseable {
     /** @param partnerBox vrai pour une box d'une organisation partenaire (fédération) */
     IuOutbox(IuStore store, IuMsgClient client, UUID boxId, HybridKeyPair identity,
              Function<UUID, List<QueueAddress>> addressesOf, Clock clock, Duration maxAge,
-             java.util.function.Predicate<UUID> partnerBox) {
+             Predicate<UUID> partnerBox) {
         this.partnerBox = partnerBox;
         this.store = store;
         this.client = client;
@@ -188,8 +190,8 @@ final class IuOutbox implements AutoCloseable {
         if ((e.status() != 401 && e.status() != 403) || !partnerBox.test(to)) {
             return;
         }
-        java.time.Instant now = clock.instant();
-        java.time.Instant last = oneWayWarned.get(to);
+        Instant now = clock.instant();
+        Instant last = oneWayWarned.get(to);
         if (last != null && last.plus(Duration.ofHours(1)).isAfter(now)) {
             return;
         }

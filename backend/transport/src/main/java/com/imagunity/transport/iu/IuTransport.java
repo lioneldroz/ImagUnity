@@ -17,12 +17,17 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -30,8 +35,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Transport IU-T (spécification {@code docs/reference/specification-protocole.md}, § 13.2) : adaptateur du {@link TransportPort}
@@ -70,7 +78,7 @@ public final class IuTransport implements TransportPort {
     /** Descriptions incomplètes admises en même temps pour un pair, et leur durée de vie. */
     static final int MAX_COLLECTING = 64;
     static final Duration COLLECTING_FOR = Duration.ofHours(1);
-    private static final java.util.regex.Pattern TRANSFER_ID = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{22}");
+    private static final Pattern TRANSFER_ID = Pattern.compile("[A-Za-z0-9_-]{22}");
     /** Avec plusieurs relais : patience pour créer les morceaux sur l'un d'eux avant de l'écarter de l'envoi. */
     static final Duration PICK_PATIENCE = Duration.ofSeconds(5);
     /** Relais écarté d'un envoi : essayé une seule fois par envoi pendant cette durée. */
@@ -163,10 +171,10 @@ public final class IuTransport implements TransportPort {
     private final IuLink link;
     private final IuMsgClient messages;
     /** Envoyeurs de morceaux de chaque relais. */
-    private final java.util.Map<URI, Uploaders> uploaders = new java.util.LinkedHashMap<>();
-    private final java.util.Map<URI, java.util.concurrent.locks.ReentrantLock> queueLocks = new ConcurrentHashMap<>();
+    private final Map<URI, Uploaders> uploaders = new LinkedHashMap<>();
+    private final Map<URI, ReentrantLock> queueLocks = new ConcurrentHashMap<>();
     /** Relais écartés récemment, et jusqu'à quand. */
-    private final java.util.Map<URI, Instant> unreachable = new ConcurrentHashMap<>();
+    private final Map<URI, Instant> unreachable = new ConcurrentHashMap<>();
     private final IuFileDownloader downloader;
     /** Pour un fichier annoncé tôt : un morceau pas encore téléversé est attendu jusqu'à l'expiration du fichier. */
     private final IuFileDownloader patientDownloader;
@@ -187,7 +195,7 @@ public final class IuTransport implements TransportPort {
     private final List<IuMailbox> mailboxes = new CopyOnWriteArrayList<>();
     private final List<Thread> starters = new CopyOnWriteArrayList<>();
     /** Messages déjà remis (même message déposé sur plusieurs relais) : identifiant → réception. */
-    private final java.util.LinkedHashMap<String, Instant> delivered = new java.util.LinkedHashMap<>();
+    private final LinkedHashMap<String, Instant> delivered = new LinkedHashMap<>();
     private volatile boolean started;
     private volatile boolean closed;
     private int fragmentSize = FRAGMENT;
@@ -291,7 +299,7 @@ public final class IuTransport implements TransportPort {
      */
     private IuMailbox.Queue queue(URI relay, boolean patient) {
         // Un verrou par relais : un relais injoignable au démarrage ne retient pas la création des autres files.
-        java.util.concurrent.locks.ReentrantLock lock = queueLock(relay);
+        ReentrantLock lock = queueLock(relay);
         lock.lock();
         try {
             return queueLocked(relay, patient);
@@ -300,8 +308,8 @@ public final class IuTransport implements TransportPort {
         }
     }
 
-    private java.util.concurrent.locks.ReentrantLock queueLock(URI relay) {
-        return queueLocks.computeIfAbsent(relay, r -> new java.util.concurrent.locks.ReentrantLock());
+    private ReentrantLock queueLock(URI relay) {
+        return queueLocks.computeIfAbsent(relay, r -> new ReentrantLock());
     }
 
     private IuMailbox.Queue queueLocked(URI relay, boolean patient) {
@@ -327,7 +335,7 @@ public final class IuTransport implements TransportPort {
 
     private IuMailbox.Queue createQueue(URI relay, boolean patient, String sendId) {
         // Tirée une fois pour toutes les tentatives : une création dont la réponse s'est perdue est retrouvée.
-        java.security.KeyPair key = CapabilityKeys.generate();
+        KeyPair key = CapabilityKeys.generate();
         Retry.Call<IuMailbox.Queue> create = () -> IuMailbox.create(messages, relay, boxId, identity, sendId, key);
         if (patient) {
             return retry.run("Création de la file de réception", create);
@@ -342,7 +350,7 @@ public final class IuTransport implements TransportPort {
     private synchronized String reservedSendId(URI relay) {
         return store.reservedSendId(relay, relay.equals(settings.relay())).orElseGet(() -> {
             byte[] id = new byte[32];
-            new java.security.SecureRandom().nextBytes(id);
+            new SecureRandom().nextBytes(id);
             String sendId = Codec.base64Url(id);
             store.saveReservedSendId(relay, sendId);
             return sendId;
@@ -371,8 +379,8 @@ public final class IuTransport implements TransportPort {
      * pour le relais principal, puis {@code iu-2}, {@code iu-3}…
      */
     @Override
-    public java.util.Map<String, String> contactAddresses() {
-        java.util.Map<String, String> addresses = new java.util.LinkedHashMap<>();
+    public Map<String, String> contactAddresses() {
+        Map<String, String> addresses = new LinkedHashMap<>();
         for (int i = 0; i < settings.relays().size(); i++) {
             addresses.put(i == 0 ? ADDRESS_KIND : ADDRESS_KIND + "-" + (i + 1), address(settings.relays().get(i)));
         }
@@ -382,7 +390,7 @@ public final class IuTransport implements TransportPort {
     private String address(URI relay) {
         // File en cours de création (relais injoignable : nouvelles tentatives pendant plusieurs minutes) : l'adresse
         // réservée, sans attendre. La demande d'enrôlement ne reste pas bloquée derrière un relais absent.
-        java.util.concurrent.locks.ReentrantLock lock = queueLock(relay);
+        ReentrantLock lock = queueLock(relay);
         if (!lock.tryLock()) {
             return store.queue(relay).map(q -> q.address().toString())
                     .orElseGet(() -> new QueueAddress(relay, reservedSendId(relay)).toString());
@@ -596,7 +604,7 @@ public final class IuTransport implements TransportPort {
             transfers.acquire();
             // Rendu dès qu'une copie est complète : une copie qui traîne (relais en panne) ne retient pas les envois
             // suivants.
-            java.util.concurrent.atomic.AtomicBoolean held = new java.util.concurrent.atomic.AtomicBoolean(true);
+            AtomicBoolean held = new AtomicBoolean(true);
             Runnable release = () -> {
                 if (held.compareAndSet(true, false)) {
                     transfers.release();
@@ -925,7 +933,7 @@ public final class IuTransport implements TransportPort {
      * relais admis rend la description inutilisable.
      */
     private FileDescription knownReplicas(FileDescription description, UUID sender) {
-        Set<String> allowed = new java.util.HashSet<>();
+        Set<String> allowed = new HashSet<>();
         settings.relays().forEach(r -> allowed.add(r.toString()));
         directory.partnerRelays(sender).forEach(r -> allowed.add(RelayUrl.normalize(r)));
         List<FileDescription.Chunk> chunks = new ArrayList<>();
