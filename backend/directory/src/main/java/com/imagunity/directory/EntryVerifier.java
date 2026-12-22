@@ -2,7 +2,6 @@ package com.imagunity.directory;
 
 import java.time.Clock;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Vérifie les entrées de l'annuaire côté box, avec la clé du responsable épinglée à l'installation.
@@ -39,20 +38,9 @@ public final class EntryVerifier {
         if (!organization.equals(entry.organization())) {
             throw new DirectoryException("Entrée d'une autre organisation : " + entry.organization());
         }
-        long highest = serials.highest(entry.boxId()).orElse(0);
-        if (entry.serial() < highest) {
-            throw new DirectoryException("Retour en arrière refusé pour la box " + entry.boxId() + " : entrée n° "
-                    + entry.serial() + ", n° " + highest + " déjà vu");
-        }
-        String digest = Digests.hex(document.payload());
-        if (entry.serial() == highest) {
-            Optional<String> known = serials.digest(entry.boxId());
-            if (known.isPresent() && !known.get().equals(digest)) {
-                throw new DirectoryException("Entrée n° " + entry.serial() + " de la box " + entry.boxId()
+        serials.accept(entry.boxId(), entry.serial(), document.payload(), "la box " + entry.boxId() + " : entrée",
+                "Entrée n° " + entry.serial() + " de la box " + entry.boxId()
                         + " différente de celle déjà vue sous ce numéro : refusée");
-            }
-        }
-        serials.record(entry.boxId(), entry.serial(), digest);
         return new Verified(entry, entry.statusAt(clock.instant()));
     }
 

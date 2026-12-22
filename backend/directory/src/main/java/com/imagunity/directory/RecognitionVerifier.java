@@ -1,7 +1,6 @@
 package com.imagunity.directory;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
 import java.util.UUID;
 import tools.jackson.core.JacksonException;
 
@@ -39,22 +38,10 @@ public final class RecognitionVerifier {
         if (partner.equals(organizationKey.fingerprint())) {
             throw new DirectoryException("Une organisation ne se reconnaît pas elle-même");
         }
-        UUID key = key(partner);
-        long highest = serials.highest(key).orElse(0);
-        if (recognition.serial() < highest) {
-            throw new DirectoryException("Retour en arrière refusé pour la reconnaissance de « "
-                    + recognition.partner().organization() + " » : n° " + recognition.serial() + ", n° " + highest
-                    + " déjà vu");
-        }
-        String digest = Digests.hex(document.payload());
-        if (recognition.serial() == highest) {
-            Optional<String> known = serials.digest(key);
-            if (known.isPresent() && !known.get().equals(digest)) {
-                throw new DirectoryException("Reconnaissance n° " + recognition.serial() + " de « "
-                        + recognition.partner().organization() + " » différente de celle déjà vue : refusée");
-            }
-        }
-        serials.record(key, recognition.serial(), digest);
+        String name = "« " + recognition.partner().organization() + " »";
+        serials.accept(key(partner), recognition.serial(), document.payload(), "la reconnaissance de " + name + " :",
+                "Reconnaissance n° " + recognition.serial() + " de " + name
+                        + " différente de celle déjà vue : refusée");
         return recognition;
     }
 

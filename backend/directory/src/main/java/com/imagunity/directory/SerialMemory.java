@@ -32,6 +32,28 @@ public interface SerialMemory {
     }
 
     /**
+     * Contrôle le numéro d'un document dont la signature est déjà vérifiée, puis le retient : ni plus ancien que le
+     * dernier vu, ni de même numéro avec un autre contenu.
+     *
+     * @param payload  contenu signé
+     * @param document ce que porte ce numéro, dans le message de refus (« la box … : entrée »)
+     * @param altered  message de refus d'un autre contenu sous le même numéro
+     * @throws DirectoryException si le document est refusé
+     */
+    default void accept(UUID key, long serial, String payload, String document, String altered) {
+        long highest = highest(key).orElse(0);
+        if (serial < highest) {
+            throw new DirectoryException("Retour en arrière refusé pour " + document + " n° " + serial + ", n° "
+                    + highest + " déjà vu");
+        }
+        String digest = Digests.hex(payload);
+        if (serial == highest && digest(key).filter(known -> !known.equals(digest)).isPresent()) {
+            throw new DirectoryException(altered);
+        }
+        record(key, serial, digest);
+    }
+
+    /**
      * Mémoire des numéros des entrées d'une organisation partenaire, séparée de celle des box locales : un partenaire
      * qui publierait un numéro très élevé pour l'identifiant d'une box locale ne bloque pas ses entrées. Les clés sont
      * des UUID de version 3, qui ne coïncident jamais avec l'identifiant (aléatoire, version 4) d'une box.
