@@ -27,6 +27,8 @@ final class DirectoryFreshness {
     private final Clock clock;
     private final Supplier<Collection<Recognition>> partners;
     private final Map<String, FreshnessProof> proofs = new ConcurrentHashMap<>();
+    /** Dernière preuve retenue de chaque organisation, avec sa délégation. */
+    private final Map<String, Freshness> latest = new ConcurrentHashMap<>();
     private final Map<String, SyncStatus> syncs = new ConcurrentHashMap<>();
     private volatile Duration maxAge = LocalDirectory.DEFAULT_FRESHNESS_MAX_AGE;
     private volatile String organization;
@@ -140,10 +142,15 @@ final class DirectoryFreshness {
         if (previous != null && proof.issuedAt().isBefore(previous.issuedAt())) {
             throw new DirectoryException("Preuve de fraîcheur plus ancienne que la précédente : refusée");
         }
+        Freshness retained = latest.get(fingerprint);
+        if (retained != null && f.replacedBy(retained)) {
+            throw new DirectoryException("Preuve de fraîcheur signée par une clé déléguée depuis remplacée : refusée");
+        }
+        latest.put(fingerprint, f);
         proofs.put(fingerprint, proof);
         if (save) {
-            cache.save(cacheKey("imagunity-delegation-fraicheur:" + fingerprint), f.delegationContent().serial(),
-                    f.delegation(), clock.instant());
+            cache.save(cacheKey("imagunity-delegation-fraicheur:" + fingerprint), f.delegationContent().validFrom()
+                    .getEpochSecond(), f.delegation(), clock.instant());
             cache.save(cacheKey("imagunity-fraicheur:" + fingerprint), proof.issuedAt().getEpochSecond(), f.proof(),
                     clock.instant());
         }

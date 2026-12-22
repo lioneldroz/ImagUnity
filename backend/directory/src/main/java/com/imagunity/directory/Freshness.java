@@ -61,6 +61,15 @@ public record Freshness(SignedDocument delegation, SignedDocument proof) {
         return p;
     }
 
+    /**
+     * Vrai si la clé de cette preuve a été remplacée par celle de {@code other} : sa délégation a été signée avant.
+     * La date départage, et non le numéro, qui repart de 1 si le responsable n'a plus l'ancien fichier de délégation.
+     * Les deux délégations sont supposées vérifiées, avec la clé du même responsable.
+     */
+    public boolean replacedBy(Freshness other) {
+        return delegationContent().validFrom().isBefore(other.delegationContent().validFrom());
+    }
+
     /** Délégation, lue sans vérification (affichage). */
     public FreshnessDelegation delegationContent() {
         return Json.read(delegation.payload(), FreshnessDelegation.class, "Délégation de fraîcheur");

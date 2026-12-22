@@ -25,12 +25,17 @@ class LocalDirectoryTest {
     private static final Instant NOW = Instant.parse("2026-11-12T10:00:00Z");
 
     /** Cache en mémoire. */
+    /** Comme le cache du relais, ne remplace jamais un document par un autre au numéro plus bas. */
     static final class MemoryCache implements EntryCache {
         final Map<UUID, SignedDocument> documents = new LinkedHashMap<>();
+        private final Map<UUID, Long> serials = new LinkedHashMap<>();
 
         @Override
         public void save(UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
-            documents.put(boxId, document);
+            if (serial >= serials.getOrDefault(boxId, serial)) {
+                serials.put(boxId, serial);
+                documents.put(boxId, document);
+            }
         }
 
         @Override

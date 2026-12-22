@@ -347,4 +347,31 @@ class FreshnessTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void aProofSignedByAReplacedKeyIsRefusedEvenAfterARestart() {
+        LocalDirectory directory = directory(Duration.ofHours(48));
+        UUID box = UUID.randomUUID();
+        Freshness first = new Freshness(A.delegateFreshness(freshKeyA.publicKey(), clock.now.minusSeconds(60),
+                DAYS_30, 5), FreshnessProof.sign(freshKeyA, A.id(), clock.now, Map.of(box, 5L), Map.of()));
+        assertThat(directory.synchronizeFreshness(() -> Optional.of(first)).accepted()).isOne();
+
+        // La clé est remplacée ; le responsable a perdu l'ancienne délégation, son numéro repart de 1.
+        HybridKeyPair replacement = HybridKeyPair.generate();
+        clock.now = clock.now.plusSeconds(3600);
+        Freshness replaced = new Freshness(A.delegateFreshness(replacement.publicKey(), clock.now, DAYS_30, 1),
+                FreshnessProof.sign(replacement, A.id(), clock.now, Map.of(box, 5L), Map.of()));
+        assertThat(directory.synchronizeFreshness(() -> Optional.of(replaced)).accepted()).isOne();
+
+        // L'ancienne clé, volée, signe une preuve plus récente qui tait la révocation : sa délégation court encore.
+        clock.now = clock.now.plusSeconds(3600);
+        Freshness stolen = new Freshness(first.delegation(),
+                FreshnessProof.sign(freshKeyA, A.id(), clock.now, Map.of(), Map.of()));
+        LocalDirectory restarted = directory(Duration.ofHours(48));
+        restarted.load();
+        for (LocalDirectory d : List.of(directory, restarted)) {
+            assertThat(d.synchronizeFreshness(() -> Optional.of(stolen)).error()).contains("remplacée");
+            assertThat(d.localFreshness().orElseThrow().entries()).containsEntry(box, 5L);
+        }
+    }
 }
