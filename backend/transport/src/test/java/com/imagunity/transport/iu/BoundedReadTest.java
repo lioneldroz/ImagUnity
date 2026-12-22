@@ -22,8 +22,8 @@ class BoundedReadTest {
 
     @Test
     void aResponseLongerThanTheLimitIsAbandoned() throws IOException {
-        assertThat(IuFileClient.bounded(new ByteArrayInputStream(new byte[16]), 16)).hasSize(16);
-        assertThatThrownBy(() -> IuFileClient.bounded(new ByteArrayInputStream(new byte[17]), 16))
+        assertThat(RelayHttp.bounded(new ByteArrayInputStream(new byte[16]), 16)).hasSize(16);
+        assertThatThrownBy(() -> RelayHttp.bounded(new ByteArrayInputStream(new byte[17]), 16))
                 .isInstanceOf(IOException.class).hasMessageContaining("trop longue");
     }
 
@@ -45,8 +45,8 @@ class BoundedReadTest {
             exchange.close();
         });
         silent.start();
-        Duration before = IuFileClient.idleTimeout;
-        IuFileClient.idleTimeout = Duration.ofMillis(300);
+        Duration before = RelayHttp.idleTimeout;
+        RelayHttp.idleTimeout = Duration.ofMillis(300);
         try {
             URI relay = URI.create("http://127.0.0.1:" + silent.getAddress().getPort());
             PrivateKey key = IuMailbox.newQueueKey().getPrivate();
@@ -60,7 +60,7 @@ class BoundedReadTest {
                 assertThat(Thread.currentThread().isInterrupted()).as("interruption du chien de garde effacée").isFalse();
             });
         } finally {
-            IuFileClient.idleTimeout = before;
+            RelayHttp.idleTimeout = before;
             end.countDown();
             silent.stop(0);
         }

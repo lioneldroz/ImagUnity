@@ -228,7 +228,7 @@ class IuFileTest {
                     assertThat(e.status()).isEqualTo(425);
                     assertThat(e.retryable()).isTrue();
                 });
-        assertThat(IuFileClient.refused(502, "pas du json".getBytes(StandardCharsets.UTF_8)))
+        assertThat(RelayHttp.refused(502, "pas du json".getBytes(StandardCharsets.UTF_8)))
                 .hasMessageContaining("pas du json");
     }
 
