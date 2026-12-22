@@ -46,13 +46,20 @@ public final class DirectoryClient {
     record RecognitionsResponse(String organization, List<SignedDocument> recognitions) {
     }
 
+    /**
+     * Reprise d'une liste d'entrées.
+     *
+     * @param next     curseur rendu par la dernière lecture
+     * @param fullRead date de la dernière lecture complète
+     */
+    private record Cursor(long next, Instant fullRead) {
+    }
+
     private volatile SignedRead reader;
     private volatile String account;
     private volatile Supplier<Instant> now = Instant::now;
-    private volatile Long entriesCursor;
-    private volatile Instant entriesFull = Instant.MIN;
-    private final Map<String, Long> partnerCursors = new ConcurrentHashMap<>();
-    private final Map<String, Instant> partnerFull = new ConcurrentHashMap<>();
+    /** Où reprendre chaque liste d'entrées, par chemin. */
+    private final Map<String, Cursor> cursors = new ConcurrentHashMap<>();
 
     private final URI reports;
     private final URI enrollments;
@@ -90,8 +97,7 @@ public final class DirectoryClient {
 
     /** La prochaine lecture des entrées (et de celles des partenaires) sera complète. */
     public void resetCursors() {
-        entriesCursor = null;
-        partnerCursors.clear();
+        cursors.clear();
     }
 
     /** Requête vers {@code pathAndQuery}, signée par le lecteur ou faite avec le compte, s'il y en a un. */
@@ -118,31 +124,52 @@ public final class DirectoryClient {
      * @throws DirectoryException si l'annuaire est injoignable ou répond mal
      */
     public List<SignedDocument> fetch() {
-        Long cursor = entriesCursor;
-        boolean full = cursor == null || !now.get().isBefore(entriesFull.plus(FULL_READ));
-        Reply response = get("/directory/v1/entries?since=" + (full ? 0 : cursor), "Lecture de l'annuaire");
+        String path = "/directory/v1/entries";
+        Cursor from = resumeFrom(path);
+        Reply response = getSince(path, from, "Lecture de l'annuaire");
         if ((response.statusCode() == 401 || response.statusCode() == 403) && reader != null
                 && !reader.reader().startsWith(SignedRead.ORGANIZATION)) {
             // Box pas encore enrôlée (lecture réservée) : elle ne lit que sa propre entrée, publique.
-            Reply own = send(HttpRequest.newBuilder(URI.create(base + "/directory/v1/entries/" + reader.reader()))
+            Reply own = send(HttpRequest.newBuilder(URI.create(base + path + "/" + reader.reader()))
                     .timeout(timeout).build(), "Lecture de l'entrée de la box");
             if (own.statusCode() == 404) {
                 return List.of();
             }
-            if (own.statusCode() != 200) {
-                throw new DirectoryException("Annuaire : réponse HTTP " + own.statusCode());
-            }
+            requireOk(own, "");
             return List.of(SignedDocument.fromJson(own.body()));
         }
-        if (response.statusCode() != 200) {
-            throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode());
-        }
-        EntriesResponse body = Json.read(response.body(), EntriesResponse.class, "Réponse de l'annuaire");
-        entriesCursor = body.cursor();
-        if (full) {
-            entriesFull = now.get();
+        requireOk(response, "");
+        return entries(path, from, Json.read(response.body(), EntriesResponse.class, "Réponse de l'annuaire"));
+    }
+
+    /**
+     * Où reprendre cette liste ; {@code null} si elle est à lire en entier : jamais lue, ou pas en entier depuis
+     * {@link #FULL_READ}.
+     */
+    private Cursor resumeFrom(String path) {
+        Cursor cursor = cursors.get(path);
+        return cursor == null || !now.get().isBefore(cursor.fullRead().plus(FULL_READ)) ? null : cursor;
+    }
+
+    private Reply getSince(String path, Cursor from, String what) {
+        return get(path + "?since=" + (from == null ? 0 : from.next()), what);
+    }
+
+    /** Entrées reçues ; retient où reprendre la lecture. */
+    private List<SignedDocument> entries(String path, Cursor from, EntriesResponse body) {
+        if (body.cursor() == null) {
+            cursors.remove(path);
+        } else {
+            cursors.put(path, new Cursor(body.cursor(), from == null ? now.get() : from.fullRead()));
         }
         return withoutNulls(body.entries());
+    }
+
+    /** @throws DirectoryException si la réponse n'est pas 200, avec cette précision en fin de message */
+    private static void requireOk(Reply response, String detail) {
+        if (response.statusCode() != 200) {
+            throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode() + detail);
+        }
     }
 
     /**
@@ -153,10 +180,7 @@ public final class DirectoryClient {
      */
     public List<SignedDocument> fetchConfigurations() {
         Reply response = get("/directory/v1/configurations", "Lecture des configurations");
-        if (response.statusCode() != 200) {
-            throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode()
-                    + " à la lecture des configurations");
-        }
+        requireOk(response, " à la lecture des configurations");
         ConfigurationsResponse body = Json.read(response.body(), ConfigurationsResponse.class,
                 "Réponse de l'annuaire (configurations)");
         return withoutNulls(body.configurations());
@@ -173,10 +197,7 @@ public final class DirectoryClient {
         if (response.statusCode() == 404) {
             return Optional.empty();
         }
-        if (response.statusCode() != 200) {
-            throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode()
-                    + " à la lecture de la demande d'essai");
-        }
+        requireOk(response, " à la lecture de la demande d'essai");
         return Optional.of(SignedDocument.fromJson(response.body()));
     }
 
@@ -234,10 +255,7 @@ public final class DirectoryClient {
         if (response.statusCode() == 404) {
             return List.of(); // service d'annuaire antérieur à la fédération
         }
-        if (response.statusCode() != 200) {
-            throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode()
-                    + " à la lecture des reconnaissances");
-        }
+        requireOk(response, " à la lecture des reconnaissances");
         return withoutNulls(Json.read(response.body(), RecognitionsResponse.class,
                 "Réponse de l'annuaire (reconnaissances)").recognitions());
     }
@@ -253,26 +271,12 @@ public final class DirectoryClient {
         if (!partner.matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException("Empreinte de partenaire mal formée");
         }
-        Long cursor = partnerCursors.get(partner);
-        boolean full = cursor == null || !now.get().isBefore(partnerFull.getOrDefault(partner, Instant.MIN)
-                .plus(FULL_READ));
-        Reply response = get("/directory/v1/partners/" + partner + "/entries?since=" + (full ? 0 : cursor),
-                "Lecture des entrées du partenaire");
-        if (response.statusCode() != 200) {
-            throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode()
-                    + " à la lecture des entrées du partenaire");
-        }
-        EntriesResponse body = Json.read(response.body(), EntriesResponse.class,
-                "Réponse de l'annuaire (entrées du partenaire)");
-        if (body.cursor() == null) {
-            partnerCursors.remove(partner);
-        } else {
-            partnerCursors.put(partner, body.cursor());
-        }
-        if (full) {
-            partnerFull.put(partner, now.get());
-        }
-        return withoutNulls(body.entries());
+        String path = "/directory/v1/partners/" + partner + "/entries";
+        Cursor from = resumeFrom(path);
+        Reply response = getSince(path, from, "Lecture des entrées du partenaire");
+        requireOk(response, " à la lecture des entrées du partenaire");
+        return entries(path, from, Json.read(response.body(), EntriesResponse.class,
+                "Réponse de l'annuaire (entrées du partenaire)"));
     }
 
     /**
@@ -303,10 +307,7 @@ public final class DirectoryClient {
         if (response.statusCode() == 404) {
             return Optional.empty();
         }
-        if (response.statusCode() != 200) {
-            throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode()
-                    + " à la lecture de la preuve de fraîcheur");
-        }
+        requireOk(response, " à la lecture de la preuve de fraîcheur");
         return Optional.of(Freshness.fromJson(response.body()));
     }
 
