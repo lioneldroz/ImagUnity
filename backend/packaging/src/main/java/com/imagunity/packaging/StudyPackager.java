@@ -1,6 +1,5 @@
 package com.imagunity.packaging;
 
-import com.github.luben.zstd.ZstdOutputStream;
 import com.imagunity.domain.exam.DicomUids;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
@@ -9,26 +8,18 @@ import com.imagunity.domain.storage.DurableFiles;
 import com.imagunity.domain.storage.FileDigests;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.FileTime;
-import java.security.DigestInputStream;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
-import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Empaquette une étude reçue en un ou plusieurs paquets {@code .tar.zst}.
@@ -51,11 +42,24 @@ public final class StudyPackager {
     private static final System.Logger LOG = System.getLogger(StudyPackager.class.getName());
     private static final String SUFFIX = ".tar.zst";
 
+    /** Ce que les paquets d'une même étude ont en commun. */
+    private record Batch(String groupId, String studyInstanceUid, int partCount, PackageManifest.Totals studyTotals,
+                         Instant createdAt, Path outputDir) {
+
+        Path file(int index) {
+            return outputDir.resolve(groupId + "-" + index + "-of-" + partCount + SUFFIX);
+        }
+
+        PackageManifest manifest(int index, List<PackageManifest.SeriesEntry> series) {
+            return new PackageManifest(PackageManifest.FORMAT, PackageManifest.VERSION, groupId, index, partCount,
+                    studyInstanceUid, createdAt.toString(), studyTotals, series);
+        }
+    }
+
     private final PackagingConfig config;
     private final PartPlanner planner;
     private final Clock clock;
     private final DurableFiles.Flusher flusher;
-    private final JsonMapper mapper = JsonMapper.builder().build();
 
     public StudyPackager(PackagingConfig config) {
         this(config, Clock.systemUTC());
@@ -99,18 +103,18 @@ public final class StudyPackager {
         Files.createDirectories(outputDir);
 
         List<PartPlanner.Part> plan = planner.plan(study.instances());
-        String groupId = UUID.randomUUID().toString();
-        Instant createdAt = clock.instant();
         long studyBytes = 0;
         for (ReceivedInstance instance : study.instances()) {
             studyBytes += Files.size(instance.file());
         }
         PackageManifest.Totals studyTotals = new PackageManifest.Totals(study.instances().size(), studyBytes);
+        Batch batch = new Batch(UUID.randomUUID().toString(), study.studyInstanceUid(), plan.size(), studyTotals,
+                clock.instant(), outputDir);
 
         List<PackagePart> parts = new ArrayList<>();
         try {
             for (int i = 0; i < plan.size(); i++) {
-                parts.add(writePart(study, plan.get(i).instances(), i + 1, plan.size(), groupId, createdAt, studyTotals, outputDir));
+                parts.add(writePart(batch, i + 1, plan.get(i).instances()));
             }
             DurableFiles.forceDirectories(outputDir.toAbsolutePath(), top, flusher);
         } catch (IOException | RuntimeException e) {
@@ -125,55 +129,20 @@ public final class StudyPackager {
         return parts;
     }
 
-    private PackagePart writePart(ReceivedStudy study, List<ReceivedInstance> instances, int index, int count,
-                                  String groupId, Instant createdAt, PackageManifest.Totals studyTotals,
-                                  Path outputDir) throws IOException {
-        Path target = outputDir.resolve(groupId + "-" + index + "-of-" + count + SUFFIX);
-        Path temp = outputDir.resolve(target.getFileName() + ".part");
-        MessageDigest fileDigest = FileDigests.sha256();
-        Map<String, List<PackageManifest.InstanceEntry>> series = new LinkedHashMap<>();
+    private PackagePart writePart(Batch batch, int index, List<ReceivedInstance> instances) throws IOException {
+        Path target = batch.file(index);
+        Path temp = target.resolveSibling(target.getFileName() + ".part");
+        MessageDigest digest = FileDigests.sha256();
         PackageManifest manifest;
         try {
             try (OutputStream file = Files.newOutputStream(temp);
-                 DigestOutputStream digested = new DigestOutputStream(new BufferedOutputStream(file), fileDigest);
-                 ZstdOutputStream zstd = new ZstdOutputStream(digested, config.compressionLevel());
-                 TarArchiveOutputStream tar = new TarArchiveOutputStream(zstd, "UTF-8")) {
-                tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
-                tar.setBigNumberMode(TarArchiveOutputStream.BIGNUMBER_POSIX);
-                FileTime modTime = FileTime.from(createdAt);
-
+                 OutputStream digested = new DigestOutputStream(new BufferedOutputStream(file), digest);
+                 PackageWriter writer = new PackageWriter(digested, config.compressionLevel(), batch.createdAt())) {
                 for (ReceivedInstance instance : instances) {
-                    String path = PackageManifest.entryPath(instance.seriesInstanceUid(), instance.sopInstanceUid());
-                    long size = Files.size(instance.file());
-                    TarArchiveEntry entry = new TarArchiveEntry(path);
-                    entry.setSize(size);
-                    entry.setLastModifiedTime(modTime);
-                    tar.putArchiveEntry(entry);
-                    MessageDigest digest = FileDigests.sha256();
-                    try (InputStream in = new DigestInputStream(Files.newInputStream(instance.file()), digest)) {
-                        if (in.transferTo(tar) != size) {
-                            throw new IOException("Instance modifiée pendant l'empaquetage");
-                        }
-                    }
-                    tar.closeArchiveEntry();
-                    series.computeIfAbsent(instance.seriesInstanceUid(), k -> new ArrayList<>())
-                            .add(new PackageManifest.InstanceEntry(instance.sopInstanceUid(), instance.sopClassUid(),
-                                    instance.transferSyntaxUid(), path, size, FileDigests.hex(digest)));
+                    writer.add(instance);
                 }
-
-                manifest = new PackageManifest(PackageManifest.FORMAT, PackageManifest.VERSION, groupId, index, count,
-                        study.studyInstanceUid(), createdAt.toString(), studyTotals,
-                        series.entrySet().stream()
-                                .map(e -> new PackageManifest.SeriesEntry(e.getKey(), e.getValue()))
-                                .toList());
-                byte[] json = mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest);
-                TarArchiveEntry entry = new TarArchiveEntry(PackageManifest.ENTRY_NAME);
-                entry.setSize(json.length);
-                entry.setLastModifiedTime(modTime);
-                tar.putArchiveEntry(entry);
-                tar.write(json);
-                tar.closeArchiveEntry();
-                tar.finish();
+                manifest = batch.manifest(index, writer.series());
+                writer.finish(manifest);
             }
             // Contenu forcé avant la mise en place : une coupure pourrait sinon laisser un paquet vide sous ce nom.
             flusher.force(temp);
@@ -181,7 +150,7 @@ public final class StudyPackager {
         } finally {
             Files.deleteIfExists(temp);
         }
-        return new PackagePart(target, manifest, Files.size(target), FileDigests.hex(fileDigest));
+        return new PackagePart(target, manifest, Files.size(target), FileDigests.hex(digest));
     }
 
     /** Premier dossier déjà présent en remontant depuis {@code dir} : au-dessous, tout sera créé. */
