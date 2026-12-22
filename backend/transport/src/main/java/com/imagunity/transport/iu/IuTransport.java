@@ -17,8 +17,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.KeyPair;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,7 +34,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -162,23 +159,19 @@ public final class IuTransport implements TransportPort {
     private final Settings settings;
     private final UUID boxId;
     private final HybridKeyPair identity;
-    private final HybridKemKeyPair keys;
     private final IuDirectory directory;
     private final Clock clock;
-    private final Retry retry;
-    private final Retry.Sleeper sleeper;
     private final IuStore store;
     private final IuLink link;
-    private final IuMsgClient messages;
     /** Envoyeurs de morceaux de chaque relais. */
     private final Map<URI, Uploaders> uploaders = new LinkedHashMap<>();
-    private final Map<URI, ReentrantLock> queueLocks = new ConcurrentHashMap<>();
     /** Relais écartés récemment, et jusqu'à quand. */
     private final Map<URI, Instant> unreachable = new ConcurrentHashMap<>();
     private final IuFileDownloader downloader;
     /** Pour un fichier annoncé tôt : un morceau pas encore téléversé est attendu jusqu'à l'expiration du fichier. */
     private final IuFileDownloader patientDownloader;
     private final IuOutbox outbox;
+    private final ReceiveQueues queues;
     private final Listeners listeners = new Listeners();
     /** Envois simultanés. */
     private final Semaphore sending;
@@ -192,8 +185,7 @@ public final class IuTransport implements TransportPort {
     private final Set<Long> delivering = ConcurrentHashMap.newKeySet();
     /** Fichiers envoyés dont le retrait des relais a été demandé, à faire dès la fin de leur envoi. */
     private final Set<Long> discarding = ConcurrentHashMap.newKeySet();
-    private final List<IuMailbox> mailboxes = new CopyOnWriteArrayList<>();
-    private final List<Thread> starters = new CopyOnWriteArrayList<>();
+    private final List<Thread> background = new CopyOnWriteArrayList<>();
     /** Messages déjà remis (même message déposé sur plusieurs relais) : identifiant → réception. */
     private final LinkedHashMap<String, Instant> delivered = new LinkedHashMap<>();
     private volatile boolean started;
@@ -207,14 +199,11 @@ public final class IuTransport implements TransportPort {
         this.settings = settings;
         this.boxId = boxId;
         this.identity = identity;
-        this.keys = keys;
         this.directory = directory;
         this.clock = clock;
-        this.retry = retry;
-        this.sleeper = retry.sleeper();
         this.store = new IuStore(settings.stateDir());
         this.link = new IuLink(settings.stateDir());
-        this.messages = new IuMsgClient(http, clock);
+        IuMsgClient messages = new IuMsgClient(http, clock);
         for (URI relay : settings.relays()) {
             IuFileClient client = new IuFileClient(relay, http, clock);
             uploaders.put(relay, new Uploaders(new IuFileUploader(client, boxId, identity, clock, retry),
@@ -225,6 +214,9 @@ public final class IuTransport implements TransportPort {
         this.patientDownloader = new IuFileDownloader(http, clock, retry.withPatience(settings.ttl()));
         this.outbox = new IuOutbox(store, messages, boxId, identity, this::addressesOf, clock,
                 settings.keepState(), id -> !directory.partnerRelays(id).isEmpty());
+        this.queues = new ReceiveQueues(settings.relays(), store, messages, boxId, identity, retry,
+                queue -> new IuMailbox(messages, queue, keys, boxId,
+                        id -> directory.partner(id).map(IuDirectory.Partner::signingKey), this::onMessage, clock));
         // Équitable : les paquets partent dans l'ordre où ils sont confiés (les prioritaires d'abord).
         this.sending = new Semaphore(settings.parallel(), true);
         this.receptions = new Places(settings.parallel());
@@ -241,13 +233,10 @@ public final class IuTransport implements TransportPort {
         }
         started = true;
         forgetOld();
-        starters.add(repeat("iu-nettoyage", cleanupEvery, this::forgetOld));
+        background.add(repeat("iu-nettoyage", cleanupEvery, this::forgetOld));
         redeliver(false); // messages acquittés, mais pas encore traités à l'arrêt de la box
-        starters.add(repeat("iu-remise", redeliverEvery, () -> redeliver(true)));
+        background.add(repeat("iu-remise", redeliverEvery, () -> redeliver(true)));
         outbox.start();
-        for (URI relay : settings.relays()) {
-            starters.add(Thread.ofVirtual().name("iu-démarrage").start(() -> startMailbox(relay)));
-        }
         for (IuStore.Outgoing outgoing : store.outgoing()) {
             if (!outgoing.announced()) {
                 launchUpload(outgoing);
@@ -258,103 +247,8 @@ public final class IuTransport implements TransportPort {
                 transfers.launch(incoming.fileId(), () -> download(incoming));
             }
         }
-    }
-
-    private void startMailbox(URI relay) {
-        Backoff backoff = new Backoff(Backoff.MAX);
-        while (!closed) {
-            try {
-                IuMailbox box = new IuMailbox(messages, queue(relay, true), keys, boxId,
-                        id -> directory.partner(id).map(IuDirectory.Partner::signingKey), this::onMessage, clock);
-                if (closed) {
-                    return;
-                }
-                mailboxes.add(box);
-                box.start(sleeper);
-                LOG.log(Level.INFO, "Relève de la file IU-T sur {0}", relay);
-                return;
-            } catch (RuntimeException e) {
-                // TransportException, mais aussi réponse illisible du relais (JSON invalide derrière un proxy) ou
-                // erreur du registre local : sans nouvel essai, la file de ce relais ne serait plus relevée avant le
-                // redémarrage de la box.
-                LOG.log(Level.WARNING, "File IU-T sur {0} indisponible, nouvel essai : {1}", relay, e.getMessage());
-                try {
-                    sleeper.sleep(backoff.next());
-                } catch (InterruptedException interrupted) {
-                    return;
-                }
-            }
-        }
-    }
-
-    /**
-     * File de réception de cette box : créée sur le relais au premier appel, puis relue.
-     *
-     * <p>Elle est créée avec l'identifiant de dépôt réservé par la box ({@link #contactAddress()}), que son entrée
-     * d'annuaire publie. Si le relais le refuse parce que l'entrée en publie un autre, ou aucun (box enrôlée avant de
-     * passer à IU-T), la file est créée avec un identifiant tiré par le relais : la demande d'enrôlement suivante porte
-     * alors cette adresse, à faire signer par le responsable.
-     *
-     * @param patient réessayer longuement sur coupure ; sinon un seul essai
-     */
-    private IuMailbox.Queue queue(URI relay, boolean patient) {
-        // Un verrou par relais : un relais injoignable au démarrage ne retient pas la création des autres files.
-        ReentrantLock lock = queueLock(relay);
-        lock.lock();
-        try {
-            return queueLocked(relay, patient);
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    private ReentrantLock queueLock(URI relay) {
-        return queueLocks.computeIfAbsent(relay, r -> new ReentrantLock());
-    }
-
-    private IuMailbox.Queue queueLocked(URI relay, boolean patient) {
-        Optional<IuMailbox.Queue> existing = store.queue(relay);
-        if (existing.isPresent()) {
-            return existing.get();
-        }
-        IuMailbox.Queue created;
-        try {
-            created = createQueue(relay, patient, reservedSendId(relay));
-        } catch (RelayRefusedException e) {
-            if (e.status() != 409) {
-                throw e;
-            }
-            LOG.log(Level.WARNING, "Adresse réservée non publiée dans l''entrée de la box ({0}) : file créée avec un "
-                    + "identifiant tiré par le relais, entrée à faire réémettre", e.getMessage());
-            created = createQueue(relay, patient, null);
-        }
-        store.saveQueue(created);
-        LOG.log(Level.INFO, "File de réception IU-T créée : {0}", created.address());
-        return created;
-    }
-
-    private IuMailbox.Queue createQueue(URI relay, boolean patient, String sendId) {
-        // Tirée une fois pour toutes les tentatives : une création dont la réponse s'est perdue est retrouvée.
-        KeyPair key = CapabilityKeys.generate();
-        Retry.Call<IuMailbox.Queue> create = () -> IuMailbox.create(messages, relay, boxId, identity, sendId, key);
-        if (patient) {
-            return retry.run("Création de la file de réception", create);
-        }
-        try {
-            return create.call();
-        } catch (IOException e) {
-            throw new TransportException("Relais injoignable : " + e.getMessage(), e);
-        }
-    }
-
-    private synchronized String reservedSendId(URI relay) {
-        return store.reservedSendId(relay, relay.equals(settings.relay())).orElseGet(() -> {
-            byte[] id = new byte[32];
-            new SecureRandom().nextBytes(id);
-            String sendId = Codec.base64Url(id);
-            store.saveReservedSendId(relay, sendId);
-            return sendId;
-        });
+        // En dernier : un fichier accepté dès les premiers messages ne doit pas être pris aussi pour une reprise.
+        queues.start();
     }
 
     // --- Appairage ---
@@ -371,7 +265,7 @@ public final class IuTransport implements TransportPort {
      */
     @Override
     public String contactAddress() {
-        return address(settings.relay());
+        return queues.address(settings.relay());
     }
 
     /**
@@ -380,30 +274,7 @@ public final class IuTransport implements TransportPort {
      */
     @Override
     public Map<String, String> contactAddresses() {
-        Map<String, String> addresses = new LinkedHashMap<>();
-        for (int i = 0; i < settings.relays().size(); i++) {
-            addresses.put(i == 0 ? ADDRESS_KIND : ADDRESS_KIND + "-" + (i + 1), address(settings.relays().get(i)));
-        }
-        return addresses;
-    }
-
-    private String address(URI relay) {
-        // File en cours de création (relais injoignable : nouvelles tentatives pendant plusieurs minutes) : l'adresse
-        // réservée, sans attendre. La demande d'enrôlement ne reste pas bloquée derrière un relais absent.
-        ReentrantLock lock = queueLock(relay);
-        if (!lock.tryLock()) {
-            return store.queue(relay).map(q -> q.address().toString())
-                    .orElseGet(() -> new QueueAddress(relay, reservedSendId(relay)).toString());
-        }
-        try {
-            return queueLocked(relay, false).address().toString();
-        } catch (TransportException e) {
-            LOG.log(Level.INFO, "File IU-T sur {0} pas encore créée ({1}) : adresse réservée publiée", relay,
-                    e.getMessage());
-            return new QueueAddress(relay, reservedSendId(relay)).toString();
-        } finally {
-            lock.unlock();
-        }
+        return queues.addresses();
     }
 
     @Override
@@ -1140,8 +1011,8 @@ public final class IuTransport implements TransportPort {
         transfers.closing();
         // Chaque fil est attendu : une fois fermé, le transport n'écrit plus dans son dossier d'état.
         outbox.close();
-        Threads.stop(starters, Threads.STOP_WAIT); // avant les relèves : plus aucune ne s'ajoute ensuite
-        mailboxes.forEach(IuMailbox::close);
+        Threads.stop(background, Threads.STOP_WAIT);
+        queues.close();
         transfers.stop();
     }
 }
