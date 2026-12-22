@@ -12,7 +12,7 @@ Content-Type: multipart/related; type="application/dicom"; boundary=…
 Authorization: Basic …                  compte DICOMweb de la box
 ```
 
-- `{AET}` est la **destination DICOM**, comme l'AE Title appelé en C-STORE. Une route fixe (`IU_TO_B`) désigne un partenaire. La destination de routage (`IU_AUTO`) applique les [règles de routage par champ DICOM](routage-dicom.md).
+- `{AET}` est la **destination DICOM**, comme l'AE Title appelé en C-STORE. Les partenaires sont choisis par les routes sortantes de la [configuration centralisée, § 11](configuration-centralisee.md#11-nœuds-et-routes-dicom).
 - Chaque partie est une instance **DICOM Part 10** (`application/dicom`). Les formes « métadonnées JSON/XML + données binaires » de STOW-RS ne sont pas prises en charge : réponse 415.
 - Le corps est lu **en flux** : les instances ne passent pas par la mémoire, et le délimiteur peut se trouver n'importe où dans les lectures.
 

@@ -77,8 +77,8 @@ final class InstanceIntake {
             }
             List<ReceivedInstance> placed = place(calledAet, destinations, temp, studyUid, seriesUid, cuid, iuid,
                     tsuid);
-            // Toutes les copies sont en place : l'instance est rattachée à l'étude de chaque partenaire. Avant, un échec
-            // de copie aurait laissé partir l'instance vers les premiers partenaires, refusée pourtant au PACS.
+            // Toutes les copies sont en place : l'instance est rattachée à l'étude de chaque partenaire. Avant, un
+            // échec de copie aurait laissé partir l'instance vers les premiers partenaires, refusée pourtant au PACS.
             for (int i = 0; i < destinations.size(); i++) {
                 assembler.add(calledAet, destinations.get(i), source, studyUid, placed.get(i));
             }

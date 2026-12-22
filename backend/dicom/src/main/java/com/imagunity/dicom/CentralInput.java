@@ -6,9 +6,9 @@ import org.dcm4che3.data.Attributes;
 
 /**
  * Entrée DICOM décrite par la configuration centralisée : sources admises, AET appelés acceptés, et routes d'une
- * source vers des box. Quand elle est présente, elle remplace les émetteurs autorisés, les destinations et le routage
- * de la configuration locale. Elle est lue une fois par association et une fois par instance, puis transmise :
- * un changement s'applique sans redémarrage, et une instance est contrôlée et routée par une même version.
+ * source vers des box. C'est leur seule source : tant qu'elle est absente, l'entrée refuse tout. Elle est lue une fois
+ * par association et une fois par instance, puis transmise : un changement s'applique sans redémarrage, et une instance
+ * est contrôlée et routée par une même version.
  */
 public interface CentralInput {
 
