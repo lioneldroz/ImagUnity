@@ -258,7 +258,7 @@ public final class IuTransport implements TransportPort {
     }
 
     private void startMailbox(URI relay) {
-        Duration pause = Duration.ofSeconds(1);
+        Backoff backoff = new Backoff(Backoff.MAX);
         while (!closed) {
             try {
                 IuMailbox box = new IuMailbox(messages, queue(relay, true), keys, boxId,
@@ -276,12 +276,10 @@ public final class IuTransport implements TransportPort {
                 // redémarrage de la box.
                 LOG.log(Level.WARNING, "File IU-T sur {0} indisponible, nouvel essai : {1}", relay, e.getMessage());
                 try {
-                    sleeper.sleep(pause);
+                    sleeper.sleep(backoff.next());
                 } catch (InterruptedException interrupted) {
                     return;
                 }
-                pause = pause.multipliedBy(2).compareTo(IuOutbox.MAX_PAUSE) > 0 ? IuOutbox.MAX_PAUSE
-                        : pause.multipliedBy(2);
             }
         }
     }

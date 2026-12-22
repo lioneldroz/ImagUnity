@@ -40,7 +40,6 @@ import java.util.function.Function;
 final class IuOutbox implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(IuOutbox.class.getName());
-    static final Duration MAX_PAUSE = Duration.ofSeconds(30);
 
     private final IuStore store;
     private final IuMsgClient client;
@@ -204,7 +203,7 @@ final class IuOutbox implements AutoCloseable {
     void start() {
         running = true;
         sender = Thread.ofVirtual().name("iu-envoi").start(() -> {
-            Duration pause = Duration.ofSeconds(1);
+            Backoff backoff = new Backoff(Backoff.MAX);
             while (running) {
                 boolean done;
                 try {
@@ -215,11 +214,10 @@ final class IuOutbox implements AutoCloseable {
                 }
                 try {
                     if (done) {
-                        pause = Duration.ofSeconds(1);
-                        signal.tryAcquire(MAX_PAUSE.toMillis(), TimeUnit.MILLISECONDS);
+                        backoff.reset();
+                        signal.tryAcquire(Backoff.MAX.toMillis(), TimeUnit.MILLISECONDS);
                     } else {
-                        signal.tryAcquire(pause.toMillis(), TimeUnit.MILLISECONDS);
-                        pause = pause.multipliedBy(2).compareTo(MAX_PAUSE) > 0 ? MAX_PAUSE : pause.multipliedBy(2);
+                        signal.tryAcquire(backoff.next().toMillis(), TimeUnit.MILLISECONDS);
                     }
                     signal.drainPermits();
                 } catch (InterruptedException e) {

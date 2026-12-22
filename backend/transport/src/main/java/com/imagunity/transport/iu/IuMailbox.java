@@ -197,11 +197,11 @@ public final class IuMailbox implements AutoCloseable {
     public void start(Retry.Sleeper sleeper) {
         running = true;
         poller = Thread.ofVirtual().name("iu-relève").start(() -> {
-            Duration pause = Duration.ofSeconds(1);
+            Backoff backoff = new Backoff(Backoff.MAX);
             while (!Thread.currentThread().isInterrupted() && running) {
                 try {
                     pollOnce(Duration.ofSeconds(30));
-                    pause = Duration.ofSeconds(1);
+                    backoff.reset();
                     if (onlyHeld) {
                         // Lot entièrement gardé pour plus tard : le relais le rendrait aussitôt, sans attente.
                         try {
@@ -213,12 +213,10 @@ public final class IuMailbox implements AutoCloseable {
                 } catch (IOException | RuntimeException e) {
                     LOG.log(Level.WARNING, "Relève de la file impossible, nouvel essai : {0}", e.getMessage());
                     try {
-                        sleeper.sleep(pause);
+                        sleeper.sleep(backoff.next());
                     } catch (InterruptedException interrupted) {
                         return;
                     }
-                    pause = pause.multipliedBy(2).compareTo(Duration.ofSeconds(30)) > 0 ? Duration.ofSeconds(30)
-                            : pause.multipliedBy(2);
                 }
             }
         });

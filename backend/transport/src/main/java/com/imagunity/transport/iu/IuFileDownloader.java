@@ -145,7 +145,7 @@ public final class IuFileDownloader {
         if (description.expiresAt().isBefore(giveUp)) {
             giveUp = description.expiresAt();
         }
-        Duration delay = Duration.ofSeconds(1);
+        Backoff backoff = new Backoff(retry.maxDelay());
         RuntimeException refused = null;
         Exception failure = null;
         while (true) {
@@ -192,6 +192,7 @@ public final class IuFileDownloader {
             // Morceau pas encore téléversé (émetteur arrêté, peut-être pour des heures) ou relais injoignable : les
             // autres réceptions passent. L'attente continue sans place ; un seul morceau peut alors arriver en plus.
             turn.release();
+            Duration delay = backoff.next();
             try {
                 retry.sleeper().sleep(delay);
             } catch (InterruptedException e) {
@@ -199,7 +200,6 @@ public final class IuFileDownloader {
                 throw new TransportException("Téléchargement du morceau " + chunk.index() + " interrompu", e);
             }
             waited = waited.plus(delay);
-            delay = delay.multipliedBy(2).compareTo(retry.maxDelay()) > 0 ? retry.maxDelay() : delay.multipliedBy(2);
         }
     }
 

@@ -34,7 +34,7 @@ public record Retry(Duration patience, Duration maxDelay, Sleeper sleeper) {
 
     public <T> T run(String what, Call<T> call) {
         Duration waited = Duration.ZERO;
-        Duration delay = Duration.ofSeconds(1);
+        Backoff backoff = new Backoff(maxDelay);
         while (true) {
             Exception failure;
             try {
@@ -50,6 +50,7 @@ public record Retry(Duration patience, Duration maxDelay, Sleeper sleeper) {
             if (waited.compareTo(patience) >= 0) {
                 throw new TransportException(what + " impossible : " + reason(failure), failure);
             }
+            Duration delay = backoff.next();
             try {
                 sleeper.sleep(delay);
             } catch (InterruptedException e) {
@@ -57,7 +58,6 @@ public record Retry(Duration patience, Duration maxDelay, Sleeper sleeper) {
                 throw new TransportException(what + " interrompu", e);
             }
             waited = waited.plus(delay);
-            delay = delay.multipliedBy(2).compareTo(maxDelay) > 0 ? maxDelay : delay.multipliedBy(2);
         }
     }
 
