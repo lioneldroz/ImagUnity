@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.tool;
 
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
