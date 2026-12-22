@@ -12,6 +12,7 @@ import java.util.function.IntSupplier;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Entrées et preuves de fraîcheur relayées des partenaires, désignés par l'empreinte de leur clé. */
 @Repository
@@ -51,11 +52,15 @@ public class PartnerStore {
     }
 
     /**
-     * Retient l'entrée relayée d'une box de partenaire, si elle est plus récente que celle déjà gardée.
+     * Retient l'entrée relayée d'une box de partenaire, si elle est plus récente que celle déjà gardée. Comme pour les entrées de
+     * l'organisation, le verrou des publications est pris avant de tirer le numéro d'ordre : les numéros deviennent
+     * visibles dans l'ordre (voir {@code V9__verrou_publication}).
      *
      * @return vrai si elle a été retenue
      */
-    boolean saveEntry(String partner, UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
+    @Transactional
+    public boolean saveEntry(String partner, UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
+        jdbc.sql("SELECT id FROM publication_lock WHERE id = 1 FOR UPDATE").query(Integer.class).single();
         return insertOrUpdate("SELECT COUNT(*) FROM partner_entry WHERE partner_fingerprint = ? AND box_id = ?",
                 List.of(partner, boxId),
                 () -> jdbc.sql("INSERT INTO partner_entry (partner_fingerprint, box_id, serial, document, fetched_at, "

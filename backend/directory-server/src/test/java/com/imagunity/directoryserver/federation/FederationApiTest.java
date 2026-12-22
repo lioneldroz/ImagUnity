@@ -22,6 +22,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,6 +31,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -223,7 +227,7 @@ class FederationApiTest {
         boolean[] down = {true};
         PartnerStore failing = new PartnerStore(database) {
             @Override
-            boolean saveEntry(String partner, UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
+            public boolean saveEntry(String partner, UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
                 if (down[0] && boxId.equals(box)) {
                     throw new IllegalStateException("base indisponible");
                 }
@@ -245,5 +249,22 @@ class FederationApiTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void aRelayedEntryWaitsForThePublicationLock() throws Exception {
+        String partner = "verrou-" + UUID.randomUUID();
+        UUID box = UUID.randomUUID();
+        SignedDocument entry = entryOfB(box, 1);
+        FutureTask<Boolean> saving = new FutureTask<>(() -> store.saveEntry(partner, box, 1, entry, Instant.now()));
+        try (Connection publication = database.getConnection()) {
+            publication.setAutoCommit(false);
+            publication.createStatement().executeQuery("SELECT id FROM publication_lock WHERE id = 1 FOR UPDATE");
+            Thread.ofVirtual().start(saving);
+            assertThatThrownBy(() -> saving.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            publication.rollback();
+        }
+        assertThat(saving.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(store.entries(partner)).containsExactly(entry);
     }
 }
