@@ -13,17 +13,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.GeneralSecurityException;
-import java.security.KeyPair;
 import java.util.Arrays;
-import java.util.Base64;
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
-import javax.crypto.DecapsulateException;
-import javax.crypto.KDF;
 import javax.crypto.KEM;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.HKDFParameterSpec;
 
 /**
  * Fichiers chiffrés pour une box destinataire (suite {@code IU1}) : seule la box qui détient les clés privées de
@@ -100,14 +95,12 @@ public final class SealedFiles {
         boolean done = false;
         try (created; InputStream in = new BufferedInputStream(Files.newInputStream(plain));
              OutputStream out = new BufferedOutputStream(created)) {
-            KEM.Encapsulated x25519 = KEM.getInstance("DHKEM").newEncapsulator(recipient.x25519()).encapsulate();
-            KEM.Encapsulated mlKem = KEM.getInstance("ML-KEM").newEncapsulator(recipient.mlKem768()).encapsulate();
+            HybridKem.Encapsulated kem = HybridKem.encapsulate(recipient);
             Header header = new Header(Suite.ID, recipient.fingerprint(), name,
-                    Base64.getEncoder().encodeToString(x25519.encapsulation()),
-                    Base64.getEncoder().encodeToString(mlKem.encapsulation()), chunkSize);
+                    kem.x25519(), kem.mlKem768(), chunkSize);
             byte[] prefix = prefix(Json.write(header).getBytes(StandardCharsets.UTF_8));
             byte[] headerDigest = Digests.sha256(prefix);
-            SecretKey key = derive(mlKem.key(), x25519.key(), headerDigest);
+            SecretKey key = kem.secrets().aesKey(CONTEXT, headerDigest);
             out.write(prefix);
             for (long i = 0; i < chunks; i++) {
                 int length = (int) Math.min(chunkSize, size - i * chunkSize);
@@ -171,8 +164,8 @@ public final class SealedFiles {
                 throw new DirectoryException("Taille de bloc invalide : " + chunkSize);
             }
             byte[] headerDigest = Digests.sha256(prefix(headerBytes));
-            SecretKey key = derive(decapsulate("ML-KEM", keys.mlKem768(), header.mlKem768()),
-                    decapsulate("DHKEM", keys.x25519(), header.x25519()), headerDigest);
+            SecretKey key = HybridKem.decapsulate(keys, header.x25519(), header.mlKem768())
+                    .aesKey(CONTEXT, headerDigest);
             long payload = size - (MAGIC.length + 1 + 4 + headerLength);
             long full = (long) chunkSize + TAG_BYTES;
             long chunks = Math.max(1, (payload + full - 1) / full);
@@ -200,30 +193,6 @@ public final class SealedFiles {
                 Files.deleteIfExists(plain);
             }
         }
-    }
-
-    private static SecretKey decapsulate(String algorithm, KeyPair pair, String encapsulation)
-            throws GeneralSecurityException {
-        byte[] bytes;
-        try {
-            bytes = Base64.getDecoder().decode(encapsulation == null ? "" : encapsulation);
-        } catch (IllegalArgumentException e) {
-            throw new DirectoryException("Encapsulation " + algorithm + " illisible", e);
-        }
-        try {
-            return KEM.getInstance(algorithm).newDecapsulator(pair.getPrivate()).decapsulate(bytes);
-        } catch (DecapsulateException e) {
-            throw new DirectoryException("Encapsulation " + algorithm + " invalide", e);
-        }
-    }
-
-    /** Clé AES-256 : HKDF-SHA256 des deux secrets, avec l'empreinte de l'en-tête en contexte. */
-    private static SecretKey derive(SecretKey mlKem, SecretKey x25519, byte[] headerDigest)
-            throws GeneralSecurityException {
-        byte[] context = ByteBuffer.allocate(CONTEXT.length() + headerDigest.length)
-                .put(CONTEXT.getBytes(StandardCharsets.US_ASCII)).put(headerDigest).array();
-        return KDF.getInstance("HKDF-SHA256").deriveKey("AES",
-                HKDFParameterSpec.ofExtract().addIKM(mlKem).addIKM(x25519).thenExpand(context, 32));
     }
 
     private static byte[] gcm(int mode, SecretKey key, long index, byte[] headerDigest, boolean last, byte[] data)

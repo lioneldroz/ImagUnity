@@ -1,23 +1,19 @@
 package com.imagunity.protocol;
 
 import com.imagunity.directory.Digests;
+import com.imagunity.directory.DirectoryException;
+import com.imagunity.directory.HybridKem;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKemPublicKey;
 import com.imagunity.directory.Suite;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.KeyPair;
 import java.util.Arrays;
-import java.util.Base64;
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
-import javax.crypto.DecapsulateException;
-import javax.crypto.KDF;
-import javax.crypto.KEM;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.HKDFParameterSpec;
 
 /**
  * Enveloppe d'un message IU-MSG (spécification § 8.4) : contenu chiffré pour la box destinataire, avec la construction
@@ -69,14 +65,12 @@ public final class MessageEnvelope {
     /** Chiffre un contenu déjà mis en forme (longueur, contenu, bourrage) ; les tests y passent des formes invalides. */
     static byte[] sealPadded(byte[] padded, HybridKemPublicKey recipient) {
         try {
-            KEM.Encapsulated x25519 = KEM.getInstance("DHKEM").newEncapsulator(recipient.x25519()).encapsulate();
-            KEM.Encapsulated mlKem = KEM.getInstance("ML-KEM").newEncapsulator(recipient.mlKem768()).encapsulate();
-            Header header = new Header(Suite.ID, recipient.fingerprint(),
-                    Base64.getEncoder().encodeToString(x25519.encapsulation()),
-                    Base64.getEncoder().encodeToString(mlKem.encapsulation()));
+            HybridKem.Encapsulated kem = HybridKem.encapsulate(recipient);
+            Header header = new Header(Suite.ID, recipient.fingerprint(), kem.x25519(), kem.mlKem768());
             byte[] prefix = prefix(Codec.utf8(Codec.toJson(header)));
-            SecretKey key = derive(mlKem.key(), x25519.key(), Digests.sha256(prefix));
-            byte[] sealed = gcm(Cipher.ENCRYPT_MODE, key, Digests.sha256(prefix), padded);
+            byte[] headerDigest = Digests.sha256(prefix);
+            SecretKey key = kem.secrets().aesKey(CONTEXT, headerDigest);
+            byte[] sealed = gcm(Cipher.ENCRYPT_MODE, key, headerDigest, padded);
             return ByteBuffer.allocate(prefix.length + sealed.length).put(prefix).put(sealed).array();
         } catch (GeneralSecurityException e) {
             throw new ProtocolException("Chiffrement du message impossible : " + e.getMessage(), e);
@@ -112,13 +106,13 @@ public final class MessageEnvelope {
         if (!keys.publicKey().fingerprint().equals(header.recipient())) {
             throw new ProtocolException("Message chiffré pour une autre box");
         }
-        byte[] prefix = prefix(headerBytes);
+        byte[] headerDigest = Digests.sha256(prefix(headerBytes));
         byte[] sealed = new byte[in.remaining()];
         in.get(sealed);
         try {
-            SecretKey key = derive(decapsulate("ML-KEM", keys.mlKem768(), header.mlKem768()),
-                    decapsulate("DHKEM", keys.x25519(), header.x25519()), Digests.sha256(prefix));
-            byte[] padded = gcm(Cipher.DECRYPT_MODE, key, Digests.sha256(prefix), sealed);
+            SecretKey key = HybridKem.decapsulate(keys, header.x25519(), header.mlKem768())
+                    .aesKey(CONTEXT, headerDigest);
+            byte[] padded = gcm(Cipher.DECRYPT_MODE, key, headerDigest, sealed);
             // Moins de 4 octets : pas de longueur à lire. Le chiffrement authentifié ne prouve pas l'expéditeur (sa
             // clé éphémère n'est pas une signature) : n'importe qui peut sceller ce contenu pour cette box.
             if (padded.length < 4) {
@@ -129,6 +123,8 @@ public final class MessageEnvelope {
                 throw new ProtocolException("Longueur de message invalide");
             }
             return Arrays.copyOfRange(padded, 4, 4 + length);
+        } catch (DirectoryException e) {
+            throw new ProtocolException(e.getMessage(), e);
         } catch (AEADBadTagException e) {
             throw new ProtocolException("Message altéré, ou clé de chiffrement différente", e);
         } catch (GeneralSecurityException e) {
@@ -143,24 +139,6 @@ public final class MessageEnvelope {
             }
         }
         throw new ProtocolException("Message trop long");
-    }
-
-    private static SecretKey decapsulate(String algorithm, KeyPair pair, String encapsulation)
-            throws GeneralSecurityException {
-        try {
-            return KEM.getInstance(algorithm).newDecapsulator(pair.getPrivate())
-                    .decapsulate(Base64.getDecoder().decode(encapsulation == null ? "" : encapsulation));
-        } catch (DecapsulateException | IllegalArgumentException e) {
-            throw new ProtocolException("Encapsulation " + algorithm + " invalide", e);
-        }
-    }
-
-    private static SecretKey derive(SecretKey mlKem, SecretKey x25519, byte[] headerDigest)
-            throws GeneralSecurityException {
-        byte[] context = ByteBuffer.allocate(CONTEXT.length() + headerDigest.length)
-                .put(CONTEXT.getBytes(StandardCharsets.US_ASCII)).put(headerDigest).array();
-        return KDF.getInstance("HKDF-SHA256").deriveKey("AES",
-                HKDFParameterSpec.ofExtract().addIKM(mlKem).addIKM(x25519).thenExpand(context, 32));
     }
 
     /** Clé à usage unique : nonce nul ; l'empreinte de l'en-tête est en données associées. */
