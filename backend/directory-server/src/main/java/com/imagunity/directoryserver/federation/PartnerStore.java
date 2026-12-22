@@ -5,10 +5,10 @@ import static com.imagunity.directoryserver.common.Times.utc;
 import com.imagunity.directory.Freshness;
 import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -25,16 +25,24 @@ public class PartnerStore {
 
     /** Retient la preuve de fraîcheur relayée d'un partenaire, si elle est plus récente que la précédente. */
     void saveFreshness(String partner, Freshness freshness, Instant issuedAt, Instant fetchedAt) {
-        Optional<OffsetDateTime> stored = jdbc
-                .sql("SELECT issued_at FROM partner_freshness WHERE partner_fingerprint = ?").param(partner).query(OffsetDateTime.class).optional();
-        if (stored.isEmpty()) {
-            jdbc.sql("INSERT INTO partner_freshness (partner_fingerprint, freshness, issued_at, fetched_at) "
-                    + "VALUES (?, ?, ?, ?)").params(partner, freshness.toJson(), utc(issuedAt), utc(fetchedAt)).update();
-        } else if (stored.get().toInstant().isBefore(issuedAt)) {
-            jdbc.sql("UPDATE partner_freshness SET freshness = ?, issued_at = ?, fetched_at = ? WHERE "
-                    + "partner_fingerprint = ?").params(freshness.toJson(), utc(issuedAt), utc(fetchedAt), partner)
-                    .update();
-        }
+        insertOrUpdate("SELECT COUNT(*) FROM partner_freshness WHERE partner_fingerprint = ?", List.of(partner),
+                () -> jdbc.sql("INSERT INTO partner_freshness (partner_fingerprint, freshness, issued_at, fetched_at) "
+                                + "VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+                        .params(partner, freshness.toJson(), utc(issuedAt), utc(fetchedAt)).update(),
+                () -> jdbc.sql("UPDATE partner_freshness SET freshness = ?, issued_at = ?, fetched_at = ? "
+                                + "WHERE partner_fingerprint = ? AND issued_at < ?")
+                        .params(freshness.toJson(), utc(issuedAt), utc(fetchedAt), partner, utc(issuedAt)).update());
+    }
+
+    /**
+     * Ajoute une ligne, ou la remplace si elle existe. Une autre instance du service peut l'ajouter ou la changer entre
+     * les deux : l'ajout ne fait alors rien, et la mise à jour porte elle-même la condition « plus récente ».
+     *
+     * @return vrai si la ligne a été écrite
+     */
+    private boolean insertOrUpdate(String count, List<?> key, IntSupplier insert, IntSupplier update) {
+        boolean absent = jdbc.sql(count).params(key).query(Integer.class).single() == 0;
+        return absent && insert.getAsInt() > 0 || update.getAsInt() > 0;
     }
 
     Optional<Freshness> freshness(String partner) {
@@ -42,23 +50,21 @@ public class PartnerStore {
                 .query(String.class).optional().map(Freshness::fromJson);
     }
 
-    /** Retient l'entrée relayée d'une box de partenaire, si elle est plus récente que celle déjà gardée. */
+    /**
+     * Retient l'entrée relayée d'une box de partenaire, si elle est plus récente que celle déjà gardée.
+     *
+     * @return vrai si elle a été retenue
+     */
     boolean saveEntry(String partner, UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
-        Optional<Long> stored = jdbc
-                .sql("SELECT serial FROM partner_entry WHERE partner_fingerprint = ? AND box_id = ?").params(partner, boxId).query(Long.class).optional();
-        if (stored.isEmpty()) {
-            jdbc.sql("INSERT INTO partner_entry (partner_fingerprint, box_id, serial, document, fetched_at, seq) "
-                            + "VALUES (?, ?, ?, ?, ?, nextval('directory_seq'))")
-                    .params(partner, boxId, serial, document.toJson(), utc(fetchedAt)).update();
-            return true;
-        }
-        if (serial <= stored.get()) {
-            return false;
-        }
-        jdbc.sql("UPDATE partner_entry SET serial = ?, document = ?, fetched_at = ?, seq = nextval('directory_seq') "
-                + "WHERE partner_fingerprint = ? "
-                + "AND box_id = ?").params(serial, document.toJson(), utc(fetchedAt), partner, boxId).update();
-        return true;
+        return insertOrUpdate("SELECT COUNT(*) FROM partner_entry WHERE partner_fingerprint = ? AND box_id = ?",
+                List.of(partner, boxId),
+                () -> jdbc.sql("INSERT INTO partner_entry (partner_fingerprint, box_id, serial, document, fetched_at, "
+                                + "seq) VALUES (?, ?, ?, ?, ?, nextval('directory_seq')) ON CONFLICT DO NOTHING")
+                        .params(partner, boxId, serial, document.toJson(), utc(fetchedAt)).update(),
+                () -> jdbc.sql("UPDATE partner_entry SET serial = ?, document = ?, fetched_at = ?, "
+                                + "seq = nextval('directory_seq') WHERE partner_fingerprint = ? AND box_id = ? "
+                                + "AND serial < ?")
+                        .params(serial, document.toJson(), utc(fetchedAt), partner, boxId, serial).update());
     }
 
     /** Curseur courant des entrées relayées d'un partenaire (0 sans entrée). */
