@@ -4,30 +4,20 @@ import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
-import com.imagunity.directory.Recognition;
 import com.imagunity.directory.RecognitionVerifier;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 import javax.sql.DataSource;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Câblage du relais : clé du responsable épinglée, vue locale de l'annuaire et sa synchronisation, stockage des
- * morceaux (IU-FILE) et des files de messages (IU-MSG), vérification des requêtes, purge périodique.
+ * Assemblage du relais : clé du responsable épinglée, vue locale de l'annuaire, stockage des morceaux (IU-FILE) et des
+ * files de messages (IU-MSG), vérification des requêtes, purge.
  */
 @Configuration(proxyBeanMethods = false)
 class RelayConfiguration {
@@ -62,44 +52,12 @@ class RelayConfiguration {
 
     @Bean
     LocalDirectory localDirectory(KeyFiles.OrganizationPublicKey key, RelayDirectoryStore store, Clock clock,
-            @Value("${imagunity.relay.directory.freshness-max-age:48h}")
-            Duration freshnessMaxAge) {
+                                 RelayProperties properties) {
         // Fédération : les box des organisations reconnues par le responsable peuvent déposer des messages dans les
         // files des box locales couvertes par l'accord (et rien d'autre).
         return new LocalDirectory(new EntryVerifier(key.organization(), key.key(), store, clock), store, clock)
                 .federate(new RecognitionVerifier(key.organization(), key.key(), store), store)
-                .checkFreshness(key.organization(), key.key(), freshnessMaxAge);
-    }
-
-    /**
-     * Une lecture de l'annuaire : entrées de l'organisation, reconnaissances, entrées des partenaires. Une erreur
-     * imprévue est journalisée sans sortir de la tâche planifiée, qui s'arrêterait sinon pour de bon.
-     */
-    static void synchronize(LocalDirectory directory, DirectoryClient client) {
-        try {
-            client.reading(() -> read(directory, client));
-        } catch (RuntimeException e) {
-            LOG.log(Level.ERROR, "Lecture de l'annuaire en échec, nouvel essai au prochain intervalle", e);
-        }
-    }
-
-    private static void read(LocalDirectory directory, DirectoryClient client) {
-        if (directory.freshnessChecked()) {
-            directory.synchronizeFreshness(client::fetchFreshness);
-        }
-        LocalDirectory.SyncStatus status = directory.synchronize(client::fetch);
-        LOG.log(Level.DEBUG, "Annuaire lu : {0} entrée(s) retenue(s)", status.accepted());
-        if (directory.federated()) {
-            directory.synchronizeRecognitions(client::fetchRecognitions);
-            for (Recognition r : directory.activeRecognitions()) {
-                String partner = r.partner().fingerprint();
-                directory.synchronizePartnerFreshness(partner, () -> client.fetchPartnerFreshness(partner));
-                directory.synchronizePartner(partner, () -> client.fetchPartnerEntries(partner));
-            }
-        }
-        if (directory.incomplete()) {
-            client.resetCursors();
-        }
+                .checkFreshness(key.organization(), key.key(), properties.directory().freshnessMaxAge());
     }
 
     @Bean
@@ -108,32 +66,9 @@ class RelayConfiguration {
                 .account(properties.directory().account());
     }
 
-    /** Vue locale chargée au démarrage, puis synchronisée périodiquement (la première fois aussitôt). */
     @Bean
-    SmartLifecycle directoryLifecycle(LocalDirectory directory, DirectoryClient client, RelayProperties properties) {
-        return new SmartLifecycle() {
-            private ScheduledExecutorService scheduler;
-
-            @Override
-            public void start() {
-                directory.load();
-                scheduler = Executors.newSingleThreadScheduledExecutor(
-                        Thread.ofPlatform().name("annuaire").daemon().factory());
-                scheduler.scheduleWithFixedDelay(() -> synchronize(directory, client), 0,
-                        properties.directory().syncInterval().toMillis(), TimeUnit.MILLISECONDS);
-            }
-
-            @Override
-            public void stop() {
-                scheduler.shutdownNow();
-                scheduler = null;
-            }
-
-            @Override
-            public boolean isRunning() {
-                return scheduler != null;
-            }
-        };
+    DirectoryReader directoryReader(LocalDirectory directory, DirectoryClient client, RelayProperties properties) {
+        return new DirectoryReader(directory, client, properties.directory().syncInterval());
     }
 
     @Bean
@@ -204,51 +139,13 @@ class RelayConfiguration {
         return new QueueStore(dataSource);
     }
 
-    /** Clés d'adresse IU-T d'une entrée d'annuaire : {@code iu}, {@code iu-2}… (une par relais de la box). */
-    static final Pattern IU_ADDRESS = Pattern.compile("iu(?:-([2-9]|[1-9][0-9]))?");
-
     @Bean
     QueueService queueService(QueueStore store, RelayProperties properties, Clock clock, LocalDirectory directory) {
-        return new QueueService(store, properties, clock,
-                box -> directory.entry(box).map(e -> e.transport().entrySet().stream()
-                        .filter(t -> IU_ADDRESS.matcher(t.getKey()).matches()).map(Map.Entry::getValue)
-                        .toList()).orElse(List.of()));
+        return new QueueService(store, properties, clock, new ReservedQueues(directory));
     }
 
     @Bean
     Purge purge(ChunkService chunks, QueueService queues, ReplayStore replay, RelayLease lease) {
         return new Purge(chunks, queues, replay, lease);
-    }
-
-    /**
-     * Purge des morceaux, des messages et des identifiants de requête expirés, chaque minute, par une seule instance
-     * à la fois (bail en base, repris par une autre si cette instance s'arrête).
-     */
-    static final class Purge {
-
-        static final String LEASE = "purge";
-        static final Duration LEASE_FOR = Duration.ofMinutes(3);
-
-        private final ChunkService chunks;
-        private final QueueService queues;
-        private final ReplayStore replay;
-        private final RelayLease lease;
-
-        Purge(ChunkService chunks, QueueService queues, ReplayStore replay, RelayLease lease) {
-            this.chunks = chunks;
-            this.queues = queues;
-            this.replay = replay;
-            this.lease = lease;
-        }
-
-        @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
-        void run() {
-            if (!lease.acquire(LEASE, LEASE_FOR)) {
-                return; // une autre instance purge
-            }
-            chunks.purge();
-            queues.purge();
-            replay.purge();
-        }
     }
 }

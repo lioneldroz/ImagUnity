@@ -6,7 +6,6 @@ import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
 
@@ -88,16 +87,11 @@ public record RelayProperties(
      * @param syncInterval     intervalle entre deux lectures de l'annuaire
      * @param account          compte de lecture de l'annuaire ({@code utilisateur:mot de passe}), exigé quand
      *                         l'annuaire réserve ses lectures
+     * @param freshnessMaxAge  âge maximal de la preuve de fraîcheur de l'annuaire d'un partenaire : au-delà, ses box
+     *                         ne peuvent plus déposer
      */
     public record Directory(URI url, Path organizationKey, String organizationCode,
-                            @DefaultValue("5m") Duration syncInterval, String account) {
-
-        @ConstructorBinding
-        public Directory {
-        }
-
-        public Directory(URI url, Path organizationKey, String organizationCode, Duration syncInterval) {
-            this(url, organizationKey, organizationCode, syncInterval, null);
-        }
+                            @DefaultValue("5m") Duration syncInterval, String account,
+                            @DefaultValue("48h") Duration freshnessMaxAge) {
     }
 }

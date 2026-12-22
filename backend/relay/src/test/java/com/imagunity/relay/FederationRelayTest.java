@@ -171,14 +171,14 @@ class FederationRelayTest {
         });
         server.start();
         try {
-            RelayConfiguration.synchronize(directory, new DirectoryClient(URI.create("http://127.0.0.1:"
+            DirectoryReader.synchronize(directory, new DirectoryClient(URI.create("http://127.0.0.1:"
                     + server.getAddress().getPort()), Duration.ofSeconds(5)));
             assertThat(directory.entry(other)).isPresent();
             assertThat(directory.isLocal(other)).isFalse();
         } finally {
             server.stop(0);
         }
-        assertThatCode(() -> RelayConfiguration.synchronize(null, null)).as("erreur imprévue journalisée")
+        assertThatCode(() -> DirectoryReader.synchronize(null, null)).as("erreur imprévue journalisée")
                 .doesNotThrowAnyException();
     }
 
@@ -219,10 +219,10 @@ class FederationRelayTest {
                     Clock.systemUTC());
             DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:"
                     + server.getAddress().getPort()), Duration.ofSeconds(5));
-            RelayConfiguration.synchronize(local, client);
+            DirectoryReader.synchronize(local, client);
             assertThat(local.entry(box)).isEmpty();
             down[0] = false;
-            RelayConfiguration.synchronize(local, client);
+            DirectoryReader.synchronize(local, client);
             assertThat(local.entry(box)).as("relue dès l'intervalle suivant").isPresent();
         } finally {
             server.stop(0);

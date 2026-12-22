@@ -7,11 +7,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 
@@ -45,8 +42,6 @@ public final class QueueService {
     }
 
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{43}");
-    private static final Pattern PUBLISHED = Pattern.compile(
-            ".*/iu/v1/queues/([A-Za-z0-9_-]{43})");
 
     /** Identifiants d'une file. */
     public record Ids(String sendId, String recvId) {
@@ -64,20 +59,14 @@ public final class QueueService {
     private final RelayProperties properties;
     private final Clock clock;
     private final LongPoll polling;
+    private final ReservedQueues reserved;
 
-    private final Function<UUID, List<String>> publishedAddresses;
-
-    /**
-     * @param publishedAddresses adresses de file publiées dans l'entrée d'annuaire de chaque box ({@code transport.iu},
-     *                           {@code transport.iu-2}… : une par relais de la box)
-     */
-    public QueueService(QueueStore store, RelayProperties properties, Clock clock,
-                        Function<UUID, List<String>> publishedAddresses) {
+    public QueueService(QueueStore store, RelayProperties properties, Clock clock, ReservedQueues reserved) {
         this.store = store;
         this.properties = properties;
         this.clock = clock;
         this.polling = new LongPoll(clock, properties.maxWait());
-        this.publishedAddresses = publishedAddresses;
+        this.reserved = reserved;
     }
 
     public Ids create(UUID boxId, CreateRequest request) {
@@ -111,10 +100,7 @@ public final class QueueService {
         if (!ID.matcher(sendId).matches()) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Identifiant de dépôt invalide");
         }
-        boolean published = publishedAddresses.apply(boxId).stream().filter(Objects::nonNull)
-                .map(PUBLISHED::matcher).filter(Matcher::matches)
-                .anyMatch(m -> sendId.equals(m.group(1)));
-        if (!published) {
+        if (!reserved.published(boxId, sendId)) {
             throw new RelayException(HttpStatus.CONFLICT,
                     "Identifiant de dépôt absent de l'entrée d'annuaire de la box");
         }

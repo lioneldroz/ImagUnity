@@ -67,7 +67,7 @@ class ChunkApiTest {
     @Autowired
     private QueueService queues;
     @Autowired
-    private RelayConfiguration.Purge purge;
+    private Purge purge;
     @Autowired
     private ChunkFiles files;
     @Autowired
