@@ -190,8 +190,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false   # le jeton GitHub ne reste pas dans le dépôt cloné
-      - run: docker build -q -t imagunity/relay:ci -f deploy/relay/Dockerfile backend
-      - run: docker build -q -t imagunity/directory:ci -f deploy/directory/Dockerfile backend
+      - run: docker build -t imagunity/relay:ci -f deploy/relay/Dockerfile backend
+      - run: docker build -t imagunity/directory:ci -f deploy/directory/Dockerfile backend
       - name: Java des images
         run: |
           for i in relay directory; do

@@ -71,8 +71,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           D="imagunity-$VERSION"
-          docker build -q -t "imagunity/relay:$VERSION" -f deploy/relay/Dockerfile backend
-          docker build -q -t "imagunity/directory:$VERSION" -f deploy/directory/Dockerfile backend
+          docker build -t "imagunity/relay:$VERSION" -f deploy/relay/Dockerfile backend
+          docker build -t "imagunity/directory:$VERSION" -f deploy/directory/Dockerfile backend
           docker save "imagunity/relay:$VERSION" "imagunity/directory:$VERSION" | gzip > "$D/site-central/images.tar.gz"
 
       - name: Empreintes
