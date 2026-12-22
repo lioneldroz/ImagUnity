@@ -10,6 +10,7 @@ import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Json;
+import com.imagunity.directory.MuteServer;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /** Appels de l'outil du responsable au service d'annuaire. */
 class DirectoryCallsTest {
@@ -104,5 +106,24 @@ class DirectoryCallsTest {
 
     private static DirectoryCalls calls(HttpServer server) {
         return new DirectoryCalls("http://127.0.0.1:" + server.getAddress().getPort(), () -> "responsable:secret");
+    }
+
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void aMuteDirectoryDoesNotFreezeTheTool() throws Exception {
+        SignedDocument document = EnrollmentRequest.create(HybridKeyPair.generate(), null, UUID.randomUUID(), "Box",
+                Map.of(), NOW);
+        for (String said : List.of("", "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"org")) {
+            try (MuteServer server = new MuteServer(said)) {
+                DirectoryCalls calls = new DirectoryCalls(server.url().toString(), () -> "responsable:secret",
+                        Duration.ofSeconds(1));
+                assertThatThrownBy(() -> calls.get("/directory/v1/entries", false)).isInstanceOf(IOException.class)
+                        .hasMessage("Lecture : pas de réponse complète de l'annuaire après 1 s");
+                assertThatThrownBy(() -> calls.post("/directory/v1/entries", document))
+                        .isInstanceOf(IOException.class).hasMessageContaining("il a pu la recevoir");
+            }
+        }
+        assertThatThrownBy(() -> new DirectoryCalls("http://127.0.0.1:1", () -> "responsable:secret")
+                .get("/directory/v1/entries", false)).isInstanceOf(java.net.ConnectException.class);
     }
 }

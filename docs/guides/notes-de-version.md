@@ -9,6 +9,7 @@
   - L'outil du responsable ne tire plus le numéro d'une nouvelle entrée d'une réponse non vérifiée : un annuaire compromis pouvait lui faire signer une entrée au numéro presque maximal, impossible à renouveler ou à révoquer.
   - Déléguer une nouvelle clé de fraîcheur écarte aussitôt l'ancienne : une preuve signée par une clé remplacée (volée, par exemple) était acceptée jusqu'à la fin de sa délégation. L'horloge du poste du responsable doit être à l'heure : c'est la date de la délégation qui départage.
   - Une entrée (une révocation, par exemple) reçue pendant que la base de la box, du relais ou du service d'annuaire est indisponible est relue à l'intervalle suivant, et non plus à la lecture complète du lendemain.
+  - L'outil du responsable ne reste plus figé devant un annuaire qui ne répond pas : il le dit au bout de 30 secondes.
 
 - **Échanges entre box : anomalies corrigées**. À déployer : la box seule.
   - Redemander l'appairage d'une box déjà connue ne bloque plus les autres appairages pendant une heure.

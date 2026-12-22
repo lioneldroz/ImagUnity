@@ -14,21 +14,36 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 /** Appels de l'outil du responsable au service d'annuaire ; le compte de dépôt n'est demandé qu'au besoin. */
 final class DirectoryCalls {
 
+    private static final Duration CONNECTION = Duration.ofSeconds(10);
+    /** Temps laissé à l'annuaire pour répondre en entier. */
+    private static final Duration ANSWER = Duration.ofSeconds(30);
+
     private final String directory;
     private final Supplier<String> account;
+    private final Duration limit;
 
     DirectoryCalls(String directory, Supplier<String> account) {
+        this(directory, account, ANSWER);
+    }
+
+    /** @param limit temps laissé à l'annuaire pour répondre en entier (essais) */
+    DirectoryCalls(String directory, Supplier<String> account, Duration limit) {
         this.directory = directory.replaceAll("/+$", "");
         this.account = account;
+        this.limit = limit;
     }
 
     String directory() {
@@ -139,12 +154,22 @@ final class DirectoryCalls {
                 .getBytes(StandardCharsets.UTF_8)));
     }
 
-    private static HttpResponse<String> send(HttpRequest.Builder request, String what) throws IOException {
-        try (HttpClient http = HttpClient.newHttpClient()) {
-            return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    private HttpResponse<String> send(HttpRequest.Builder request, String what) throws IOException {
+        HttpRequest sent = request.build();
+        HttpClient http = HttpClient.newBuilder().connectTimeout(CONNECTION).build();
+        try {
+            return http.sendAsync(sent, HttpResponse.BodyHandlers.ofString()).get(limit.toMillis(),
+                    TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            throw new IOException(what + " : pas de réponse complète de l'annuaire après " + limit.toSeconds() + " s"
+                    + (sent.method().equals("GET") ? "" : " ; il a pu la recevoir, vérifier avant de recommencer"), e);
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof IOException cause ? cause : new IOException(what + " en échec", e.getCause());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException(what + " interrompue", e);
+        } finally {
+            http.shutdownNow(); // sans attendre une réponse qui ne vient pas
         }
     }
 }
