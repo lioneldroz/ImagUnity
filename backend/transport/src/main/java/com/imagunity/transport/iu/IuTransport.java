@@ -4,8 +4,6 @@ import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Codec;
-import com.imagunity.protocol.FileDescription;
-import com.imagunity.protocol.ProtocolException;
 import com.imagunity.protocol.SignedMessage;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
@@ -21,8 +19,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,9 +62,6 @@ public final class IuTransport implements TransportPort {
     static final String CONTACT = "iu.contact";
     static final String TEXT = "iu.text";
     static final String FILE = "iu.file";
-    /** Descriptions incomplètes admises en même temps pour un pair, et leur durée de vie. */
-    static final int MAX_COLLECTING = 64;
-    static final Duration COLLECTING_FOR = Duration.ofHours(1);
     /** Avec plusieurs relais : patience pour créer les morceaux sur l'un d'eux avant de l'écarter de l'envoi. */
     static final Duration PICK_PATIENCE = Duration.ofSeconds(5);
     /** Relais écarté d'un envoi : essayé une seule fois par envoi pendant cette durée. */
@@ -155,20 +148,13 @@ public final class IuTransport implements TransportPort {
     private final Map<URI, Uploaders> uploaders = new LinkedHashMap<>();
     /** Relais écartés récemment, et jusqu'à quand. */
     private final Map<URI, Instant> unreachable = new ConcurrentHashMap<>();
-    private final IuFileDownloader downloader;
-    /** Pour un fichier annoncé tôt : un morceau pas encore téléversé est attendu jusqu'à l'expiration du fichier. */
-    private final IuFileDownloader patientDownloader;
+    private final IncomingFiles incoming;
     private final MessageSealer sealer;
     private final IuOutbox outbox;
     private final ReceiveQueues queues;
     private final Listeners listeners = new Listeners();
     /** Envois simultanés. */
     private final Semaphore sending;
-    /**
-     * Réceptions simultanées : séparées des envois, un pair qui fait attendre ne bloque pas les envois de la box. Il ne
-     * bloque pas non plus les autres réceptions : la sienne rend sa place tant que les morceaux n'arrivent pas.
-     */
-    private final Places receptions;
     private final Transfers transfers = new Transfers();
     /** Messages reçus en cours de traitement par les écouteurs. */
     private final Set<Long> delivering = ConcurrentHashMap.newKeySet();
@@ -198,17 +184,15 @@ public final class IuTransport implements TransportPort {
                     new IuFileUploader(client, boxId, identity, clock, retry.withPatience(PICK_PATIENCE)),
                     new IuFileUploader(client, boxId, identity, clock, retry.withPatience(Duration.ZERO))));
         }
-        this.downloader = new IuFileDownloader(http, clock, retry);
-        this.patientDownloader = new IuFileDownloader(http, clock, retry.withPatience(settings.ttl()));
         this.sealer = new MessageSealer(boxId, identity, directory, clock);
         this.outbox = new IuOutbox(store, messages, boxId, identity, this::addressesOf, clock,
                 settings.keepState(), id -> !directory.partnerRelays(id).isEmpty());
         this.queues = new ReceiveQueues(settings.relays(), store, messages, boxId, identity, retry,
                 queue -> new IuMailbox(messages, queue, keys, boxId,
                         id -> directory.partner(id).map(IuDirectory.Partner::signingKey), this::onMessage, clock));
+        this.incoming = new IncomingFiles(settings, store, directory, transfers, listeners, http, clock, retry);
         // Équitable : les paquets partent dans l'ordre où ils sont confiés (les prioritaires d'abord).
         this.sending = new Semaphore(settings.parallel(), true);
-        this.receptions = new Places(settings.parallel());
     }
 
     /**
@@ -231,11 +215,7 @@ public final class IuTransport implements TransportPort {
                 launchUpload(outgoing);
             }
         }
-        for (IuStore.Incoming incoming : store.incoming()) {
-            if (incoming.status() == IuStore.Status.DOWNLOADING) {
-                transfers.launch(incoming.fileId(), () -> download(incoming));
-            }
-        }
+        incoming.resume();
         // En dernier : un fichier accepté dès les premiers messages ne doit pas être pris aussi pour une reprise.
         queues.start();
     }
@@ -369,7 +349,7 @@ public final class IuTransport implements TransportPort {
             }
             // Enregistré avant d'être acquitté auprès du relais : il ne peut plus se perdre.
             case TEXT -> deliver(store.addReceived(contact.peerId(), message.body(), clock.instant()));
-            case FILE -> onFragment(contact, message.body());
+            case FILE -> incoming.onFragment(contact, message.body());
             default -> LOG.log(Level.WARNING, "Message IU-T de type inconnu {0} : écarté", message.type());
         }
     }
@@ -700,157 +680,9 @@ public final class IuTransport implements TransportPort {
 
     // --- Réception de fichiers ---
 
-    private void onFragment(IuStore.Contact contact, String body) {
-        DescriptionFragment fragment;
-        try {
-            fragment = Codec.json().readValue(body, DescriptionFragment.class);
-        } catch (RuntimeException e) {
-            LOG.log(Level.WARNING, "Fragment de description mal formé de la box {0} : écarté", contact.boxId());
-            return;
-        }
-        if (!fragment.valid()) {
-            LOG.log(Level.WARNING, "Fragment de description invalide de la box {0} : écarté", contact.boxId());
-            return;
-        }
-        Optional<IuStore.Incoming> known = store.incoming(contact.boxId(), fragment.transferId());
-        if (known.isEmpty()) {
-            // Descriptions incomplètes d'un même pair : oubliées après un délai, et en nombre limité.
-            List<IuStore.Incoming> collecting = store.incoming().stream()
-                    .filter(i -> i.boxId().equals(contact.boxId()) && i.status() == IuStore.Status.COLLECTING)
-                    .toList();
-            Instant stale = clock.instant().minus(COLLECTING_FOR);
-            collecting.stream().filter(i -> i.createdAt().isBefore(stale))
-                    .forEach(i -> store.deleteIncoming(i.fileId()));
-            if (collecting.stream().filter(i -> !i.createdAt().isBefore(stale)).count() >= MAX_COLLECTING) {
-                LOG.log(Level.WARNING, "Box {0} : trop de descriptions de fichier incomplètes, fragment écarté",
-                        contact.boxId());
-                return;
-            }
-        }
-        IuStore.Incoming incoming = known.orElseGet(() ->
-                new IuStore.Incoming(store.nextId(), contact.peerId(), contact.boxId(), fragment.transferId(),
-                        Collections.nCopies(fragment.parts(), null), null, null, List.of(),
-                        IuStore.Status.COLLECTING, clock.instant()));
-        if (incoming.status() != IuStore.Status.COLLECTING) {
-            return; // description déjà complète : message rejoué
-        }
-        if (incoming.fragments().size() != fragment.parts()) {
-            LOG.log(Level.WARNING, "Fragments incohérents pour le transfert {0} : écarté", fragment.transferId());
-            return;
-        }
-        List<String> fragments = new ArrayList<>(incoming.fragments());
-        fragments.set(fragment.part(), fragment.data());
-        if (fragments.contains(null)) {
-            store.save(new IuStore.Incoming(incoming.fileId(), incoming.peerId(), incoming.boxId(),
-                    incoming.transferId(), fragments, null, null, List.of(), IuStore.Status.COLLECTING,
-                    incoming.createdAt()));
-            return;
-        }
-        String json = String.join("", fragments);
-        FileDescription description;
-        try {
-            description = knownReplicas(FileDescription.fromJson(json), incoming.boxId());
-            if (!description.transferId().equals(incoming.transferId())) {
-                throw new ProtocolException("identifiant de transfert différent de celui des fragments");
-            }
-        } catch (ProtocolException | TransportException e) {
-            LOG.log(Level.WARNING, "Description de fichier de la box {0} écartée : {1}", contact.boxId(),
-                    e.getMessage());
-            store.deleteIncoming(incoming.fileId());
-            return;
-        }
-        IuStore.Incoming offered = new IuStore.Incoming(incoming.fileId(), incoming.peerId(), incoming.boxId(),
-                incoming.transferId(), null, description.toJson(), null, List.of(), IuStore.Status.OFFERED,
-                incoming.createdAt());
-        store.save(offered);
-        listeners.emit(new TransportEvent.FileOffered(new PeerId(contact.peerId()), offered.fileId(), description.fileName(),
-                description.size()));
-    }
-
-    /**
-     * Les morceaux ne sont téléchargés que depuis les relais de l'organisation, configurés dans cette box, ou, pour une
-     * box d'une organisation partenaire, depuis les relais que fixe sa reconnaissance : les répliques sur un autre
-     * relais sont écartées (l'émetteur peut en utiliser que cette box ne connaît pas) ; un morceau sans réplique sur un
-     * relais admis rend la description inutilisable.
-     */
-    private FileDescription knownReplicas(FileDescription description, UUID sender) {
-        Set<String> allowed = new HashSet<>();
-        settings.relays().forEach(r -> allowed.add(r.toString()));
-        directory.partnerRelays(sender).forEach(r -> allowed.add(RelayUrl.normalize(r)));
-        List<FileDescription.Chunk> chunks = new ArrayList<>();
-        boolean filtered = false;
-        for (FileDescription.Chunk chunk : description.chunks()) {
-            List<FileDescription.Replica> replicas = chunk.replicas().stream()
-                    .filter(r -> allowed.contains(RelayUrl.normalize(r.relay()))).toList();
-            if (replicas.isEmpty()) {
-                throw new TransportException("morceau sur un relais non admis (ni de l'organisation, ni autorisé pour "
-                        + "l'organisation de l'émetteur) : "
-                        + chunk.replicas().getFirst().relay());
-            }
-            filtered |= replicas.size() != chunk.replicas().size();
-            chunks.add(new FileDescription.Chunk(chunk.index(), chunk.digest(), replicas));
-        }
-        if (!filtered) {
-            return description;
-        }
-        LOG.log(Level.INFO, "Transfert {0} : répliques sur des relais inconnus de cette box écartées",
-                description.transferId());
-        return new FileDescription(description.suite(), description.transferId(), description.mode(),
-                description.fileName(), description.chunkSize(), description.chunkCount(), description.size(),
-                description.digest(), chunks, description.expiresAt());
-    }
-
     @Override
     public void receiveFile(long fileId, Path target) {
-        IuStore.Incoming incoming = store.incoming(fileId)
-                .filter(i -> i.status() != IuStore.Status.COLLECTING)
-                .orElseThrow(() -> new TransportException("Fichier IU-T inconnu : " + fileId));
-        if (incoming.status() == IuStore.Status.RECEIVED) {
-            listeners.emit(new TransportEvent.FileReceived(new PeerId(incoming.peerId()), fileId, Path.of(incoming.target())));
-            return;
-        }
-        boolean sameTarget = target.toAbsolutePath().toString().equals(incoming.target());
-        if (sameTarget && incoming.status() == IuStore.Status.DOWNLOADING && transfers.running(fileId)) {
-            return; // déjà en cours : son état, qui avance, n'est pas réécrit
-        }
-        IuStore.Incoming downloading = new IuStore.Incoming(fileId, incoming.peerId(), incoming.boxId(),
-                incoming.transferId(), null, incoming.description(), target.toAbsolutePath().toString(),
-                sameTarget ? incoming.done() : List.of(), IuStore.Status.DOWNLOADING, incoming.createdAt());
-        store.save(downloading);
-        transfers.launch(fileId, () -> download(downloading));
-    }
-
-    private void download(IuStore.Incoming start) {
-        FileDescription description = FileDescription.fromJson(start.description());
-        Path target = Path.of(start.target());
-        Set<Integer> done = ConcurrentHashMap.newKeySet();
-        done.addAll(start.done());
-        Places.Place place = receptions.new Place();
-        try {
-            place.acquire();
-            try {
-                Files.createDirectories(target.toAbsolutePath().getParent());
-                (description.early() ? patientDownloader : downloader).download(description, target,
-                        Set.copyOf(done), index -> {
-                    done.add(index);
-                    store.markReceived(start.fileId(), index);
-                }, bytes -> listeners.emit(new TransportEvent.FileProgress(start.fileId(), TransportEvent.Direction.RECEIVING,
-                        bytes, description.size())), place);
-            } finally {
-                place.release();
-            }
-            store.save(start.received());
-            listeners.emit(new TransportEvent.FileReceived(new PeerId(start.peerId()), start.fileId(), target));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (IOException | RuntimeException e) { // quelle que soit la panne, l'orchestrateur doit la connaître
-            if (closed) {
-                return; // arrêt de la box : la réception reprendra au démarrage
-            }
-            LOG.log(Level.WARNING, "Réception IU-T {0} en échec : {1}", start.fileId(), e.getMessage());
-            store.save(start.withDone(done).with(IuStore.Status.FAILED));
-            listeners.emit(new TransportEvent.FileFailed(start.fileId(), Retry.reason(e)));
-        }
+        incoming.receive(fileId, target);
     }
 
     // --- Événements ---
@@ -871,19 +703,7 @@ public final class IuTransport implements TransportPort {
      */
     @Override
     public void catchUp() {
-        int replayed = 0;
-        for (IuStore.Incoming incoming : store.incoming()) {
-            PeerId peer = new PeerId(incoming.peerId());
-            if (incoming.status() == IuStore.Status.OFFERED) {
-                FileDescription description = FileDescription.fromJson(incoming.description());
-                listeners.emit(new TransportEvent.FileOffered(peer, incoming.fileId(), description.fileName(),
-                        description.size()));
-                replayed++;
-            } else if (incoming.status() == IuStore.Status.RECEIVED) {
-                listeners.emit(new TransportEvent.FileReceived(peer, incoming.fileId(), Path.of(incoming.target())));
-                replayed++;
-            }
-        }
+        int replayed = incoming.catchUp();
         for (IuStore.Outgoing outgoing : store.outgoing()) {
             if (outgoing.announced()) {
                 listeners.emit(new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
@@ -917,12 +737,7 @@ public final class IuTransport implements TransportPort {
      */
     private void forgetOld() {
         Instant limit = clock.instant().minus(settings.keepState());
-        for (IuStore.Incoming incoming : store.incoming()) {
-            if (incoming.createdAt().isBefore(limit) && incoming.status() != IuStore.Status.DOWNLOADING
-                    && !transfers.running(incoming.fileId())) {
-                store.deleteIncoming(incoming.fileId());
-            }
-        }
+        incoming.forgetBefore(limit);
         for (IuStore.Outgoing outgoing : store.outgoing()) {
             if (outgoing.announced() && outgoing.createdAt().isBefore(limit)
                     && !transfers.running(outgoing.fileId())) {

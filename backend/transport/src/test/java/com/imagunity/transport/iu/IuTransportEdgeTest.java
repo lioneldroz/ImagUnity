@@ -194,12 +194,12 @@ class IuTransportEdgeTest {
             assertThat(b.store().incoming()).hasSize(before);
 
             // Descriptions incomplètes d'un même pair : en nombre limité.
-            for (int i = 0; i <= IuTransport.MAX_COLLECTING; i++) {
+            for (int i = 0; i <= IncomingFiles.MAX_COLLECTING; i++) {
                 b.onMessage(SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B, Codec.json()
                         .writeValueAsString(new DescriptionFragment(String.format("F%021d", i), 0, 2, "x")),
                         Instant.now()));
             }
-            assertThat(b.store().incoming()).hasSize(before + IuTransport.MAX_COLLECTING);
+            assertThat(b.store().incoming()).hasSize(before + IncomingFiles.MAX_COLLECTING);
             assertThat(b.busy()).isFalse();
         }
     }
