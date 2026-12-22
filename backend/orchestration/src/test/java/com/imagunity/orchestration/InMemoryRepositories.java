@@ -73,6 +73,14 @@ final class InMemoryRepositories {
         }
 
         @Override
+        public Set<String> packagedInstances(String study, String calledAet, String destination) {
+            return transfers.values().stream()
+                    .filter(t -> t.studyInstanceUid().equals(study) && t.calledAet().equals(calledAet)
+                            && t.destination().equals(destination) && t.packageGroupId() != null)
+                    .flatMap(t -> instances(t.id()).stream()).collect(java.util.stream.Collectors.toSet());
+        }
+
+        @Override
         public List<Transfer> findByStates(Set<TransferState> states) {
             return transfers.values().stream().filter(t -> states.contains(t.state())).toList();
         }

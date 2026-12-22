@@ -53,4 +53,10 @@ public interface TransferRepository {
 
     /** Instances empaquetées dans un transfert (vide pour un transfert d'une version antérieure). */
     Set<String> instances(UUID transferId);
+
+    /**
+     * Instances déjà empaquetées de cette étude, reçue sur cette destination DICOM, vers ce partenaire, tous transferts
+     * confondus, même terminés.
+     */
+    Set<String> packagedInstances(String studyInstanceUid, String calledAet, String destination);
 }

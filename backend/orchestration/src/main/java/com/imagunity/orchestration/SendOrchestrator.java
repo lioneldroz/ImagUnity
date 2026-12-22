@@ -207,6 +207,10 @@ public final class SendOrchestrator {
             study = withInstances(study, study.instances().stream()
                     .filter(i -> !packaged.contains(i.sopInstanceUid())).toList());
         }
+        study = withoutInstancesTakenMeanwhile(study);
+        if (study.instances().isEmpty()) {
+            return;
+        }
         Optional<Transfer> pending = active.stream().filter(t -> t.state() == TransferState.RECEIVED).findFirst();
         Transfer transfer;
         if (pending.isPresent()) {
@@ -221,6 +225,28 @@ public final class SendOrchestrator {
                     transfer.id(), transfer.destination());
         }
         packageStudy(transfer, study);
+    }
+
+    /**
+     * Retire les instances dont le fichier a été pris par un transfert précédent : renvoyées par le PACS pendant
+     * l'empaquetage de l'étude, elles ont été rangées sous le même nom, puis supprimées avec les autres. Gardées, elles
+     * feraient échouer l'empaquetage des nouvelles. Un fichier absent sans avoir été empaqueté est une perte : il est
+     * laissé, pour que le transfert échoue et que cela se voie.
+     */
+    private ReceivedStudy withoutInstancesTakenMeanwhile(ReceivedStudy study) {
+        if (study.instances().stream().allMatch(i -> Files.exists(i.file()))) {
+            return study;
+        }
+        Set<String> packaged = transfers.packagedInstances(study.studyInstanceUid(), study.calledAet(),
+                study.destination());
+        List<ReceivedInstance> kept = study.instances().stream()
+                .filter(i -> Files.exists(i.file()) || !packaged.contains(i.sopInstanceUid())).toList();
+        if (kept.size() < study.instances().size()) {
+            LOG.log(Level.WARNING, "Étude pour {0} : {1} instance(s) renvoyée(s) pendant l''empaquetage, déjà prise(s) "
+                    + "par un transfert précédent : ignorée(s)", study.destination(),
+                    study.instances().size() - kept.size());
+        }
+        return withInstances(study, kept);
     }
 
     private static ReceivedStudy withInstances(ReceivedStudy study, List<ReceivedInstance> instances) {

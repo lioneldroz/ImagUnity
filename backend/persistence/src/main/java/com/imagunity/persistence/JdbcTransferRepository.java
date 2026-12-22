@@ -152,6 +152,15 @@ public final class JdbcTransferRepository implements TransferRepository {
                 .param(transferId).query(String.class).list());
     }
 
+    @Override
+    public Set<String> packagedInstances(String studyInstanceUid, String calledAet, String destination) {
+        // Sans groupe de paquets, un transfert n'a pas été empaqueté, même si ses instances sont déjà enregistrées.
+        return Set.copyOf(jdbc.sql("SELECT DISTINCT i.sop_instance_uid FROM transfer_instance i "
+                        + "JOIN transfer t ON t.id = i.transfer_id WHERE t.study_uid = ? AND t.called_aet = ? "
+                        + "AND t.destination = ? AND t.package_group_id IS NOT NULL")
+                .params(studyInstanceUid, calledAet, destination).query(String.class).list());
+    }
+
     private static Transfer transfer(ResultSet rs, int row) throws SQLException {
         return new Transfer(rs.getObject("id", UUID.class), rs.getString("study_uid"), rs.getString("called_aet"),
                 rs.getString("destination"), TransferState.valueOf(rs.getString("state")), rs.getLong("size_bytes"),

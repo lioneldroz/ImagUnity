@@ -115,6 +115,23 @@ class JdbcTransferRepositoryTest {
     }
 
     @Test
+    void findsTheInstancesAlreadyPackagedEvenInFinishedTransfers() {
+        Transfer failed = received("2.25.1").packaged("g1", 1, now).failed("relais", now);
+        Transfer active = received("2.25.1").packaged("g2", 1, now);
+        Transfer notPackaged = received("2.25.1");
+        Transfer toC = Transfer.received("2.25.1", "IU_TO_B", "box-c", 1234, now).packaged("g3", 1, now);
+        int i = 1;
+        for (Transfer t : List.of(failed, active, notPackaged, toC)) {
+            repository.create(t);
+            repository.saveInstances(t.id(), Set.of("2.25.1.1", "2.25.1.1." + i++));
+        }
+
+        assertThat(repository.packagedInstances("2.25.1", "IU_TO_B", "box-b"))
+                .containsExactlyInAnyOrder("2.25.1.1", "2.25.1.1.1", "2.25.1.1.2");
+        assertThat(repository.packagedInstances("2.25.9", "IU_TO_B", "box-b")).isEmpty();
+    }
+
+    @Test
     void findsByStates() {
         Transfer a = received("2.25.1");
         Transfer b = received("2.25.2").packaged("g", 1, now);
