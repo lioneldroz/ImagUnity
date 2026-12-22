@@ -8,15 +8,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 /**
  * Document de configuration centralisée (docs/reference/configuration-centralisee.md) : règles de priorité et de routage des
@@ -140,7 +137,6 @@ public record CentralConfiguration(String type, String suite, String organizatio
      * interface compromise, bloquerait toutes les versions suivantes (aucune box n'accepte un numéro inférieur).
      */
     public static final long MAX_SEQUENCE = 1_000_000_000L;
-    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
 
     /**
      * Box visées : toute l'organisation, ou des box et des groupes de box. L'appartenance d'une box à un groupe est
@@ -274,157 +270,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
 
     /** Vérifications de forme (sans les conditions DICOM, vérifiées par la box). */
     void checkShape() {
-        if (!TYPE.equals(type)) {
-            throw new DirectoryException("Document de type « " + type + " », configuration attendue");
-        }
-        if (!Suite.ID.equals(suite)) {
-            throw new DirectoryException("Configuration : suite non prise en charge " + suite);
-        }
-        if (sequence < 1 || sequence > MAX_SEQUENCE) {
-            throw new DirectoryException("Configuration : numéro de version invalide " + sequence);
-        }
-        if (priority == null && routing == null && dicom == null) {
-            throw new DirectoryException("Configuration vide : ni priorité, ni routage, ni configuration DICOM");
-        }
-        if (dicom != null) {
-            checkDicom(dicom);
-        }
-        if (priority != null) {
-            if (priority.defaultPriority() != null && (priority.defaultPriority() < 1 || priority.defaultPriority() > 9)) {
-                throw new DirectoryException("Configuration : priorité par défaut hors de 1 à 9");
-            }
-            checkRules(priority.rules(), "priorité", true);
-        }
-        if (routing != null) {
-            checkRules(routing.rules(), "routage", false);
-        }
-    }
-
-    /** AET : 1 à 16 caractères sûrs (ils servent aussi de noms de dossiers dans la box). */
-    private static final Pattern AET = Pattern.compile("[A-Za-z0-9_\\-]{1,16}");
-    /** Nœuds et routes au plus, par document. */
-    static final int MAX_DICOM_ITEMS = 64;
-
-    private static void requireAet(String aet, String what) {
-        if (aet == null || !AET.matcher(aet).matches()) {
-            throw new DirectoryException(what + " : AET invalide « " + aet + " » (1 à 16 caractères parmi A-Z, a-z, "
-                    + "0-9, _ et -)");
-        }
-    }
-
-    private static void checkDicom(Dicom dicom) {
-        if (dicom.aet() != null) {
-            requireAet(dicom.aet(), "AET de la box");
-        }
-        if (dicom.nodes().size() > MAX_DICOM_ITEMS || dicom.outgoing().size() > MAX_DICOM_ITEMS
-                || dicom.incoming().size() > MAX_DICOM_ITEMS) {
-            throw new DirectoryException("Configuration DICOM : " + MAX_DICOM_ITEMS + " nœuds ou routes au plus");
-        }
-        Set<String> names = new HashSet<>();
-        Set<String> sourceAets = new HashSet<>();
-        for (Node node : dicom.nodes()) {
-            if (node.name() == null || !NAME.matcher(node.name()).matches()) {
-                throw new DirectoryException("Nœud DICOM : nom invalide « " + node.name() + " »");
-            }
-            if (!names.add(node.name())) {
-                throw new DirectoryException("Nœud DICOM en double : " + node.name());
-            }
-            requireAet(node.aet(), "Nœud " + node.name());
-            if (!node.source() && !node.destination()) {
-                throw new DirectoryException("Nœud " + node.name() + " : ni source ni destination");
-            }
-            if (node.host() != null && (node.host().isBlank() || node.host().length() > 253
-                    || !node.host().matches("[A-Za-z0-9.:\\-]+"))) {
-                throw new DirectoryException("Nœud " + node.name() + " : adresse invalide « " + node.host() + " »");
-            }
-            if (node.destination() && (node.host() == null || node.port() == null)) {
-                throw new DirectoryException("Nœud " + node.name() + " : une destination a une adresse et un port");
-            }
-            if (node.port() != null && (node.port() < 1 || node.port() > 65535)) {
-                throw new DirectoryException("Nœud " + node.name() + " : port hors de 1 à 65535");
-            }
-            if (node.source() && !sourceAets.add(node.aet())) {
-                throw new DirectoryException("Deux nœuds sources ont l'AET " + node.aet());
-            }
-        }
-        checkRoutes(dicom, dicom.outgoing(), true);
-        checkRoutes(dicom, dicom.incoming(), false);
-    }
-
-    private static void checkRoutes(Dicom dicom, List<Route> routes, boolean outgoing) {
-        String what = outgoing ? "Route sortante" : "Route entrante";
-        Set<String> names = new HashSet<>();
-        for (Route route : routes) {
-            if (route.name() == null || !NAME.matcher(route.name()).matches()) {
-                throw new DirectoryException(what + " : nom invalide « " + route.name() + " »");
-            }
-            if (!names.add(route.name())) {
-                throw new DirectoryException(what + " en double : " + route.name());
-            }
-            if (route.to().isEmpty()) {
-                throw new DirectoryException(what + " " + route.name() + " : aucune destination");
-            }
-            if (outgoing) {
-                for (String from : route.from()) {
-                    if (dicom.node(from).filter(Node::source).isEmpty()) {
-                        throw new DirectoryException(what + " " + route.name() + " : « " + from
-                                + " » n'est pas un nœud source");
-                    }
-                }
-                if (route.calledAet() != null) {
-                    requireAet(route.calledAet(), what + " " + route.name());
-                }
-                route.to().forEach(box -> requireBox(box, what + " " + route.name()));
-            } else {
-                route.from().forEach(box -> requireBox(box, what + " " + route.name()));
-                if (route.calledAet() != null) {
-                    throw new DirectoryException(what + " " + route.name() + " : « calledAet » réservé aux routes "
-                            + "sortantes");
-                }
-                for (String to : route.to()) {
-                    if (dicom.node(to).filter(Node::destination).isEmpty()) {
-                        throw new DirectoryException(what + " " + route.name() + " : « " + to
-                                + " » n'est pas un nœud destination");
-                    }
-                }
-            }
-        }
-    }
-
-    private static void requireBox(String box, String what) {
-        try {
-            UUID.fromString(box);
-        } catch (IllegalArgumentException | NullPointerException e) {
-            throw new DirectoryException(what + " : identifiant de box invalide « " + box + " »");
-        }
-    }
-
-    private static void checkRules(List<Rule> rules, String what, boolean priority) {
-        Set<String> names = new HashSet<>();
-        for (Rule rule : rules) {
-            if (rule.name() == null || !NAME.matcher(rule.name()).matches()) {
-                throw new DirectoryException("Règle de " + what + " : nom invalide « " + rule.name() + " »");
-            }
-            if (!names.add(rule.name())) {
-                throw new DirectoryException("Règle de " + what + " en double : " + rule.name());
-            }
-            if (priority) {
-                if (rule.priority() == null || rule.priority() < 1 || rule.priority() > 9) {
-                    throw new DirectoryException("Règle de priorité " + rule.name() + " : priorité hors de 1 à 9");
-                }
-                if (!rule.to().isEmpty()) {
-                    throw new DirectoryException("Règle de priorité " + rule.name() + " : « to » réservé au routage");
-                }
-            } else {
-                if (rule.to().isEmpty()) {
-                    throw new DirectoryException("Règle de routage " + rule.name() + " : aucun partenaire (« to »)");
-                }
-                if (rule.priority() != null) {
-                    throw new DirectoryException("Règle de routage " + rule.name()
-                            + " : « priority » réservé aux règles de priorité");
-                }
-            }
-        }
+        ConfigurationChecks.shape(this);
     }
 
     public String toJson() {
@@ -456,32 +302,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
      */
     public void checkPublication(Collection<CentralConfiguration> published,
                                  Collection<BoxEntry> boxes, Instant now) {
-        if (routing != null) {
-            throw new DirectoryException("Bloc « routing » retiré : décrire les routes dans la configuration DICOM "
-                    + "de chaque box (routes sortantes, avec leurs filtres)");
-        }
-        if (dicom != null && dicom.aet() == null) {
-            throw new DirectoryException("Configuration DICOM sans AET de la box : la box ne pourrait rien restituer");
-        }
-        if (dicom != null) {
-            return;
-        }
-        List<String> cut = new ArrayList<>();
-        for (BoxEntry box : boxes) {
-            if (box.statusAt(now) != BoxEntry.Status.ACTIVE || !target.includes(box.boxId(), box.groups())) {
-                continue;
-            }
-            published.stream().filter(c -> c.target().includes(box.boxId(), box.groups()))
-                    .max(Comparator.comparingLong(CentralConfiguration::sequence))
-                    .filter(c -> c.dicom() != null)
-                    .ifPresent(c -> cut.add("« " + box.displayName() + " »"));
-        }
-        if (!cut.isEmpty()) {
-            throw new DirectoryException("Document sans configuration DICOM : il remplacerait celle de "
-                    + String.join(", ", cut) + ", qui refuserai" + (cut.size() > 1 ? "ent" : "t")
-                    + " alors tout envoi. Viser seulement les autres box, ou publier pour chacune un document avec "
-                    + "sa configuration DICOM");
-        }
+        ConfigurationChecks.publication(this, published, boxes, now);
     }
 
     /** Signe ce document avec la clé du responsable. */
