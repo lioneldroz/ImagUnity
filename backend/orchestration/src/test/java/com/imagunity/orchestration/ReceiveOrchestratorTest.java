@@ -1,6 +1,7 @@
 package com.imagunity.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
@@ -259,6 +260,38 @@ class ReceiveOrchestratorTest {
         assertThat(inbound.files.get(fileId).state()).isEqualTo(InboundFile.State.FAILED);
         assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.FAILED);
         assertThat(onlyTransfer().errorMessage()).startsWith("Téléchargement impossible");
+    }
+
+    @Test
+    void diskFailureOfTheTransportFailsTheTransferAndTellsTheSender() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        announce(announcement(parts));
+        transport.failOnDisk = true;
+        transport.failReceive = true;
+
+        long fileId = nextFileId;
+        assertThatCode(() -> offer(parts.getFirst())).doesNotThrowAnyException();
+
+        assertThat(inbound.files.get(fileId).state()).as("pas bloqué « en téléchargement »")
+                .isEqualTo(InboundFile.State.FAILED);
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.FAILED);
+        assertThat(sentAck().result()).isEqualTo(TransferAck.Result.FAILED);
+        assertThat(sentAck().reason()).startsWith("Téléchargement impossible").contains("contacts.json");
+    }
+
+    @Test
+    void diskFailureOnAReplayedOfferFailsTheTransfer() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        announce(announcement(parts));
+        long fileId = offer(parts.getFirst());
+        transport.failOnDisk = true;
+        transport.failReceive = true;
+
+        nextFileId = fileId; // la même offre, rejouée au redémarrage
+        assertThatCode(() -> offer(parts.getFirst())).doesNotThrowAnyException();
+
+        assertThat(inbound.files.get(fileId).state()).isEqualTo(InboundFile.State.FAILED);
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.FAILED);
     }
 
     @Test
@@ -558,6 +591,30 @@ class ReceiveOrchestratorTest {
         assertThat(onlyTransfer().ackSent()).isTrue();
         orchestrator.recover();
         assertThat(transport.messages).as("pas de second envoi").hasSize(1);
+    }
+
+    @Test
+    void diskFailureOfAnAckDoesNotStopTheRecoveryOfTheOthers() throws IOException {
+        for (int i = 0; i < 2; i++) {
+            List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+            download(offer(parts.getFirst()), parts.getFirst());
+            TransferAnnouncement a = announcement(parts);
+            inbound.saveTransfer(new InboundTransfer(a.transferId(), "box-a", a.packageGroupId(), STUDY, 1,
+                    messages.encode(a), InboundTransfer.State.ANNOUNCED, null, clock.instant(), clock.instant()));
+        }
+        transport.failOnDisk = true;
+        transport.failSendMessage = true;
+
+        assertThatCode(orchestrator::recover).doesNotThrowAnyException();
+
+        assertThat(inbound.transfers.values()).hasSize(2).allSatisfy(t -> {
+            assertThat(t.state()).isEqualTo(InboundTransfer.State.RESTORED);
+            assertThat(t.ackSent()).as("accusé à renvoyer").isFalse();
+        });
+
+        transport.failSendMessage = false;
+        orchestrator.recover();
+        assertThat(inbound.transfers.values()).allSatisfy(t -> assertThat(t.ackSent()).isTrue());
     }
 
     @Test

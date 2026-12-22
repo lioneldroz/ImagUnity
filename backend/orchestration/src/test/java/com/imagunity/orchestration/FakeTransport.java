@@ -28,7 +28,7 @@ final class FakeTransport implements TransportPort {
     boolean failSendFile;
     boolean failSendMessage;
     boolean failAccept;
-    /** Les pannes d'envoi viennent du dossier d'état du transport (fichier verrouillé, disque plein), pas du relais. */
+    /** Les pannes viennent du dossier d'état du transport (fichier verrouillé, disque plein), pas du relais. */
     boolean failOnDisk;
     long nextFileId = 100;
     /** Box authentifiée par le transport pour chaque contact (vide : non fournie). */
@@ -94,7 +94,7 @@ final class FakeTransport implements TransportPort {
     @Override
     public void receiveFile(long fileId, Path target) {
         if (failReceive) {
-            throw new TransportException("relais injoignable");
+            throw failure("relais injoignable");
         }
         downloads.put(fileId, target);
     }

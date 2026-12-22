@@ -13,7 +13,6 @@ import com.imagunity.packaging.PackageReader;
 import com.imagunity.packaging.UnpackedPackage;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
-import com.imagunity.transport.TransportException;
 import com.imagunity.transport.TransportPort;
 import java.io.IOException;
 import java.io.InputStream;
@@ -191,7 +190,7 @@ public final class ReceiveOrchestrator {
                 // (arrêt entre les deux). Le transport ne relance pas deux fois un téléchargement en cours.
                 try {
                     transport.receiveFile(offered.fileId(), known.get().file());
-                } catch (TransportException e) {
+                } catch (RuntimeException e) { // voir plus bas
                     fileFailed(known.get(), "Téléchargement impossible : " + e.getMessage());
                 }
             }
@@ -210,7 +209,9 @@ public final class ReceiveOrchestrator {
             Files.createDirectories(target.getParent());
             transport.receiveFile(offered.fileId(), target);
             LOG.log(Level.INFO, "Téléchargement de {0} depuis {1}", offered.fileName(), peer.get().name());
-        } catch (IOException | TransportException e) {
+        } catch (IOException | RuntimeException e) {
+            // TransportException, mais aussi état du transport non enregistré (disque plein, fichier verrouillé) : non
+            // rattrapée, elle laisserait le fichier « en téléchargement », et l'émetteur sans accusé.
             fileFailed(file, "Téléchargement impossible : " + e.getMessage());
         }
     }
@@ -519,7 +520,7 @@ public final class ReceiveOrchestrator {
                 restored ? null : truncate(transfer.errorMessage(), TransferAck.MAX_REASON));
         try {
             transport.sendMessage(new PeerId(peer.get().transportPeerId()), messages.encode(ack));
-        } catch (TransportException e) {
+        } catch (RuntimeException e) { // quelle que soit la panne : la reprise des autres transferts doit continuer
             LOG.log(Level.WARNING, "Accusé du transfert {0} non envoyé, nouvel essai au redémarrage : {1}",
                     transfer.transferId(), e.getMessage());
             return;
