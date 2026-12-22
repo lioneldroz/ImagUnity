@@ -12,7 +12,6 @@ import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportException;
 import com.imagunity.transport.TransportPort;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.lang.System.Logger.Level;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -635,7 +634,7 @@ public final class IuTransport implements TransportPort {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (IOException | UncheckedIOException | TransportException | ProtocolException e) {
+        } catch (IOException | RuntimeException e) { // quelle que soit la panne, l'orchestrateur doit la connaître
             if (closed) {
                 return; // arrêt de la box : l'envoi reprendra au démarrage
             }
@@ -643,7 +642,7 @@ public final class IuTransport implements TransportPort {
             IuStore.Outgoing failed = store.outgoing(outgoing.fileId()).orElse(outgoing);
             failed.all().forEach(this::deleteCopy);
             store.deleteOutgoing(outgoing.fileId());
-            emit(new TransportEvent.FileFailed(outgoing.fileId(), e.getMessage()));
+            emit(new TransportEvent.FileFailed(outgoing.fileId(), Retry.reason(e)));
         }
     }
 
@@ -747,7 +746,7 @@ public final class IuTransport implements TransportPort {
                     if (first) {
                         emit(new TransportEvent.FileSent(new PeerId(base.peerId()), base.fileId()));
                     }
-                } catch (IOException | UncheckedIOException | TransportException | ProtocolException e) {
+                } catch (IOException | RuntimeException e) { // sinon la copie, inachevée, passerait pour complète
                     if (closed) {
                         return;
                     }
@@ -995,13 +994,13 @@ public final class IuTransport implements TransportPort {
             emit(new TransportEvent.FileReceived(new PeerId(start.peerId()), start.fileId(), target));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (IOException | UncheckedIOException | TransportException | ProtocolException e) {
+        } catch (IOException | RuntimeException e) { // quelle que soit la panne, l'orchestrateur doit la connaître
             if (closed) {
                 return; // arrêt de la box : la réception reprendra au démarrage
             }
             LOG.log(Level.WARNING, "Réception IU-T {0} en échec : {1}", start.fileId(), e.getMessage());
             store.save(withDone(start, done).with(IuStore.Status.FAILED));
-            emit(new TransportEvent.FileFailed(start.fileId(), e.getMessage()));
+            emit(new TransportEvent.FileFailed(start.fileId(), Retry.reason(e)));
         }
     }
 

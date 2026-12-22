@@ -205,6 +205,40 @@ class IuTransportEdgeTest {
     }
 
     @Test
+    void anUnexpectedErrorIsReportedAsAFailedSend() throws Exception {
+        // Annuaire local en panne pendant l'envoi : une erreur que le transport ne prévoit pas.
+        IuDirectory failing = new IuDirectory() {
+            @Override
+            public Optional<Partner> partner(UUID boxId) {
+                if (Thread.currentThread().getName().startsWith("iu-transfert-")) {
+                    throw new IllegalStateException();
+                }
+                return directory.partner(boxId);
+            }
+
+            @Override
+            public Optional<Partner> byAddress(String address) {
+                return directory.byAddress(address);
+            }
+        };
+        entries.put(RelayHarness.B, new IuDirectory.Partner(RelayHarness.B, "Site b", true,
+                RelayHarness.B_KEYS.publicKey(), RelayHarness.B_KEM.publicKey(), RelayHarness.relayUrl
+                + "/iu/v1/queues/" + "b".repeat(43)));
+        List<TransportEvent> events = new CopyOnWriteArrayList<>();
+        try (IuTransport a = new IuTransport(new IuTransport.Settings(RelayHarness.relayUrl, dir.resolve("imprevu"),
+                Duration.ofHours(1), 1, Duration.ofDays(8)), RelayHarness.A, RelayHarness.A_KEYS, RelayHarness.A_KEM,
+                failing, http, Clock.systemUTC(), quick)) {
+            a.addListener(events::add);
+            long peer = a.store().addContact(RelayHarness.B, new boolean[1]).peerId();
+            long fileId = a.sendFile(new PeerId(peer), Files.write(dir.resolve("imprevu.iu1"), new byte[1000]));
+            TransportEvent.FileFailed failed = await(events, TransportEvent.FileFailed.class);
+            assertThat(failed.fileId()).isEqualTo(fileId);
+            assertThat(failed.reason()).as("cause sans message : son type").isEqualTo("IllegalStateException");
+            assertThat(a.store().outgoing(fileId)).isEmpty();
+        }
+    }
+
+    @Test
     void storeFailuresSurfaceAsUncheckedErrors() throws Exception {
         IuStore store = new IuStore(dir.resolve("etat"));
         assertThat(store.contact(42)).isEmpty();
