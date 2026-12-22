@@ -90,8 +90,8 @@ public final class StowService {
         if (!scp.knowsDestination(calledAet)) {
             // Adresse erronée côté PACS : dit une fois, au lieu d'un refus par instance.
             LOG.log(Level.WARNING, "STOW-RS de {0} vers une destination inconnue : {1}",
-                    DicomStoreScp.printable(source), DicomStoreScp.printable(calledAet));
-            return error(404, "Destination DICOM inconnue : " + DicomStoreScp.printable(calledAet));
+                    LogText.printable(source), LogText.printable(calledAet));
+            return error(404, "Destination DICOM inconnue : " + LogText.printable(calledAet));
         }
         MultipartRelatedReader reader;
         try {
@@ -109,14 +109,14 @@ public final class StowService {
                     continue;
                 }
                 try {
-                    DicomStoreScp.Accepted accepted = scp.storePart10(source, calledAet, reader.body(), studyUid);
+                    AcceptedInstance accepted = scp.storePart10(source, calledAet, reader.body(), studyUid);
                     referenced.add(referenced(accepted.sopClassUid(), accepted.sopInstanceUid()));
-                } catch (DicomStoreScp.Refused e) {
+                } catch (RefusedInstanceException e) {
                     failed.add(failed(e.sopClassUid(), e.sopInstanceUid(), e.getStatus()));
                 }
             }
         } catch (IOException e) {
-            LOG.log(Level.WARNING, "Requête STOW-RS de {0} interrompue : {1}", DicomStoreScp.printable(source),
+            LOG.log(Level.WARNING, "Requête STOW-RS de {0} interrompue : {1}", LogText.printable(source),
                     e.getMessage());
             if (referenced.isEmpty() && failed.isEmpty()) {
                 return error(400, "Corps multipart illisible : " + e.getMessage());
@@ -127,7 +127,7 @@ public final class StowService {
             return error(400, "Aucune instance dans la requête");
         }
         LOG.log(Level.INFO, "STOW-RS de {0} vers {1} : {2} instance(s) acceptée(s), {3} refusée(s)",
-                DicomStoreScp.printable(source), DicomStoreScp.printable(calledAet), referenced.size(), failed.size());
+                LogText.printable(source), LogText.printable(calledAet), referenced.size(), failed.size());
         int status = failed.isEmpty() ? 200 : referenced.isEmpty() ? 409 : 202;
         return new Response(status, "application/dicom+json", responseBody(referenced, failed));
     }

@@ -145,7 +145,7 @@ class CentralInputTest {
         }
         try (var in = Files.newInputStream(file)) {
             assertThatThrownBy(() -> scp.storePart10("dicomweb:pacs", "IU_TO_B", in, null))
-                    .isInstanceOf(DicomStoreScp.Refused.class).hasMessageContaining("Destination inconnue");
+                    .isInstanceOf(RefusedInstanceException.class).hasMessageContaining("Destination inconnue");
         }
         try (var in = Files.newInputStream(file)) {
             assertThat(scp.storePart10("dicomweb:pacs", "IMAGUNITY_NORD", in, null)).isNotNull();

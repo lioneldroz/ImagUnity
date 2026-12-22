@@ -38,7 +38,7 @@ public record RestoreConfig(String host, int port, String calledAet, String call
         String stripped = aet == null ? "" : aet.strip();
         if (stripped.isEmpty() || stripped.length() > 16
                 || !stripped.chars().allMatch(c -> c >= 0x20 && c < 0x7F && c != '\\')) {
-            throw new IllegalArgumentException(what + " invalide : « " + DicomStoreScp.printable(aet)
+            throw new IllegalArgumentException(what + " invalide : « " + LogText.printable(aet)
                     + " » (1 à 16 caractères, sans « \\ » ni caractère de contrôle)");
         }
         return stripped;
