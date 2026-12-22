@@ -90,6 +90,14 @@ public interface TransportPort extends AutoCloseable {
     }
 
     /**
+     * Démarre les échanges : réception, dépôts en attente, reprise des transferts interrompus. À appeler une seule
+     * fois, tous les écouteurs abonnés : un événement émis avant serait perdu. Sans effet si le transport n'a rien à
+     * démarrer.
+     */
+    default void start() {
+    }
+
+    /**
      * Rejoue les arrivées que l'orchestrateur a pu manquer pendant un arrêt de la box (fichiers proposés, reçus ou
      * envoyés). À appeler une fois les écouteurs abonnés. Les événements rejoués peuvent être des doublons :
      * les écouteurs doivent être idempotents.

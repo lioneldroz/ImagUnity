@@ -231,6 +231,7 @@ public final class IuTransport implements TransportPort {
      * Démarre le transport : boîte d'envoi, relève de la file (créée au besoin, réessayée tant que le relais est
      * injoignable), reprise des transferts interrompus. À appeler une fois tous les écouteurs abonnés.
      */
+    @Override
     public synchronized void start() {
         if (started || closed) {
             return;
@@ -402,15 +403,15 @@ public final class IuTransport implements TransportPort {
         }
     }
 
-    /**
-     * Appaire la box de l'annuaire qui publie cette adresse : le contact est créé et annoncé à la box distante, qui le
-     * crée à son tour à la réception.
-     */
     @Override
     public Optional<UUID> authenticatedBox(PeerId peer) {
         return store.contact(peer.value()).map(IuStore.Contact::boxId);
     }
 
+    /**
+     * Appaire la box de l'annuaire qui publie cette adresse : le contact est créé et annoncé à la box distante, qui le
+     * crée à son tour à la réception.
+     */
     @Override
     public void connect(String contactAddress) {
         String address;

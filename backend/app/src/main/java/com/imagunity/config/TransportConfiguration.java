@@ -55,9 +55,7 @@ class TransportConfiguration {
 
             @Override
             public void start() {
-                if (transport instanceof IuTransport iu) {
-                    iu.start();
-                }
+                transport.start();
                 running = true;
             }
 
