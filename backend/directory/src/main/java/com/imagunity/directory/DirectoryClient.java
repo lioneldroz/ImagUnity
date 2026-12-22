@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
@@ -95,9 +94,9 @@ public final class DirectoryClient {
         partnerCursors.clear();
     }
 
-    /** Lecture authentifiée (signature ou compte) de {@code pathAndQuery}. */
-    private Reply get(String pathAndQuery, String what) {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + pathAndQuery)).timeout(timeout);
+    /** Requête vers {@code pathAndQuery}, signée par le lecteur ou faite avec le compte, s'il y en a un. */
+    private HttpRequest.Builder authenticated(String pathAndQuery) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + pathAndQuery));
         SignedRead r = reader;
         if (r != null) {
             r.headers(pathAndQuery, now.get()).forEach(request::header);
@@ -105,7 +104,12 @@ public final class DirectoryClient {
             request.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(account
                     .getBytes(StandardCharsets.UTF_8)));
         }
-        return send(request.build(), what);
+        return request;
+    }
+
+    /** Lecture authentifiée (signature ou compte) de {@code pathAndQuery}. */
+    private Reply get(String pathAndQuery, String what) {
+        return send(authenticated(pathAndQuery).timeout(timeout).build(), what);
     }
 
     /**
@@ -176,8 +180,6 @@ public final class DirectoryClient {
         return Optional.of(SignedDocument.fromJson(response.body()));
     }
 
-    /** Plus longue ligne admise dans le flux d'événements. */
-    static final int MAX_EVENT_LINE = 4096;
     /** Flux muet plus longtemps (l'annuaire envoie un battement toutes les 25 s) : coupé, puis rouvert. */
     static final Duration EVENTS_IDLE = Duration.ofSeconds(90);
     private volatile Duration eventsIdle = EVENTS_IDLE;
@@ -198,18 +200,9 @@ public final class DirectoryClient {
      */
     public boolean listen(BiConsumer<String, String> onEvent) {
         String path = "/directory/v1/events";
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path))
-                .header("Accept", "text/event-stream");
-        SignedRead r = reader;
-        if (r != null) {
-            r.headers(path, now.get()).forEach(request::header);
-        } else if (account != null) {
-            request.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(account
-                    .getBytes(StandardCharsets.UTF_8)));
-        }
+        HttpRequest request = authenticated(path).header("Accept", "text/event-stream").build();
         try {
-            HttpResponse<InputStream> response = http.send(request.build(),
-                    HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
             try (InputStream in = response.body()) {
                 if (response.statusCode() == 404) {
                     return false;
@@ -218,23 +211,7 @@ public final class DirectoryClient {
                     throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode()
                             + " au flux d'événements");
                 }
-                AtomicLong last = new AtomicLong(System.nanoTime());
-                long idle = eventsIdle.toNanos();
-                Thread watchdog = Thread.ofVirtual().name("annuaire-evenements-veille").start(() -> {
-                    try {
-                        while (System.nanoTime() - last.get() < idle) {
-                            Thread.sleep(Math.max(1, Math.min(idle / 3, 10_000_000_000L) / 1_000_000));
-                        }
-                        in.close(); // coupure silencieuse : la lecture s'arrête, l'appelant rouvre le flux
-                    } catch (InterruptedException | IOException e) {
-                        // flux terminé normalement
-                    }
-                });
-                try {
-                    readEvents(in, onEvent, () -> last.set(System.nanoTime()));
-                } finally {
-                    watchdog.interrupt();
-                }
+                EventStream.read(in, eventsIdle, onEvent);
                 return true;
             }
         } catch (IOException e) {
@@ -242,49 +219,6 @@ public final class DirectoryClient {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new DirectoryException("Flux d'événements interrompu", e);
-        }
-    }
-
-    /** Lit des événements {@code event:} / {@code data:} séparés par une ligne vide ; les commentaires sont ignorés. */
-    static void readEvents(InputStream in, BiConsumer<String, String> onEvent)
-            throws IOException {
-        readEvents(in, onEvent, () -> { });
-    }
-
-    static void readEvents(InputStream in, BiConsumer<String, String> onEvent,
-                           Runnable activity) throws IOException {
-        String event = "message";
-        StringBuilder data = new StringBuilder();
-        StringBuilder line = new StringBuilder();
-        int c;
-        while ((c = in.read()) != -1) {
-            activity.run();
-            if (c != '\n') {
-                if (c != '\r') {
-                    if (line.length() >= MAX_EVENT_LINE) {
-                        throw new IOException("ligne d'événement trop longue");
-                    }
-                    line.append((char) c);
-                }
-                continue;
-            }
-            String text = new String(line.toString().getBytes(StandardCharsets.ISO_8859_1),
-                    StandardCharsets.UTF_8);
-            line.setLength(0);
-            if (text.isEmpty()) {
-                if (!data.isEmpty() || !event.equals("message")) {
-                    onEvent.accept(event, data.toString());
-                }
-                event = "message";
-                data.setLength(0);
-            } else if (text.startsWith("event:")) {
-                event = text.substring(6).strip();
-            } else if (text.startsWith("data:")) {
-                if (!data.isEmpty()) {
-                    data.append('\n');
-                }
-                data.append(text.substring(5).strip());
-            }
         }
     }
 

@@ -55,11 +55,11 @@ class TestRequestTest {
         List<String> seen = new ArrayList<>();
         String stream = ": ouvert\n\nevent: essai\ndata: " + box + "\n\nevent:publication\r\ndata:entrees\r\n\r\n"
                 + "data: a\ndata: b\n\nretry: 5\n\n";
-        DirectoryClient.readEvents(new ByteArrayInputStream(stream.getBytes(StandardCharsets.UTF_8)),
-                (e, d) -> seen.add(e + "=" + d));
+        EventStream.read(new ByteArrayInputStream(stream.getBytes(StandardCharsets.UTF_8)),
+                (e, d) -> seen.add(e + "=" + d), () -> { });
         assertThat(seen).containsExactly("essai=" + box, "publication=entrees", "message=a\nb");
-        assertThatThrownBy(() -> DirectoryClient.readEvents(new ByteArrayInputStream("x".repeat(5000)
-                .getBytes(StandardCharsets.UTF_8)), (e, d) -> { })).hasMessageContaining("trop longue");
+        assertThatThrownBy(() -> EventStream.read(new ByteArrayInputStream("x".repeat(5000)
+                .getBytes(StandardCharsets.UTF_8)), (e, d) -> { }, () -> { })).hasMessageContaining("trop longue");
     }
 
     @Test
