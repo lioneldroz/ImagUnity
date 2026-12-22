@@ -41,6 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
 public final class PackageReader {
 
     static final int MAX_MANIFEST_SIZE = 16 * 1024 * 1024;
+    /** Plus long nom admis : deux UID de 64 caractères. */
+    private static final int MAX_NAME_LENGTH = PackageManifest.entryPath("1".repeat(64), "1".repeat(64)).length();
     private static final Pattern ENTRY = Pattern.compile(
             "instances/(" + DicomUids.REGEX + ")/(" + DicomUids.REGEX + ")\\.dcm");
 
@@ -93,6 +95,10 @@ public final class PackageReader {
                     if (name.equals(PackageManifest.ENTRY_NAME)) {
                         manifest = readManifest(tar, entry);
                         continue;
+                    }
+                    // Longueur d'abord : sur un nom sans fin, l'expression régulière épuiserait la pile.
+                    if (name.length() > MAX_NAME_LENGTH) {
+                        throw new PackageIntegrityException("Nom d'entrée non admis");
                     }
                     Matcher m = ENTRY.matcher(name);
                     if (!m.matches() || !DicomUids.isValid(m.group(1)) || !DicomUids.isValid(m.group(2))) {

@@ -338,4 +338,12 @@ class PackageReaderTest {
 
         assertRejected(bomb, "creuse");
     }
+
+    @Test
+    void rejectsAnEndlessEntryName() throws IOException {
+        String endlessUid = "1" + ".1".repeat(4_000);
+
+        assertRejected(archive(List.of(instanceEntry(), Entry.file("instances/" + endlessUid + "/1.2.dcm", DATA))),
+                "Nom d'entrée");
+    }
 }
