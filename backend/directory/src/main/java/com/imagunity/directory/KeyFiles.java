@@ -85,12 +85,7 @@ public final class KeyFiles {
      * @throws IllegalArgumentException   si la phrase de passe est trop courte
      */
     public static void writePrivate(Path file, HybridKeyPair keys, char[] passphrase) throws IOException {
-        String content = content(keys, passphrase);
-        Path parent = file.toAbsolutePath().getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        writeNew(file, content);
+        writeNewWithParent(file, content(keys, passphrase));
     }
 
     /** Vrai si ce fichier de clés privées (signature ou chiffrement) est chiffré par phrase de passe. */
@@ -143,12 +138,7 @@ public final class KeyFiles {
      */
     public static void writeEncryptionPrivate(Path file, HybridKemKeyPair keys, char[] passphrase)
             throws IOException {
-        String content = encryptionContent(keys, passphrase);
-        Path parent = file.toAbsolutePath().getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        writeNew(file, content);
+        writeNewWithParent(file, encryptionContent(keys, passphrase));
     }
 
     /**
@@ -164,18 +154,9 @@ public final class KeyFiles {
             throw new DirectoryException("Fichier de clés de chiffrement d'usage inattendu : " + content.usage());
         }
         HybridKemPublicKey publicKey = HybridKemPublicKey.decode(content.publicKey());
-        EncryptionParts parts;
-        if (content.protection() == null) {
-            parts = new EncryptionParts(content.x25519Private(), content.mlKem768Private());
-        } else {
-            byte[] secret = KeyProtection.open(content.protection(), passphrase, publicKey.fingerprint());
-            try {
-                parts = Json.read(new String(secret, StandardCharsets.UTF_8), EncryptionParts.class,
-                        "Clés de chiffrement");
-            } finally {
-                Arrays.fill(secret, (byte) 0);
-            }
-        }
+        EncryptionParts parts = content.protection() == null
+                ? new EncryptionParts(content.x25519Private(), content.mlKem768Private())
+                : open(content.protection(), passphrase, publicKey.fingerprint(), EncryptionParts.class, "Clés de chiffrement");
         return new HybridKemKeyPair(
                 new KeyPair(publicKey.x25519(), KeyEncoding.privateKey(Suite.X25519, parts.x25519Private())),
                 new KeyPair(publicKey.mlKem768(), KeyEncoding.privateKey(Suite.ML_KEM_768, parts.mlKem768Private())));
@@ -184,34 +165,52 @@ public final class KeyFiles {
     private static String encryptionContent(HybridKemKeyPair keys, char[] passphrase) {
         EncryptionParts parts = new EncryptionParts(KeyEncoding.text(keys.x25519().getPrivate()),
                 KeyEncoding.text(keys.mlKem768().getPrivate()));
-        if (passphrase == null) {
-            return Json.write(new EncryptionKeyFile(Suite.ID, ENCRYPTION_USAGE, keys.publicKey().encoded(),
-                    parts.x25519Private(), parts.mlKem768Private(), null));
-        }
-        byte[] secret = Json.write(parts).getBytes(StandardCharsets.UTF_8);
-        try {
-            KeyProtection.Sealed sealed = KeyProtection.seal(secret, passphrase, keys.publicKey().fingerprint());
-            return Json.write(new EncryptionKeyFile(Suite.ID, ENCRYPTION_USAGE, keys.publicKey().encoded(), null, null,
-                    sealed));
-        } finally {
-            Arrays.fill(secret, (byte) 0);
-        }
+        KeyProtection.Sealed sealed = seal(parts, passphrase, keys.publicKey().fingerprint());
+        return Json.write(sealed == null
+                ? new EncryptionKeyFile(Suite.ID, ENCRYPTION_USAGE, keys.publicKey().encoded(), parts.x25519Private(),
+                        parts.mlKem768Private(), null)
+                : new EncryptionKeyFile(Suite.ID, ENCRYPTION_USAGE, keys.publicKey().encoded(), null, null, sealed));
     }
 
     private static String content(HybridKeyPair keys, char[] passphrase) {
         PrivateParts parts = new PrivateParts(KeyEncoding.text(keys.ed25519().getPrivate()),
                 KeyEncoding.text(keys.mlDsa65().getPrivate()));
+        KeyProtection.Sealed sealed = seal(parts, passphrase, keys.publicKey().fingerprint());
+        return Json.write(sealed == null
+                ? new PrivateKeyFile(Suite.ID, keys.publicKey().encoded(), parts.ed25519Private(),
+                        parts.mlDsa65Private(), null)
+                : new PrivateKeyFile(Suite.ID, keys.publicKey().encoded(), null, null, sealed));
+    }
+
+    /** Parties privées chiffrées par cette phrase de passe ; {@code null} sans phrase de passe : à garder en clair. */
+    private static KeyProtection.Sealed seal(Object parts, char[] passphrase, String fingerprint) {
         if (passphrase == null) {
-            return Json.write(new PrivateKeyFile(Suite.ID, keys.publicKey().encoded(), parts.ed25519Private(),
-                    parts.mlDsa65Private(), null));
+            return null;
         }
         byte[] secret = Json.write(parts).getBytes(StandardCharsets.UTF_8);
         try {
-            KeyProtection.Sealed sealed = KeyProtection.seal(secret, passphrase, keys.publicKey().fingerprint());
-            return Json.write(new PrivateKeyFile(Suite.ID, keys.publicKey().encoded(), null, null, sealed));
+            return KeyProtection.seal(secret, passphrase, fingerprint);
         } finally {
             Arrays.fill(secret, (byte) 0);
         }
+    }
+
+    private static <T> T open(KeyProtection.Sealed sealed, char[] passphrase, String fingerprint, Class<T> type,
+                              String what) {
+        byte[] secret = KeyProtection.open(sealed, passphrase, fingerprint);
+        try {
+            return Json.read(new String(secret, StandardCharsets.UTF_8), type, what);
+        } finally {
+            Arrays.fill(secret, (byte) 0);
+        }
+    }
+
+    private static void writeNewWithParent(Path file, String content) throws IOException {
+        Path parent = file.toAbsolutePath().getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        writeNew(file, content);
     }
 
     /**
@@ -269,17 +268,9 @@ public final class KeyFiles {
     public static HybridKeyPair readPrivate(Path file, char[] passphrase) throws IOException {
         PrivateKeyFile content = readFile(file);
         HybridPublicKey publicKey = HybridPublicKey.decode(content.publicKey());
-        PrivateParts parts;
-        if (content.protection() == null) {
-            parts = new PrivateParts(content.ed25519Private(), content.mlDsa65Private());
-        } else {
-            byte[] secret = KeyProtection.open(content.protection(), passphrase, publicKey.fingerprint());
-            try {
-                parts = Json.read(new String(secret, StandardCharsets.UTF_8), PrivateParts.class, "Clé privée");
-            } finally {
-                Arrays.fill(secret, (byte) 0);
-            }
-        }
+        PrivateParts parts = content.protection() == null
+                ? new PrivateParts(content.ed25519Private(), content.mlDsa65Private())
+                : open(content.protection(), passphrase, publicKey.fingerprint(), PrivateParts.class, "Clé privée");
         return new HybridKeyPair(
                 new KeyPair(publicKey.ed25519(), KeyEncoding.privateKey(Suite.ED25519, parts.ed25519Private())),
                 new KeyPair(publicKey.mlDsa65(), KeyEncoding.privateKey(Suite.ML_DSA_65, parts.mlDsa65Private())));
