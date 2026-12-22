@@ -209,6 +209,9 @@ public final class PackageReader {
         if (!DicomUids.isValid(manifest.studyInstanceUid())) {
             throw new PackageIntegrityException("Study Instance UID invalide dans le manifeste");
         }
+        if (manifest.packageGroupId() == null || manifest.packageGroupId().isBlank()) {
+            throw new PackageIntegrityException("Groupe de paquets absent du manifeste");
+        }
         int expected = 0;
         java.util.Set<String> listed = new java.util.HashSet<>();
         for (PackageManifest.SeriesEntry series : manifest.series()) {
@@ -233,6 +236,14 @@ public final class PackageReader {
         }
         if (expected != extracted.size()) {
             throw new PackageIntegrityException("Instance du paquet absente du manifeste");
+        }
+        if (expected == 0) {
+            throw new PackageIntegrityException("Paquet sans instance");
+        }
+        PackageManifest.Totals part = manifest.partTotals();
+        PackageManifest.Totals study = manifest.studyTotals();
+        if (study == null || study.instances() < part.instances() || study.bytes() < part.bytes()) {
+            throw new PackageIntegrityException("Totaux de l'étude absents ou incohérents dans le manifeste");
         }
     }
 }

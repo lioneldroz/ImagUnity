@@ -391,4 +391,23 @@ class PackageReaderTest {
                 .hasMessageContaining("Trop d'instances");
         assertNoFileLeft();
     }
+
+    @Test
+    void rejectsAnIncompleteOrInconsistentManifest() throws IOException {
+        PackageManifest ok = validManifest();
+        var none = new PackageManifest.Totals(0, 0);
+
+        assertRejected(packageWith(ok, null, ok.studyTotals()), "Groupe de paquets absent");
+        assertRejected(packageWith(ok, " ", ok.studyTotals()), "Groupe de paquets absent");
+        assertRejected(packageWith(ok, "groupe", null), "Totaux");
+        assertRejected(packageWith(ok, "groupe", none), "Totaux");
+        assertRejected(packageWith(ok, "groupe", new PackageManifest.Totals(1, -1)), "Totaux");
+        assertRejected(archive(List.of(manifestEntry(new PackageManifest(ok.format(), ok.version(), "groupe", 1, 1,
+                ok.studyInstanceUid(), ok.createdAt(), none, List.of())))), "Paquet sans instance");
+    }
+
+    private Path packageWith(PackageManifest m, String group, PackageManifest.Totals totals) throws IOException {
+        return archive(List.of(instanceEntry(), manifestEntry(new PackageManifest(m.format(), m.version(), group,
+                m.partIndex(), m.partCount(), m.studyInstanceUid(), m.createdAt(), totals, m.series()))));
+    }
 }
