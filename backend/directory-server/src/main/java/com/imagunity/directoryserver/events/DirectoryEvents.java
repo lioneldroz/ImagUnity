@@ -1,11 +1,13 @@
 package com.imagunity.directoryserver.events;
 
+import com.imagunity.directoryserver.common.Times;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
@@ -41,6 +43,8 @@ public class DirectoryEvents implements SmartLifecycle {
     static final Duration TIMEOUT = Duration.ofMinutes(10);
     static final Duration HEARTBEAT = Duration.ofSeconds(25);
     static final Duration POLL = Duration.ofSeconds(1);
+    /** Recul du relevé des demandes d'essai : deux dépôts peuvent se croiser, sur deux instances du service. */
+    static final Duration OVERLAP = Duration.ofMinutes(1);
     /** Plus de flux ouverts à la fois : au-delà, refus (503) ; une box sans flux garde sa lecture périodique. */
     static final int MAX_LISTENERS = 5000;
 
@@ -55,10 +59,13 @@ public class DirectoryEvents implements SmartLifecycle {
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
     private final int maxListeners;
     private ScheduledExecutorService scheduler;
-    private Instant entries;
-    private Instant configurations;
-    private Instant recognitions;
-    private Instant tests;
+    /** État du relevé précédent ; {@code null} avant le premier. */
+    private Long entries;
+    private Long configurations;
+    private Long recognitions;
+    private Map<UUID, Instant> tests;
+    /** Date de la plus récente demande d'essai relevée. */
+    private Instant newestTest = Instant.EPOCH;
 
     @Autowired
     public DirectoryEvents(DataSource dataSource) {
@@ -104,61 +111,54 @@ public class DirectoryEvents implements SmartLifecycle {
         return emitters.size();
     }
 
-    /** Relève les changements dans la base depuis le relevé précédent et les signale. */
+    /**
+     * Relève les changements dans la base depuis le relevé précédent et les signale. Les dates de publication ne
+     * suffisent pas à les repérer : elles sont prises avant l'écriture, et deux publications qui se croisent ne
+     * deviennent pas visibles dans l'ordre de leurs dates. Rien n'est jamais effacé de ces trois tables : le numéro
+     * d'ordre des entrées (tiré sous le verrou des publications) et le nombre des autres documents, eux, changent à
+     * chaque publication.
+     */
     synchronized void poll() {
         try {
-            Instant e = latest("box_entry", "published_at");
-            if (after(e, entries)) {
-                send("publication", "entrees");
-            }
-            entries = max(entries, e);
-            Instant c = latest("configuration_document", "published_at");
-            if (after(c, configurations)) {
-                send("publication", "configurations");
-            }
-            configurations = max(configurations, c);
-            Instant r = latest("recognition", "published_at");
-            if (after(r, recognitions)) {
-                send("publication", "reconnaissances");
-            }
-            recognitions = max(recognitions, r);
-            Instant since = tests;
-            Instant newest = since;
-            for (var row : jdbc.sql("SELECT box_id, received_at FROM test_request" + (since == null ? ""
-                    : " WHERE received_at > ?")).params(since == null ? List.of() : List.of(utc(since)))
-                    .query((rs, n) -> new Object[] {rs.getObject("box_id", UUID.class),
-                            rs.getObject("received_at", OffsetDateTime.class).toInstant()}).list()) {
-                if (since != null) {
-                    send("essai", row[0].toString());
-                }
-                newest = max(newest, (Instant) row[1]);
-            }
-            tests = newest == null ? Instant.EPOCH : newest;
+            entries = changed("entrees", entries, "SELECT COALESCE(MAX(seq), 0) FROM box_entry");
+            configurations = changed("configurations", configurations, "SELECT COUNT(*) FROM configuration_document");
+            recognitions = changed("reconnaissances", recognitions, "SELECT COUNT(*) FROM recognition");
+            pollTests();
         } catch (RuntimeException ex) {
             LOG.debug("Relevé des changements pour les flux d'événements : {}", ex.getMessage());
         }
     }
 
-    private Instant latest(String table, String column) {
-        OffsetDateTime t = jdbc.sql("SELECT MAX(" + column + ") FROM " + table).query(OffsetDateTime.class)
-                .optional().orElse(null);
-        return t == null ? Instant.EPOCH : t.toInstant();
+    /** Signale une publication si l'état lu n'est plus {@code previous} (jamais au premier relevé). */
+    private Long changed(String what, Long previous, String state) {
+        Long current = jdbc.sql(state).query(Long.class).single();
+        if (previous != null && !previous.equals(current)) {
+            send("publication", what);
+        }
+        return current;
     }
 
-    /** Vrai si {@code value} est plus récent que le relevé précédent (jamais au premier relevé). */
-    private static boolean after(Instant value, Instant previous) {
-        return previous != null && value.isAfter(previous);
+    /** Demandes d'essai : une par box, remplacée à chaque nouvelle ; relues avec un recul de {@link #OVERLAP}. */
+    private void pollTests() {
+        Map<UUID, Instant> recent = new HashMap<>();
+        jdbc.sql("SELECT box_id, received_at FROM test_request WHERE received_at > ?")
+                .param(Times.utc(newestTest.minus(OVERLAP)))
+                .query((rs, n) -> recent.put(rs.getObject("box_id", UUID.class),
+                        Times.instant(rs.getObject("received_at", OffsetDateTime.class)))).list();
+        Map<UUID, Instant> known = tests;
+        tests = recent;
+        for (Map.Entry<UUID, Instant> test : recent.entrySet()) {
+            if (known != null && !test.getValue().equals(known.get(test.getKey()))) {
+                send("essai", test.getKey().toString());
+            }
+            if (test.getValue().isAfter(newestTest)) {
+                newestTest = test.getValue();
+            }
+        }
     }
 
-    private static Instant max(Instant a, Instant b) {
-        return a == null ? b : b == null ? a : a.isAfter(b) ? a : b;
-    }
-
-    private static OffsetDateTime utc(Instant instant) {
-        return instant.atOffset(ZoneOffset.UTC);
-    }
-
-    private void send(String name, String data) {
+    /** Envoie un signal à toutes les box à l'écoute. */
+    void send(String name, String data) {
         for (SseEmitter emitter : List.copyOf(emitters)) {
             try {
                 emitter.send(SseEmitter.event().name(name).data(data));
