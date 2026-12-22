@@ -46,7 +46,8 @@ final class DicomScu implements AutoCloseable {
     private Association association;
 
     /**
-     * @param purpose    usage du client, pour nommer l'appareil et les fils d'exécution ({@code echo}, {@code restore}…)
+     * @param purpose    usage du client, pour nommer l'appareil et les fils d'exécution ({@code echo},
+     *                   {@code restore}…)
      * @param callingAet AET sous lequel la box se présente
      */
     DicomScu(String purpose, String callingAet, Timeouts timeouts) {

@@ -24,13 +24,16 @@ import org.dcm4che3.io.DicomInputStream;
  * Dossier de réception des instances.
  *
  * <pre>
- * &lt;racine&gt;/.tmp/&lt;aléatoire&gt;.part                          réception en cours
- * &lt;racine&gt;/&lt;AET appelé&gt;/&lt;partenaire&gt;/&lt;Study UID&gt;/&lt;Series UID&gt;/&lt;SOP UID&gt;.dcm   instance reçue
+ * réception en cours :
+ *   &lt;racine&gt;/.tmp/&lt;aléatoire&gt;.part
+ * instance reçue :
+ *   &lt;racine&gt;/&lt;AET appelé&gt;/&lt;partenaire&gt;/&lt;Study UID&gt;/&lt;Series UID&gt;/&lt;SOP UID&gt;.dcm
  * </pre>
  *
  * Cette organisation suffit à reconstituer les études en attente après un redémarrage. Une instance destinée à
  * plusieurs partenaires (routage par règles) y est en un exemplaire par partenaire : chaque transfert supprime les
- * siens. Les instances rangées sans partenaire (versions antérieures) sont encore reprises.
+ * siens. Les instances rangées sans partenaire (versions antérieures) sont encore reconnues, pour être signalées au
+ * démarrage, mais ne sont plus reprises ({@link PendingInstances}).
  *
  * <p>Une instance rangée est forcée sur le disque, avec les dossiers qui la contiennent, avant que son rangement soit
  * annoncé réussi : le PACS qui reçoit un succès peut l'oublier, elle doit donc survivre à une coupure de courant.
@@ -102,8 +105,8 @@ final class IncomingStore {
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(temp)) {
             for (Path entry : entries) {
                 if (Files.isDirectory(entry)) {
-                    LOG.log(Level.WARNING, "Dossier inattendu dans le dossier des réceptions en cours, laissé en place : "
-                            + entry);
+                    LOG.log(Level.WARNING, "Dossier inattendu dans le dossier des réceptions en cours, "
+                            + "laissé en place : " + entry);
                 } else {
                     Files.deleteIfExists(entry);
                 }

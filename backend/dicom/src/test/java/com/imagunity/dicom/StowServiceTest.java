@@ -1,9 +1,10 @@
 package com.imagunity.dicom;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.rules.RoutingRule;
 import com.imagunity.domain.exam.ReceivedStudy;
+import com.imagunity.rules.RoutingRule;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -13,13 +14,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
@@ -121,7 +127,7 @@ class StowServiceTest {
         StowService.Response stopped = post("IU_TO_B", null, List.of(instance));
         assertThat(stopped.status()).isEqualTo(503);
         assertThat(stopped.body()).contains("non démarrée").contains("réessayer");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
+        assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
                         new ByteArrayInputStream(instance), null))
                 .isInstanceOfSatisfying(RefusedInstanceException.class,
                         e -> assertThat(e.getStatus()).as("à réessayer").isEqualTo(Status.OutOfResources));
@@ -150,8 +156,8 @@ class StowServiceTest {
     @Test
     void stopWaitsForADepositInProgress() throws Exception {
         byte[] instance = part10(image("2.25.86", "2.25.86.1.1", "CT"));
-        java.util.concurrent.CountDownLatch reading = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         // Corps qui n'arrive qu'à moitié, puis attend : dépôt en cours au moment de l'arrêt.
         java.io.InputStream slow = new java.io.FilterInputStream(new ByteArrayInputStream(instance)) {
             private boolean paused;
@@ -170,8 +176,8 @@ class StowServiceTest {
                 return super.read(b, off, len);
             }
         };
-        java.util.concurrent.CompletableFuture<AcceptedInstance> deposit =
-                java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<AcceptedInstance> deposit =
+                CompletableFuture.supplyAsync(() -> {
                     try {
                         return scp.storePart10("p", "IU_TO_B", slow, null);
                     } catch (RefusedInstanceException e) {
@@ -180,10 +186,10 @@ class StowServiceTest {
                 });
         assertThat(reading.await(5, TimeUnit.SECONDS)).isTrue();
 
-        java.util.concurrent.CompletableFuture<Void> stopping = java.util.concurrent.CompletableFuture.runAsync(scp::stop);
+        CompletableFuture<Void> stopping = CompletableFuture.runAsync(scp::stop);
         Thread.sleep(300);
         assertThat(stopping).as("l'arrêt attend le dépôt en cours").isNotDone();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
+        assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
                 new ByteArrayInputStream(instance), null)).as("nouveau dépôt pendant l'arrêt").hasMessageContaining(
                 "non démarrée");
 
@@ -201,7 +207,7 @@ class StowServiceTest {
         Path blocker = Files.writeString(storage.resolve("IU_AUTO/box-c"), "pas un dossier");
         byte[] mri = part10(image("2.25.87", "2.25.87.1.1", "MR"));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> scp.storePart10("p", "IU_AUTO",
+        assertThatThrownBy(() -> scp.storePart10("p", "IU_AUTO",
                         new ByteArrayInputStream(mri), null))
                 .isInstanceOfSatisfying(RefusedInstanceException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(Status.ProcessingFailure));
@@ -228,7 +234,7 @@ class StowServiceTest {
             out.writeDataset(staleMeta, dataset);
         }
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
+        assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
                         new ByteArrayInputStream(bytes.toByteArray()), null))
                 .isInstanceOfSatisfying(RefusedInstanceException.class, e -> {
                     assertThat(e.getStatus()).isEqualTo(Status.CannotUnderstand);
@@ -242,12 +248,12 @@ class StowServiceTest {
         DicomStoreScp tight = new DicomStoreScp(new DicomInputConfig("127.0.0.1", freePort(),
                 storage.resolve("serre"), Duration.ofMillis(400), 1000), TestListener.to(studies::add));
         tight.central(INPUT.supplier());
-        java.util.concurrent.atomic.AtomicInteger probes = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger probes = new AtomicInteger();
         // Assez d'espace au contrôle initial, plus assez pendant l'écriture (autres réceptions en parallèle).
         tight.space(() -> probes.getAndIncrement() == 0 ? Long.MAX_VALUE : 0, 100);
         TestPorts.start(tight);
         try {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> tight.storePart10("p", "IU_TO_B",
+            assertThatThrownBy(() -> tight.storePart10("p", "IU_TO_B",
                             new ByteArrayInputStream(part10(image("2.25.89", "2.25.89.1.1", "CT"))), null))
                     .isInstanceOfSatisfying(RefusedInstanceException.class, e -> {
                         assertThat(e.getStatus()).as("à réessayer").isEqualTo(Status.OutOfResources);
@@ -304,7 +310,7 @@ class StowServiceTest {
         assertThat(full.contentType()).isEqualTo("application/dicom+json");
         assertThat(full.body()).contains("\"00081197\":{\"vr\":\"US\",\"Value\":[" + Status.OutOfResources + "]}");
 
-        java.util.concurrent.atomic.AtomicInteger probes = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger probes = new AtomicInteger();
         scp.space(() -> probes.getAndIncrement() == 0 ? Long.MAX_VALUE : -1, Long.MAX_VALUE);
         assertThat(post("IU_TO_B", null, List.of(first, second)).status()).as("une partie acceptée").isEqualTo(202);
     }
@@ -318,16 +324,16 @@ class StowServiceTest {
         byte[] one = MultipartRelatedReaderTest.body("", List.of(first), "application/dicom");
         byte[] two = MultipartRelatedReaderTest.body("", List.of(first, second), "application/dicom");
 
-        StowService.Response alone = post(java.util.Arrays.copyOf(one, one.length - endLength - 20));
+        StowService.Response alone = post(Arrays.copyOf(one, one.length - endLength - 20));
         assertThat(alone.status()).isEqualTo(409);
         assertThat(failures(alone)).isEqualTo(1);
 
-        StowService.Response last = post(java.util.Arrays.copyOf(two, two.length - endLength - 20));
+        StowService.Response last = post(Arrays.copyOf(two, two.length - endLength - 20));
         assertThat(last.status()).as("la première est acceptée").isEqualTo(202);
         assertThat(failures(last)).isEqualTo(1);
 
         // Coupée dans les en-têtes de la seconde : elle n'a pas encore été comptée.
-        StowService.Response headers = post(java.util.Arrays.copyOf(two, one.length - endLength + 25));
+        StowService.Response headers = post(Arrays.copyOf(two, one.length - endLength + 25));
         assertThat(headers.status()).isEqualTo(202);
         assertThat(failures(headers)).isEqualTo(1);
     }
@@ -360,7 +366,7 @@ class StowServiceTest {
         assertThat(stow.store("p", "IU_TO_B", null, TYPE, new ByteArrayInputStream(
                 ("--frontiere-42--").getBytes(StandardCharsets.UTF_8))).status()).as("aucune instance").isEqualTo(400);
         byte[] truncated = MultipartRelatedReaderTest.body("", List.of(ok), "application/dicom");
-        truncated = java.util.Arrays.copyOf(truncated, truncated.length - 20);
+        truncated = Arrays.copyOf(truncated, truncated.length - 20);
         byte[] twoParts = new byte[0];
         StowService.Response cut = stow.store("p", "IU_TO_B", null, TYPE, new ByteArrayInputStream(
                 concat(MultipartRelatedReaderTest.body("", List.of(ok), "application/dicom"), truncated, twoParts)));
@@ -396,11 +402,11 @@ class StowServiceTest {
             out.writeDataset(badMeta, dataset);
         }
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
+        assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
                 new ByteArrayInputStream(noMeta.toByteArray()), null)).hasMessageContaining("Part 10");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
+        assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
                 new ByteArrayInputStream(badUids.toByteArray()), null)).hasMessageContaining("UID des méta");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> scp.storePart10("p", null,
+        assertThatThrownBy(() -> scp.storePart10("p", null,
                 new ByteArrayInputStream(part10(dataset)), null)).hasMessageContaining("Destination inconnue");
 
         DicomStoreScp full = new DicomStoreScp(new DicomInputConfig("127.0.0.1", freePort(),
@@ -408,7 +414,7 @@ class StowServiceTest {
         full.central(INPUT.supplier());
         TestPorts.start(full);
         try {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> full.storePart10("p", "IU_TO_B",
+            assertThatThrownBy(() -> full.storePart10("p", "IU_TO_B",
                     new ByteArrayInputStream(part10(dataset)), null))
                     .isInstanceOfSatisfying(RefusedInstanceException.class,
                             e -> assertThat(e.getStatus()).isEqualTo(Status.OutOfResources));
@@ -422,7 +428,7 @@ class StowServiceTest {
         small.limits(new InputLimits(100, 1, Duration.ofSeconds(1), Duration.ofSeconds(1), Set.of()));
         TestPorts.start(small);
         try {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> small.storePart10("p", "IU_TO_B",
+            assertThatThrownBy(() -> small.storePart10("p", "IU_TO_B",
                     new ByteArrayInputStream(part10(dataset)), null)).hasMessageContaining("trop grande");
         } finally {
             small.stop();
@@ -431,7 +437,7 @@ class StowServiceTest {
 
     @Test
     void depositsWaitForTheCentralConfigurationOfTheInput() throws Exception {
-        scp.central(java.util.Optional::empty);
+        scp.central(Optional::empty);
 
         StowService.Response refused = post("IU_TO_B", null, List.of(part10(image("2.25.95", "2.25.95.1.1", "CT"))));
 

@@ -163,7 +163,8 @@ public final class DicomStoreScp implements AutoCloseable {
         device.setAssociationHandler(new AccessControl());
 
         executor = Executors.newVirtualThreadPerTaskExecutor();
-        scheduler = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("dicom-scheduler").factory());
+        scheduler = Executors.newSingleThreadScheduledExecutor(
+                Thread.ofPlatform().daemon().name("dicom-scheduler").factory());
         device.setExecutor(executor);
         device.setScheduledExecutor(scheduler);
         try {

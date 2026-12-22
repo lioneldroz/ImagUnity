@@ -15,9 +15,9 @@ import org.dcm4che3.util.TagUtils;
  * Réception STOW-RS (DICOMweb, PS3.18 § 10.5) : dépôt d'instances par HTTP, en plus du C-STORE.
  *
  * <p>La requête porte des instances au format DICOM Part 10, en {@code multipart/related;
- * type="application/dicom"}. Chacune suit le même chemin qu'une instance reçue par C-STORE : contrôles, routage
- * (route fixe ou règles de la destination de routage), rattachement à son étude. La destination DICOM est
- * désignée par l'URL ({@code /dicomweb/<AET>/studies}).
+ * type="application/dicom"}. Chacune suit le même chemin qu'une instance reçue par C-STORE : contrôles, routage (routes
+ * sortantes de la configuration centralisée), rattachement à son étude. La destination DICOM est désignée par l'URL
+ * ({@code /dicomweb/<AET>/studies}).
  *
  * <p>Réponse : DICOM JSON avec les instances acceptées (Referenced SOP Sequence) et refusées (Failed SOP Sequence,
  * avec la cause) ; code HTTP 200 si tout est accepté, 202 si une partie seulement, 409 si rien, ou 503 (à réessayer)
@@ -125,7 +125,8 @@ public final class StowService {
                 return error(400, "Corps multipart illisible : " + e.getMessage());
             }
             if (!reader.insidePart()) {
-                // Coupée entre deux parties : la suivante est perdue. Au milieu d'une partie, celle-ci est déjà refusée.
+                // Coupée entre deux parties : la suivante est perdue. Au milieu d'une partie, celle-ci est déjà
+                // refusée.
                 failed.add(failed(null, null, Status.ProcessingFailure));
             }
         }
@@ -146,7 +147,7 @@ public final class StowService {
         return outOfResources ? 503 : 409;
     }
 
-    /** Type de contenu sans ses paramètres, en minuscules : {@code application/dicom; x=y} → {@code application/dicom}. */
+    /** Type sans ses paramètres, en minuscules : {@code application/dicom; x=y} → {@code application/dicom}. */
     private static String mediaType(String contentType) {
         int semicolon = contentType.indexOf(';');
         return (semicolon < 0 ? contentType : contentType.substring(0, semicolon)).strip().toLowerCase(Locale.ROOT);
