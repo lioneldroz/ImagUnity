@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.message;
 
 import com.imagunity.transport.TransportException;
 import java.net.URI;

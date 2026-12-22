@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-import com.imagunity.transport.iu.IuMsgClient;
 import com.imagunity.transport.iu.file.IuFileClient;
+import com.imagunity.transport.iu.message.IuMsgClient;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;

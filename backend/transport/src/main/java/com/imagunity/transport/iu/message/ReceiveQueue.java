@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.message;
 
 import com.imagunity.protocol.Codec;
 import com.imagunity.transport.iu.relay.CapabilityKeys;

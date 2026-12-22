@@ -3,6 +3,8 @@ package com.imagunity.transport.iu;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.transport.iu.message.IuMsgClient;
+import com.imagunity.transport.iu.message.QueueAddress;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.http.HttpClient;

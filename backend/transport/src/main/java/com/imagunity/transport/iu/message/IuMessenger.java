@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.message;
 
 import com.imagunity.directory.HybridKemPublicKey;
 import com.imagunity.directory.HybridKeyPair;

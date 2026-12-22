@@ -2,6 +2,8 @@ package com.imagunity.transport.iu;
 
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.protocol.Codec;
+import com.imagunity.transport.iu.message.IuMsgClient;
+import com.imagunity.transport.iu.message.QueueAddress;
 import com.imagunity.transport.iu.relay.Backoff;
 import com.imagunity.transport.iu.relay.RelayRefusedException;
 import com.imagunity.transport.iu.relay.Retry;

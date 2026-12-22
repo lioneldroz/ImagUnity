@@ -3,6 +3,7 @@ package com.imagunity.transport.iu;
 import com.imagunity.protocol.SignedMessage;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
+import com.imagunity.transport.iu.message.IuMailbox;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;

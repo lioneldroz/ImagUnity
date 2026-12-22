@@ -7,6 +7,7 @@ import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.iu.file.IuFileUploader;
+import com.imagunity.transport.iu.message.IuMsgClient;
 import com.imagunity.transport.iu.relay.CapabilityKeys;
 import com.imagunity.transport.iu.relay.Retry;
 import java.io.IOException;

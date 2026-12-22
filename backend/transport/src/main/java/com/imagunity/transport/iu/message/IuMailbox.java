@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.message;
 
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
@@ -43,7 +43,7 @@ public final class IuMailbox implements AutoCloseable {
      * Mémoire des messages vus (et remis) : plus longue que l'âge maximal admis d'un message
      * ({@link SignedMessage#MAX_AGE}) et que leur durée de séjour sur le relais.
      */
-    static final Duration SEEN = Duration.ofDays(9);
+    public static final Duration SEEN = Duration.ofDays(9);
     /**
      * Message d'une box absente de l'annuaire : gardé ce délai sur le relais (son entrée peut arriver avec la lecture
      * suivante de l'annuaire), puis écarté. Sans quoi une vingtaine de tels messages bloqueraient la relève.
@@ -53,7 +53,8 @@ public final class IuMailbox implements AutoCloseable {
     static final Duration HELD_PAUSE = Duration.ofSeconds(10);
 
     /** Crée la file de réception de la box sur ce relais, avec un identifiant de dépôt tiré par le relais. */
-    public static ReceiveQueue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity) throws IOException {
+    public static ReceiveQueue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity)
+            throws IOException {
         return create(client, relay, boxId, identity, null, CapabilityKeys.generate());
     }
 
@@ -64,8 +65,8 @@ public final class IuMailbox implements AutoCloseable {
      * @param sendId identifiant de dépôt réservé par la box (publié dans son entrée d'annuaire), ou {@code null} pour
      *               un identifiant tiré par le relais
      */
-    static ReceiveQueue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity, String sendId, KeyPair key)
-            throws IOException {
+    public static ReceiveQueue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity,
+                                      String sendId, KeyPair key) throws IOException {
         IuMsgClient.Ids ids = client.createQueue(relay, boxId, identity, key.getPublic(), sendId);
         return new ReceiveQueue(RelayUrl.normalize(relay.toString()), ids.sendId(), ids.recvId(),
                 CapabilityKeys.encode(key.getPrivate()));

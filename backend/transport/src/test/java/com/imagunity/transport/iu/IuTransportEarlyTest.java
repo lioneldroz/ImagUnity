@@ -12,6 +12,8 @@ import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.iu.file.IuFileClient;
 import com.imagunity.transport.iu.file.IuFileUploader;
+import com.imagunity.transport.iu.message.IuMsgClient;
+import com.imagunity.transport.iu.message.QueueAddress;
 import com.imagunity.transport.iu.relay.RelayHarness;
 import com.imagunity.transport.iu.relay.Retry;
 import java.net.URI;
