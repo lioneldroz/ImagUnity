@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import tools.jackson.core.JacksonException;
@@ -83,7 +84,8 @@ public final class PeerHandshake {
 
     /** S'abonne au transport et salue les partenaires pas encore liés. */
     public void start() {
-        transport.addListener(event -> executor.execute(() -> onEvent(event)));
+        // Fin du traitement rendue au transport : un message qui n'a pas pu être traité sera remis de nouveau.
+        transport.subscribe(event -> CompletableFuture.runAsync(() -> onEvent(event), executor));
         executor.execute(this::greetUnbound);
     }
 

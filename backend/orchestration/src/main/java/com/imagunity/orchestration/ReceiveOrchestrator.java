@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -137,7 +138,8 @@ public final class ReceiveOrchestrator {
 
     /** S'abonne aux événements du transport, reprend les transferts annoncés et les accusés en attente. */
     public void start() {
-        transport.addListener(event -> run(() -> onTransportEvent(event)));
+        // Fin du traitement rendue au transport : un message qui n'a pas pu être traité sera remis de nouveau.
+        transport.subscribe(event -> CompletableFuture.runAsync(() -> onTransportEvent(event), executor));
         run(this::recover);
     }
 

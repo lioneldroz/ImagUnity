@@ -104,6 +104,15 @@ final class FakeTransport implements TransportPort {
         listeners.add(listener);
     }
 
+    /** Fins de traitement rendues par les écouteurs asynchrones. */
+    final List<java.util.concurrent.CompletableFuture<Void>> handled = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void subscribe(
+            java.util.function.Function<TransportEvent, java.util.concurrent.CompletableFuture<Void>> listener) {
+        listeners.add(event -> handled.add(listener.apply(event)));
+    }
+
     void emit(TransportEvent event) {
         listeners.forEach(l -> l.accept(event));
     }

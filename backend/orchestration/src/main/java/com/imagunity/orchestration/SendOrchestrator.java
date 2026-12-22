@@ -154,7 +154,8 @@ public final class SendOrchestrator {
 
     /** S'abonne aux événements du transport et reprend les transferts interrompus. */
     public void start() {
-        transport.addListener(event -> run(() -> onTransportEvent(event)));
+        // Fin du traitement rendue au transport : un message qui n'a pas pu être traité sera remis de nouveau.
+        transport.subscribe(event -> CompletableFuture.runAsync(() -> onTransportEvent(event), executor));
         run(this::recover);
     }
 
