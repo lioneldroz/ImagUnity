@@ -1,6 +1,7 @@
 package com.imagunity.directory;
 
 import com.imagunity.directory.LocalInterface.Refusal;
+import com.imagunity.directory.PublishedDirectory.Published;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -8,9 +9,12 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -56,6 +60,30 @@ final class InterfaceSession {
 
     PublishedDirectory directory() {
         return new PublishedDirectory(calls, publicKey.organization(), publicKey.key(), clock);
+    }
+
+    /** Documents d'une sorte que l'annuaire ne connaît peut-être pas encore (404) : aucun, dans ce cas. */
+    private static <T> List<T> ifKnown(Reading<List<T>> reading) throws IOException {
+        try {
+            return reading.read();
+        } catch (PublishedDirectory.ReadRefused e) {
+            if (e.status == 404) {
+                return List.of();
+            }
+            throw e;
+        }
+    }
+
+    private interface Reading<T> {
+        T read() throws IOException;
+    }
+
+    List<Published<CentralConfiguration>> configurations() throws IOException {
+        return ifKnown(directory()::configurations);
+    }
+
+    List<Published<Recognition>> recognitions() throws IOException {
+        return ifKnown(directory()::recognitions);
     }
 
     /**
@@ -137,5 +165,30 @@ final class InterfaceSession {
             keptUntil = clock.instant().plus(KEEP);
         }
         return organization;
+    }
+
+    // --- Champs du corps d'un appel ---
+
+    static UUID boxId(JsonNode body) {
+        try {
+            return UUID.fromString(body.path("boxId").asString());
+        } catch (IllegalArgumentException e) {
+            throw new Refusal(400, "Identifiant de box manquant ou mal formé");
+        }
+    }
+
+    static List<String> list(JsonNode node) {
+        List<String> values = new ArrayList<>();
+        node.forEach(v -> values.add(v.asString().strip()));
+        return values.stream().filter(v -> !v.isEmpty()).toList();
+    }
+
+    /** Motif de révocation ({@code motif}), obligatoire. */
+    static String reason(JsonNode body) {
+        String reason = body.path("motif").asString("").strip();
+        if (reason.isEmpty() || reason.length() > 500) {
+            throw new Refusal(422, "Motif de révocation obligatoire (500 caractères au plus)");
+        }
+        return reason;
     }
 }

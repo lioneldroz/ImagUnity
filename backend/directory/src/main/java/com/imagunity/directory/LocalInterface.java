@@ -462,26 +462,6 @@ final class LocalInterface implements AutoCloseable {
 
     // --- Configuration des box : nœuds et routes DICOM, signés ici et publiés ---
 
-    /** Documents d'une sorte que l'annuaire ne connaît peut-être pas encore (404) : aucun, dans ce cas. */
-    private static <T> List<T> ifKnown(Reading<List<T>> reading) throws IOException {
-        try {
-            return reading.read();
-        } catch (PublishedDirectory.ReadRefused e) {
-            if (e.status == 404) {
-                return List.of();
-            }
-            throw e;
-        }
-    }
-
-    private interface Reading<T> {
-        T read() throws IOException;
-    }
-
-    private List<Published<CentralConfiguration>> publishedConfigurations() throws IOException {
-        return ifKnown(session.directory()::configurations);
-    }
-
     /** Document en vigueur pour une box : celui de numéro le plus haut qui la vise (comme la box le choisit). */
     private static Optional<CentralConfiguration> effective(List<Published<CentralConfiguration>> all, BoxEntry entry) {
         return all.stream().map(Published::content)
@@ -511,7 +491,7 @@ final class LocalInterface implements AutoCloseable {
      */
     private Map<String, Object> configurations() throws IOException {
         Instant now = clock.instant();
-        List<Published<CentralConfiguration>> all = publishedConfigurations();
+        List<Published<CentralConfiguration>> all = session.configurations();
         Map<String, JsonNode> reports = reports();
         List<Map<String, Object>> boxes = new ArrayList<>();
         List<Map<String, Object>> targets = new ArrayList<>();
@@ -545,7 +525,7 @@ final class LocalInterface implements AutoCloseable {
             }
             boxes.add(box);
         }
-        for (Published<Recognition> pr : recognitions()) {
+        for (Published<Recognition> pr : session.recognitions()) {
             Recognition rec = pr.content();
             if (rec.statusAt(now) != BoxEntry.Status.ACTIVE) {
                 continue;
@@ -609,7 +589,7 @@ final class LocalInterface implements AutoCloseable {
      * destinations, déposée dans l'annuaire, qui réveille la box ; elle répond par son compte rendu.
      */
     private Map<String, Object> requestTest(JsonNode body) throws IOException {
-        UUID boxId = boxId(body);
+        UUID boxId = InterfaceSession.boxId(body);
         Published<BoxEntry> p = session.directory().entries().get(boxId);
         if (p == null || p.content().statusAt(clock.instant()) != BoxEntry.Status.ACTIVE) {
             throw new Refusal(404, "Box " + boxId + " absente de l'annuaire ou inactive");
@@ -679,7 +659,7 @@ final class LocalInterface implements AutoCloseable {
      * box ne l'appliquent plus).
      */
     private Map<String, Object> publishConfiguration(JsonNode body) throws IOException {
-        UUID boxId = boxId(body);
+        UUID boxId = InterfaceSession.boxId(body);
         Published<BoxEntry> p = session.directory().entries().get(boxId);
         if (p == null || p.content().statusAt(clock.instant()) != BoxEntry.Status.ACTIVE) {
             throw new Refusal(404, "Box " + boxId + " absente de l'annuaire ou inactive");
@@ -693,7 +673,7 @@ final class LocalInterface implements AutoCloseable {
         if (dicom == null) {
             throw new Refusal(422, "Configuration DICOM absente");
         }
-        List<Published<CentralConfiguration>> all = publishedConfigurations();
+        List<Published<CentralConfiguration>> all = session.configurations();
         Optional<CentralConfiguration> current = effective(all, p.content());
         long sequence = all.stream().mapToLong(c -> c.content().sequence()).max().orElse(0) + 1;
         String comment = body.path("motif").asString("").strip();
@@ -899,7 +879,7 @@ final class LocalInterface implements AutoCloseable {
 
     /** Demande en attente de cette box, réexaminée à l'instant : rien n'est repris de la page. */
     private PendingRequest current(JsonNode body) throws IOException {
-        UUID boxId = boxId(body);
+        UUID boxId = InterfaceSession.boxId(body);
         EnrollmentCodes codes = EnrollmentCodes.read(codesFile);
         PendingRequest.PublishedEntries published = this::publishedEntry;
         for (JsonNode item : listed()) {
@@ -909,14 +889,6 @@ final class LocalInterface implements AutoCloseable {
             }
         }
         throw new Refusal(404, "Plus de demande en attente pour la box " + boxId + " : déjà traitée ?");
-    }
-
-    private static UUID boxId(JsonNode body) {
-        try {
-            return UUID.fromString(body.path("boxId").asString());
-        } catch (IllegalArgumentException e) {
-            throw new Refusal(400, "Identifiant de box manquant ou mal formé");
-        }
     }
 
     private Map<String, Object> validate(JsonNode body) throws IOException {
@@ -942,9 +914,7 @@ final class LocalInterface implements AutoCloseable {
             if (name.length() > 256) {
                 throw new Refusal(422, "Nom de box trop long (256 caractères au plus)");
             }
-            List<String> asked = new ArrayList<>();
-            body.path("groupes").forEach(g -> asked.add(g.asString().strip()));
-            groups = BoxEntry.groups(asked.stream().filter(g -> !g.isEmpty()).toList());
+            groups = BoxEntry.groups(InterfaceSession.list(body.path("groupes")));
         }
         Organization organization = session.signer(body);
         long serial = calls.nextSerial(p.boxId());
@@ -962,7 +932,7 @@ final class LocalInterface implements AutoCloseable {
     }
 
     private Map<String, Object> refuse(JsonNode body) throws IOException {
-        UUID boxId = boxId(body);
+        UUID boxId = InterfaceSession.boxId(body);
         HttpResponse<String> response = calls.delete("/directory/v1/enrollment-requests/" + boxId);
         if (response.statusCode() == 404) {
             throw new Refusal(404, "Plus de demande en attente pour la box " + boxId + " : déjà traitée ?");
@@ -1055,11 +1025,8 @@ final class LocalInterface implements AutoCloseable {
 
     /** Révoque une box : entrée de numéro suivant, marquée révoquée, avec le motif. */
     private Map<String, Object> revoke(JsonNode body) throws IOException {
-        UUID boxId = boxId(body);
-        String reason = body.path("motif").asString("").strip();
-        if (reason.isEmpty() || reason.length() > 500) {
-            throw new Refusal(422, "Motif de révocation obligatoire (500 caractères au plus)");
-        }
+        UUID boxId = InterfaceSession.boxId(body);
+        String reason = InterfaceSession.reason(body);
         Published<BoxEntry> p = session.directory().entries().get(boxId);
         if (p == null) {
             throw new Refusal(404, "Box " + boxId + " absente de l'annuaire");
@@ -1108,10 +1075,8 @@ final class LocalInterface implements AutoCloseable {
     }
 
     private Map<String, Object> createCode(JsonNode body) throws IOException {
-        List<String> groups = new ArrayList<>();
-        body.path("groupes").forEach(g -> groups.add(g.asString().strip()));
         EnrollmentCodes.Entry entry = EnrollmentCodes.create(body.path("nom").asString(""),
-                groups.stream().filter(g -> !g.isEmpty()).toList(), body.path("validiteJours").asLong(30),
+                InterfaceSession.list(body.path("groupes")), body.path("validiteJours").asLong(30),
                 clock.instant());
         EnrollmentCodes.read(codesFile).with(entry).write(codesFile);
         out.println("Code d'enrôlement tiré pour la box « " + entry.name() + " », valable jusqu'au "
@@ -1141,20 +1106,16 @@ final class LocalInterface implements AutoCloseable {
 
     // --- Organisations partenaires (fédération) ---
 
-    private List<Published<Recognition>> recognitions() throws IOException {
-        return ifKnown(session.directory()::recognitions);
-    }
-
     private Published<Recognition> recognition(JsonNode body) throws IOException {
         String fingerprint = body.path("empreinte").asString("");
-        return recognitions().stream().filter(r -> r.content().partner().fingerprint().equals(fingerprint))
+        return session.recognitions().stream().filter(r -> r.content().partner().fingerprint().equals(fingerprint))
                 .findFirst().orElseThrow(() -> new Refusal(404, "Organisation partenaire inconnue"));
     }
 
     private List<Map<String, Object>> partners() throws IOException {
         Instant now = clock.instant();
         List<Map<String, Object>> list = new ArrayList<>();
-        for (Published<Recognition> p : recognitions()) {
+        for (Published<Recognition> p : session.recognitions()) {
             Recognition r = p.content();
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("organisation", r.partner().organization());
@@ -1199,12 +1160,6 @@ final class LocalInterface implements AutoCloseable {
                 "empreinte", key.key().fingerprint());
     }
 
-    private static List<String> list(JsonNode node) {
-        List<String> values = new ArrayList<>();
-        node.forEach(v -> values.add(v.asString().strip()));
-        return values.stream().filter(v -> !v.isEmpty()).toList();
-    }
-
     /** Reconnaît une organisation (ou réémet sa reconnaissance), après confirmation de son empreinte. */
     private Map<String, Object> recognize(JsonNode body) throws IOException {
         KeyFiles.OrganizationPublicKey key = pastedKey(body);
@@ -1218,12 +1173,12 @@ final class LocalInterface implements AutoCloseable {
         Recognition.Scope scope;
         try {
             partner = new Recognition.Partner(key.organization(), key.signingKeys(), body.path("annuaire")
-                    .asString(""), list(body.path("relais")));
-            scope = new Recognition.Scope(list(body.path("groupesLocaux")), list(body.path("groupesPartenaire")));
+                    .asString(""), InterfaceSession.list(body.path("relais")));
+            scope = new Recognition.Scope(InterfaceSession.list(body.path("groupesLocaux")), InterfaceSession.list(body.path("groupesPartenaire")));
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new Refusal(422, e.getMessage());
         }
-        Optional<Published<Recognition>> current = recognitions().stream()
+        Optional<Published<Recognition>> current = session.recognitions().stream()
                 .filter(r -> r.content().partner().fingerprint().equals(partner.fingerprint())).findFirst();
         Organization organization = session.signer(body);
         SignedDocument document = current.isEmpty()
@@ -1252,10 +1207,7 @@ final class LocalInterface implements AutoCloseable {
     private Map<String, Object> revokeRecognition(JsonNode body) throws IOException {
         Published<Recognition> p = recognition(body);
         Recognition r = p.content();
-        String reason = body.path("motif").asString("").strip();
-        if (reason.isEmpty() || reason.length() > 500) {
-            throw new Refusal(422, "Motif de révocation obligatoire (500 caractères au plus)");
-        }
+        String reason = InterfaceSession.reason(body);
         if (r.revoked()) {
             throw new Refusal(409, "Reconnaissance déjà révoquée");
         }
