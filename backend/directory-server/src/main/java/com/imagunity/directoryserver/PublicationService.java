@@ -23,28 +23,6 @@ public class PublicationService {
 
     private static final Logger LOG = LoggerFactory.getLogger(PublicationService.class);
 
-    /** Résultat d'un dépôt. */
-    public enum Outcome {
-        /** Nouvelle entrée publiée. */
-        PUBLISHED,
-        /** Entrée déjà publiée à l'identique. */
-        UNCHANGED
-    }
-
-    /** Dépôt refusé : entrée invalide (signature, organisation…). */
-    public static final class InvalidEntryException extends RuntimeException {
-        InvalidEntryException(String message) {
-            super(message);
-        }
-    }
-
-    /** Dépôt refusé : retour en arrière, ou autre entrée sous le même numéro. */
-    public static final class ConflictException extends RuntimeException {
-        ConflictException(String message) {
-            super(message);
-        }
-    }
-
     private final EntryStore store;
     private final EntryVerifier verifier;
     private final Clock clock;
@@ -73,10 +51,10 @@ public class PublicationService {
         try {
             entry = verifier.verify(document).entry();
         } catch (DirectoryException e) {
-            throw new InvalidEntryException(e.getMessage());
+            throw new InvalidDocumentException(e.getMessage());
         }
         if (entry.displayName().length() > MAX_DISPLAY_NAME) {
-            throw new InvalidEntryException("Nom de box trop long (" + MAX_DISPLAY_NAME + " caractères au plus)");
+            throw new InvalidDocumentException("Nom de box trop long (" + MAX_DISPLAY_NAME + " caractères au plus)");
         }
         OptionalLong highest = store.highestSerial(entry.boxId());
         if (highest.isPresent() && entry.serial() < highest.getAsLong()) {

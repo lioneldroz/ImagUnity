@@ -6,9 +6,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -76,9 +74,9 @@ class FederationController {
         try {
             document = SignedDocument.fromJson(body);
         } catch (RuntimeException e) {
-            throw new PublicationService.InvalidEntryException("Document signé illisible : " + e.getMessage());
+            throw new InvalidDocumentException("Document signé illisible : " + e.getMessage());
         }
-        return ResponseEntity.status(federation.publish(document) == PublicationService.Outcome.PUBLISHED
+        return ResponseEntity.status(federation.publish(document) == Outcome.PUBLISHED
                 ? HttpStatus.CREATED : HttpStatus.OK).build();
     }
 
@@ -91,20 +89,5 @@ class FederationController {
         FederationService.PartnerEntries entries = federation.partnerEntries(partner,
                 since == null ? 0 : Math.max(0, since));
         return new EntriesView(entries.organization(), entries.entries(), since == null ? null : entries.cursor());
-    }
-
-    @ExceptionHandler(NoSuchElementException.class)
-    ProblemDetail notFound(NoSuchElementException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
-    }
-
-    @ExceptionHandler(PublicationService.InvalidEntryException.class)
-    ProblemDetail invalid(PublicationService.InvalidEntryException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
-    }
-
-    @ExceptionHandler(PublicationService.ConflictException.class)
-    ProblemDetail conflict(PublicationService.ConflictException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 }

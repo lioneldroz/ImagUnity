@@ -203,6 +203,6 @@ class EnrollmentApiTest {
         EnrollmentService later = new EnrollmentService(store, entries, "chu-exemple", ORG_KEYS.publicKey(),
                 Clock.fixed(now.plus(Duration.ofDays(15)), ZoneOffset.UTC));
         assertThat(later.pending()).isEmpty();
-        assertThatThrownBy(() -> later.submit("{}")).isInstanceOf(PublicationService.InvalidEntryException.class);
+        assertThatThrownBy(() -> later.submit("{}")).isInstanceOf(InvalidDocumentException.class);
     }
 }

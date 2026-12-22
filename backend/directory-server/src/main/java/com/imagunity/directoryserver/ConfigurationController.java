@@ -12,9 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -61,8 +59,8 @@ class ConfigurationController {
 
     @PostMapping(path = "/directory/v1/configurations", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> publish(@RequestBody String body) {
-        PublicationService.Outcome outcome = service.publish(read(body));
-        return ResponseEntity.status(outcome == PublicationService.Outcome.PUBLISHED ? HttpStatus.CREATED
+        Outcome outcome = service.publish(read(body));
+        return ResponseEntity.status(outcome == Outcome.PUBLISHED ? HttpStatus.CREATED
                 : HttpStatus.OK).build();
     }
 
@@ -80,7 +78,7 @@ class ConfigurationController {
     ResponseEntity<Void> report(HttpServletRequest request) throws IOException {
         byte[] body = request.getInputStream().readNBytes(MAX_REPORT + 1);
         if (body.length > MAX_REPORT) {
-            throw new PublicationService.InvalidEntryException("Compte rendu trop long");
+            throw new InvalidDocumentException("Compte rendu trop long");
         }
         return ResponseEntity.status(service.report(read(new String(body, StandardCharsets.UTF_8)))
                 ? HttpStatus.CREATED : HttpStatus.OK).build();
@@ -110,17 +108,7 @@ class ConfigurationController {
         try {
             return SignedDocument.fromJson(body);
         } catch (RuntimeException e) {
-            throw new PublicationService.InvalidEntryException("Document signé illisible : " + e.getMessage());
+            throw new InvalidDocumentException("Document signé illisible : " + e.getMessage());
         }
-    }
-
-    @ExceptionHandler(PublicationService.InvalidEntryException.class)
-    ProblemDetail invalid(PublicationService.InvalidEntryException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
-    }
-
-    @ExceptionHandler(PublicationService.ConflictException.class)
-    ProblemDetail conflict(PublicationService.ConflictException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 }

@@ -14,9 +14,7 @@ import java.time.Clock;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -57,7 +55,7 @@ class TestRequestController {
     ResponseEntity<Void> deposit(HttpServletRequest request) throws IOException {
         byte[] body = request.getInputStream().readNBytes(MAX_REQUEST + 1);
         if (body.length > MAX_REQUEST) {
-            throw new PublicationService.InvalidEntryException("Demande d'essai trop longue");
+            throw new InvalidDocumentException("Demande d'essai trop longue");
         }
         SignedDocument document;
         TestRequest test;
@@ -65,7 +63,7 @@ class TestRequestController {
             document = SignedDocument.fromJson(new String(body, StandardCharsets.UTF_8));
             test = TestRequest.verify(document, key.organization(), key.key(), clock.instant());
         } catch (DirectoryException | IllegalArgumentException e) {
-            throw new PublicationService.InvalidEntryException("Demande d'essai refusée : " + e.getMessage());
+            throw new InvalidDocumentException("Demande d'essai refusée : " + e.getMessage());
         }
         boolean active = entries.current(test.boxId()).map(d -> {
             try {
@@ -76,7 +74,7 @@ class TestRequestController {
             }
         }).orElse(false);
         if (!active) {
-            throw new PublicationService.InvalidEntryException("Box " + test.boxId()
+            throw new InvalidDocumentException("Box " + test.boxId()
                     + " absente de l'annuaire ou inactive");
         }
         store.save(test.boxId(), document, test.requestedAt(), clock.instant());
@@ -92,15 +90,5 @@ class TestRequestController {
     @GetMapping(path = "/directory/v1/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter events() {
         return events.subscribe();
-    }
-
-    @ExceptionHandler(PublicationService.InvalidEntryException.class)
-    ProblemDetail invalid(PublicationService.InvalidEntryException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
-    }
-
-    @ExceptionHandler(DirectoryEvents.TooManyListeners.class)
-    ProblemDetail busy(DirectoryEvents.TooManyListeners e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 }

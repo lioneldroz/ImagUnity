@@ -9,9 +9,7 @@ import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -94,25 +92,10 @@ class DirectoryController {
         try {
             document = SignedDocument.fromJson(body);
         } catch (RuntimeException e) {
-            throw new PublicationService.InvalidEntryException("Document signé illisible : " + e.getMessage());
+            throw new InvalidDocumentException("Document signé illisible : " + e.getMessage());
         }
-        PublicationService.Outcome outcome = publication.publish(document);
-        return ResponseEntity.status(outcome == PublicationService.Outcome.PUBLISHED ? HttpStatus.CREATED
+        Outcome outcome = publication.publish(document);
+        return ResponseEntity.status(outcome == Outcome.PUBLISHED ? HttpStatus.CREATED
                 : HttpStatus.OK).build();
-    }
-
-    @ExceptionHandler(NoSuchElementException.class)
-    ProblemDetail notFound(NoSuchElementException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
-    }
-
-    @ExceptionHandler(PublicationService.InvalidEntryException.class)
-    ProblemDetail invalid(PublicationService.InvalidEntryException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
-    }
-
-    @ExceptionHandler(PublicationService.ConflictException.class)
-    ProblemDetail conflict(PublicationService.ConflictException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 }

@@ -70,8 +70,8 @@ public class EnrollmentService {
     /**
      * Enregistre la demande d'une box.
      *
-     * @throws PublicationService.InvalidEntryException si elle est illisible ou mal signée (422)
-     * @throws PublicationService.ConflictException     si la box est déjà active dans l'annuaire (409)
+     * @throws InvalidDocumentException si elle est illisible ou mal signée (422)
+     * @throws ConflictException     si la box est déjà active dans l'annuaire (409)
      * @throws TooManyException                         si trop de demandes attendent (429)
      */
     @Transactional
@@ -82,19 +82,19 @@ public class EnrollmentService {
             submission = EnrollmentSubmission.fromJson(body);
             request = EnrollmentRequest.verify(submission.request());
         } catch (DirectoryException e) {
-            throw new PublicationService.InvalidEntryException(e.getMessage());
+            throw new InvalidDocumentException(e.getMessage());
         }
         if (request.displayName().isBlank() || request.displayName().length() > PublicationService.MAX_DISPLAY_NAME) {
-            throw new PublicationService.InvalidEntryException("Nom de box vide ou trop long ("
+            throw new InvalidDocumentException("Nom de box vide ou trop long ("
                     + PublicationService.MAX_DISPLAY_NAME + " caractères au plus)");
         }
         if (active(request.boxId())) {
-            throw new PublicationService.ConflictException("Box " + request.boxId() + " déjà enrôlée");
+            throw new ConflictException("Box " + request.boxId() + " déjà enrôlée");
         }
         Instant now = clock.instant();
         purge(now);
         if (store.refused(request.boxId())) {
-            throw new PublicationService.ConflictException("Demande de la box " + request.boxId()
+            throw new ConflictException("Demande de la box " + request.boxId()
                     + " refusée par le responsable");
         }
         if (!store.exists(request.boxId()) && store.count() >= MAX_PENDING) {

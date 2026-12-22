@@ -128,35 +128,35 @@ public class FederationService {
 
     /** Dépôt d'une reconnaissance par le responsable. */
     @Transactional
-    public PublicationService.Outcome publish(SignedDocument document) {
+    public Outcome publish(SignedDocument document) {
         Recognition recognition;
         try {
             recognition = verify(document);
         } catch (DirectoryException e) {
-            throw new PublicationService.InvalidEntryException(e.getMessage());
+            throw new InvalidDocumentException(e.getMessage());
         }
         String partner = recognition.partner().fingerprint();
         OptionalLong highest = store.highestSerial(partner);
         if (highest.isPresent() && recognition.serial() < highest.getAsLong()) {
-            throw new PublicationService.ConflictException("Retour en arrière : la reconnaissance de « "
+            throw new ConflictException("Retour en arrière : la reconnaissance de « "
                     + recognition.partner().organization() + " » est déjà au n° " + highest.getAsLong());
         }
         if (highest.isPresent() && recognition.serial() == highest.getAsLong()) {
             if (store.find(partner, recognition.serial()).orElseThrow().equals(document)) {
-                return PublicationService.Outcome.UNCHANGED;
+                return Outcome.UNCHANGED;
             }
-            throw new PublicationService.ConflictException("Une autre reconnaissance n° " + recognition.serial()
+            throw new ConflictException("Une autre reconnaissance n° " + recognition.serial()
                     + " est déjà publiée pour « " + recognition.partner().organization() + " »");
         }
         try {
             store.save(recognition, document, clock.instant());
         } catch (DuplicateKeyException e) {
-            throw new PublicationService.ConflictException("Une autre reconnaissance n° " + recognition.serial()
+            throw new ConflictException("Une autre reconnaissance n° " + recognition.serial()
                     + " vient d'être publiée pour « " + recognition.partner().organization() + " »");
         }
         LOG.info("Reconnaissance publiée : « {} » (empreinte {}), n° {}{}", recognition.partner().organization(),
                 recognition.partner().shortCode(), recognition.serial(), recognition.revoked() ? " (révocation)" : "");
-        return PublicationService.Outcome.PUBLISHED;
+        return Outcome.PUBLISHED;
     }
 
     /** Reconnaissance courante de chaque partenaire. */

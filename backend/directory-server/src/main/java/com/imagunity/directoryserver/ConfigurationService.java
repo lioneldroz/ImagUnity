@@ -55,18 +55,18 @@ public class ConfigurationService {
 
     /** Dépose un document signé ; 409 si son numéro n'est pas le plus haut, ou s'il est pris par un autre document. */
     @Transactional
-    public PublicationService.Outcome publish(SignedDocument document) {
+    public Outcome publish(SignedDocument document) {
         CentralConfiguration configuration = verified(document);
         if (store.find(configuration.sequence()).map(document::equals).orElse(false)) {
-            return PublicationService.Outcome.UNCHANGED; // déjà publié : rien à revérifier
+            return Outcome.UNCHANGED; // déjà publié : rien à revérifier
         }
         checkPublication(configuration);
         OptionalLong highest = store.highestSequence();
         if (highest.isPresent() && configuration.sequence() <= highest.getAsLong()) {
             if (store.find(configuration.sequence()).map(document::equals).orElse(false)) {
-                return PublicationService.Outcome.UNCHANGED;
+                return Outcome.UNCHANGED;
             }
-            throw new PublicationService.ConflictException("Configuration n° " + configuration.sequence()
+            throw new ConflictException("Configuration n° " + configuration.sequence()
                     + " refusée : la dernière publiée est la n° " + highest.getAsLong()
                     + " (numéro de version croissant)");
         }
@@ -74,13 +74,13 @@ public class ConfigurationService {
             store.save(configuration.sequence(), document, configuration.issuedAt(), clock.instant());
         } catch (DuplicateKeyException e) {
             // Même numéro publié au même moment par une autre requête : conflit, comme pour les entrées.
-            throw new PublicationService.ConflictException("Une autre configuration n° " + configuration.sequence()
+            throw new ConflictException("Une autre configuration n° " + configuration.sequence()
                     + " vient d'être publiée");
         }
         LOG.info("Configuration publiée : {} ({}){}", configuration.describe(),
                 configuration.target().all() ? "toute l'organisation" : configuration.target().boxes().size() + " box",
                 configuration.author() == null ? "" : ", par " + configuration.author());
-        return PublicationService.Outcome.PUBLISHED;
+        return Outcome.PUBLISHED;
     }
 
     private CentralConfiguration verified(SignedDocument document) {
@@ -88,7 +88,7 @@ public class ConfigurationService {
         try {
             configuration = CentralConfiguration.verify(document, organization, organizationKey, clock);
         } catch (DirectoryException e) {
-            throw new PublicationService.InvalidEntryException(e.getMessage());
+            throw new InvalidDocumentException(e.getMessage());
         }
         check(configuration);
         return configuration;
@@ -100,7 +100,7 @@ public class ConfigurationService {
             dicom(configuration.dicom());
             return rules(configuration);
         } catch (IllegalArgumentException e) {
-            throw new PublicationService.InvalidEntryException("Règle invalide : " + e.getMessage());
+            throw new InvalidDocumentException("Règle invalide : " + e.getMessage());
         }
     }
 
@@ -143,10 +143,10 @@ public class ConfigurationService {
         try {
             report = ConfigurationReport.verify(document, this::signingKey);
         } catch (DirectoryException e) {
-            throw new PublicationService.InvalidEntryException(e.getMessage());
+            throw new InvalidDocumentException(e.getMessage());
         }
         if (report.reportedAt().isAfter(clock.instant().plus(Duration.ofMinutes(10)))) {
-            throw new PublicationService.InvalidEntryException("Compte rendu daté du futur");
+            throw new InvalidDocumentException("Compte rendu daté du futur");
         }
         boolean saved = store.saveReport(report, document, clock.instant());
         if (saved && report.refusal() != null) {
@@ -241,7 +241,7 @@ public class ConfigurationService {
                     clock.instant(), blankToNull(request.author()), blankToNull(request.comment()), request.priority(),
                     request.routing(), request.dicom());
         } catch (DirectoryException | NullPointerException e) {
-            throw new PublicationService.InvalidEntryException(e.getMessage() == null ? "Brouillon incomplet"
+            throw new InvalidDocumentException(e.getMessage() == null ? "Brouillon incomplet"
                     : e.getMessage());
         }
         check(draft);
@@ -261,7 +261,7 @@ public class ConfigurationService {
         try {
             configuration.checkPublication(published, boxes, clock.instant());
         } catch (DirectoryException e) {
-            throw new PublicationService.InvalidEntryException(e.getMessage());
+            throw new InvalidDocumentException(e.getMessage());
         }
     }
 
@@ -271,7 +271,7 @@ public class ConfigurationService {
         try {
             return rules(draft).trial(RuleSet.dataset(header));
         } catch (IllegalArgumentException e) {
-            throw new PublicationService.InvalidEntryException(e.getMessage());
+            throw new InvalidDocumentException(e.getMessage());
         }
     }
 

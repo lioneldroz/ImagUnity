@@ -148,7 +148,7 @@ class DirectoryServerTest {
         first.publish(enrolled(box, "Site", 1));
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> second.publish(enrolled(box, "Site bis", 1)))
-                .isInstanceOf(PublicationService.ConflictException.class).hasMessageContaining("vient d'être publiée");
+                .isInstanceOf(ConflictException.class).hasMessageContaining("vient d'être publiée");
     }
 
     @Test
@@ -170,7 +170,7 @@ class DirectoryServerTest {
         first.publish(configuration(sequence, "CT"));
 
         assertThatThrownBy(() -> second.publish(configuration(sequence, "MR")))
-                .isInstanceOf(PublicationService.ConflictException.class).hasMessageContaining("vient d'être publiée");
+                .isInstanceOf(ConflictException.class).hasMessageContaining("vient d'être publiée");
     }
 
     private static SignedDocument configuration(long sequence, String modality) {
