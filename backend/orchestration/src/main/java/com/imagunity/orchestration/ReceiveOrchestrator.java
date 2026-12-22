@@ -6,9 +6,7 @@ import com.imagunity.domain.inbound.InboundRepository;
 import com.imagunity.domain.inbound.InboundTransfer;
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
-import com.imagunity.packaging.PackageManifest;
 import com.imagunity.packaging.PackageReader;
-import com.imagunity.packaging.UnpackedPackage;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportPort;
@@ -18,12 +16,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -64,27 +60,23 @@ public final class ReceiveOrchestrator {
     private final InboundRepository inbound;
     private final PeerRepository peers;
     private final TransportPort transport;
-    private final PackageReader reader;
-    private final StudyRestorer restorer;
+    private final PacketRestorer restorer;
     private final Path inboxDir;
     private final long maxFileSize;
     private final Executor executor;
     private final Clock clock;
     private final TransferMessages messages;
     private final PeerAuthorization authorization;
-    private final PacketEncryption encryption;
 
     public ReceiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
                                PackageReader reader, StudyRestorer restorer, Path inboxDir, long maxFileSize,
                                Executor executor, Clock clock, PeerSecurity security) {
         this.authorization = security.authorization();
-        this.encryption = security.encryption();
         this.messages = new TransferMessages(security.signer());
         this.inbound = inbound;
         this.peers = peers;
         this.transport = transport;
-        this.reader = reader;
-        this.restorer = restorer;
+        this.restorer = new PacketRestorer(peers, reader, restorer, security.encryption(), inboxDir, clock);
         this.inboxDir = inboxDir;
         this.maxFileSize = maxFileSize;
         this.executor = executor;
@@ -354,48 +346,15 @@ public final class ReceiveOrchestrator {
         sendAck(restored);
     }
 
-    /** Vérifie, déchiffre, dépaquette et restitue un paquet ; rend le transfert mis à jour, vide en cas d'échec. */
+    /** Restitue un paquet et enregistre l'avancement ; rend le transfert mis à jour, vide en cas d'échec. */
     private Optional<InboundTransfer> restorePart(InboundTransfer transfer, TransferAnnouncement a,
                                                   TransferAnnouncement.Part part, InboundFile file) {
-        Path work = inboxDir.resolve(transfer.peerName()).resolve("restore-" + transfer.transferId() + "-"
-                + part.index());
-        // Restes d'une restitution interrompue (arrêt de la box pendant le dépaquetage) : on repart de zéro, sinon
-        // le dépaquetage refuserait d'écraser les fichiers déjà extraits et le transfert échouerait.
-        LocalFiles.deleteTree(work);
         InboundTransfer progressed;
         try {
-            if (Files.size(file.file()) != part.size() || !LocalFiles.sha256(file.file()).equals(part.sha256())) {
-                throw new IOException("Empreinte du paquet " + part.index() + "/" + part.count()
-                        + " différente de l'annonce");
-            }
-            Path plain = encryption.open(file.file(), part.fileName(), work.resolve("clair"));
-            UnpackedPackage unpacked = reader.unpack(plain, work.resolve("paquet"));
-            if (!plain.equals(file.file())) {
-                Files.delete(plain); // déchiffré, puis dépaqueté : la copie en clair ne sert plus
-            }
-            PackageManifest m = unpacked.manifest();
-            if (!m.packageGroupId().equals(a.packageGroupId()) || m.partIndex() != part.index()
-                    || m.partCount() != part.count() || !m.studyInstanceUid().equals(a.studyInstanceUid())) {
-                throw new IOException("Manifeste du paquet " + part.index() + " différent de l'annonce");
-            }
-            if (transfer.expectedInstances() >= 0 && transfer.expectedInstances() != m.studyTotals().instances()) {
-                throw new IOException("Paquet " + part.index() + " : nombre d'instances de l'étude différent");
-            }
-            List<StudyRestorer.Instance> instances = new ArrayList<>();
-            for (UnpackedPackage.Instance instance : unpacked.instances()) {
-                instances.add(new StudyRestorer.Instance(instance.seriesInstanceUid(),
-                        instance.entry().sopInstanceUid(), instance.file()));
-            }
-            // Box émettrice : les routes entrantes centrales peuvent choisir les PACS selon elle.
-            UUID origin = peers.findByName(transfer.peerName()).map(Peer::boxId).orElse(null);
-            restorer.restore(origin, a.studyInstanceUid(), instances);
-            progressed = transfer.partRestored(part.index(), instances.size(), m.studyTotals().instances(),
-                    clock.instant());
+            progressed = restorer.restore(transfer, a, part, file.file());
         } catch (IOException | RuntimeException e) {
             fail(transfer, "Restitution impossible : " + e.getMessage());
             return Optional.empty();
-        } finally {
-            LocalFiles.deleteTree(work);
         }
         inbound.saveTransfer(progressed);
         inbound.saveFile(file.with(InboundFile.State.CONSUMED, clock.instant()));
