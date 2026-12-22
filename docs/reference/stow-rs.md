@@ -37,12 +37,12 @@ DICOM JSON (`application/dicom+json`) :
 |---|---|
 | 200 | Toutes les instances acceptées |
 | 202 | Une partie seulement : voir Failed SOP Sequence |
-| 409 | Aucune instance acceptée |
+| 409 | Aucune instance acceptée, et réessayer ne changerait rien |
 | 400 | Requête mal formée (délimiteur absent, corps illisible, aucune instance, UID de l'URL invalide) |
 | 415 | Pas `multipart/related; type="application/dicom"` |
 | 401 / 403 | Pas de compte, ou compte sans ce droit |
 | 404 | Entrée DICOM désactivée sur cette box |
-| 503 | Entrée DICOM pas encore ouverte ou en cours de fermeture (démarrage, arrêt, mise à jour de la box) : réessayer |
+| 503 | Entrée DICOM pas encore ouverte ou en cours de fermeture (démarrage, arrêt, mise à jour de la box), ou aucune instance acceptée faute d'espace disque (détail dans Failed SOP Sequence) : réessayer |
 
 ## 4. Accès
 

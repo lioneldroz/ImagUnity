@@ -292,6 +292,56 @@ class StowServiceTest {
     }
 
     @Test
+    void aFullDiskAsksToRetryUnlessAnInstanceWasAccepted() throws Exception {
+        byte[] first = part10(image("2.25.86", "2.25.86.1.1", "CT"));
+        byte[] second = part10(image("2.25.86", "2.25.86.1.2", "CT"));
+        scp.space(() -> -1, Long.MAX_VALUE);
+
+        StowService.Response full = post("IU_TO_B", null, List.of(first, "pas un fichier DICOM".getBytes(
+                StandardCharsets.UTF_8)));
+
+        assertThat(full.status()).as("à réessayer, pas un refus définitif").isEqualTo(503);
+        assertThat(full.contentType()).isEqualTo("application/dicom+json");
+        assertThat(full.body()).contains("\"00081197\":{\"vr\":\"US\",\"Value\":[" + Status.OutOfResources + "]}");
+
+        java.util.concurrent.atomic.AtomicInteger probes = new java.util.concurrent.atomic.AtomicInteger();
+        scp.space(() -> probes.getAndIncrement() == 0 ? Long.MAX_VALUE : -1, Long.MAX_VALUE);
+        assertThat(post("IU_TO_B", null, List.of(first, second)).status()).as("une partie acceptée").isEqualTo(202);
+    }
+
+    @Test
+    void anInstanceCutShortIsReportedOnce() throws Exception {
+        byte[] first = part10(image("2.25.87", "2.25.87.1.1", "CT"));
+        byte[] second = part10(image("2.25.87", "2.25.87.1.2", "CT"));
+        String end = "\r\n--frontiere-42--\r\népilogue ignoré";
+        int endLength = end.getBytes(StandardCharsets.UTF_8).length;
+        byte[] one = MultipartRelatedReaderTest.body("", List.of(first), "application/dicom");
+        byte[] two = MultipartRelatedReaderTest.body("", List.of(first, second), "application/dicom");
+
+        StowService.Response alone = post(java.util.Arrays.copyOf(one, one.length - endLength - 20));
+        assertThat(alone.status()).isEqualTo(409);
+        assertThat(failures(alone)).isEqualTo(1);
+
+        StowService.Response last = post(java.util.Arrays.copyOf(two, two.length - endLength - 20));
+        assertThat(last.status()).as("la première est acceptée").isEqualTo(202);
+        assertThat(failures(last)).isEqualTo(1);
+
+        // Coupée dans les en-têtes de la seconde : elle n'a pas encore été comptée.
+        StowService.Response headers = post(java.util.Arrays.copyOf(two, one.length - endLength + 25));
+        assertThat(headers.status()).isEqualTo(202);
+        assertThat(failures(headers)).isEqualTo(1);
+    }
+
+    private StowService.Response post(byte[] body) throws IOException {
+        return stow.store("dicomweb:pacs", "IU_TO_B", null, TYPE, new ByteArrayInputStream(body));
+    }
+
+    /** Nombre d'instances refusées dans la réponse : chacune porte une cause (Failure Reason). */
+    private static int failures(StowService.Response response) {
+        return response.body().split("\"00081197\"", -1).length - 1;
+    }
+
+    @Test
     void requestsThatAreNotStowAreRejected() throws IOException {
         byte[] ok = part10(image("2.25.83", "2.25.83.1.1", "CT"));
         assertThat(stow.store("p", "IU_TO_B", null, "application/dicom", new ByteArrayInputStream(ok)).status())

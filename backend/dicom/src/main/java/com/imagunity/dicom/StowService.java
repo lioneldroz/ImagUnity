@@ -20,9 +20,10 @@ import org.dcm4che3.util.TagUtils;
  * désignée par l'URL ({@code /dicomweb/<AET>/studies}).
  *
  * <p>Réponse : DICOM JSON avec les instances acceptées (Referenced SOP Sequence) et refusées (Failed SOP Sequence,
- * avec la cause) ; code HTTP 200 si tout est accepté, 202 si une partie seulement, 409 si rien. Une destination
- * inconnue est refusée d'emblée (404), sans lire les instances ; une entrée que la configuration centrale ne décrit
- * pas encore aussi (503, à réessayer).
+ * avec la cause) ; code HTTP 200 si tout est accepté, 202 si une partie seulement, 409 si rien, ou 503 (à réessayer)
+ * si rien n'est accepté et qu'une instance au moins manquait de ressources (disque plein). Une destination inconnue est
+ * refusée d'emblée (404), sans lire les instances ; une entrée que la configuration centrale ne décrit pas encore aussi
+ * (503, à réessayer).
  *
  * <p>Le DICOM JSON est écrit directement : il ne contient que des UID déjà validés et des nombres.
  */
@@ -101,6 +102,7 @@ public final class StowService {
         }
         List<String> referenced = new ArrayList<>();
         List<String> failed = new ArrayList<>();
+        boolean outOfResources = false;
         try {
             while (reader.next()) {
                 String partType = reader.headers().get("content-type");
@@ -113,6 +115,7 @@ public final class StowService {
                     referenced.add(referenced(accepted.sopClassUid(), accepted.sopInstanceUid()));
                 } catch (RefusedInstanceException e) {
                     failed.add(failed(e.sopClassUid(), e.sopInstanceUid(), e.getStatus()));
+                    outOfResources |= e.getStatus() == Status.OutOfResources;
                 }
             }
         } catch (IOException e) {
@@ -121,15 +124,26 @@ public final class StowService {
             if (referenced.isEmpty() && failed.isEmpty()) {
                 return error(400, "Corps multipart illisible : " + e.getMessage());
             }
-            failed.add(failed(null, null, Status.ProcessingFailure));
+            if (!reader.insidePart()) {
+                // Coupée entre deux parties : la suivante est perdue. Au milieu d'une partie, celle-ci est déjà refusée.
+                failed.add(failed(null, null, Status.ProcessingFailure));
+            }
         }
         if (referenced.isEmpty() && failed.isEmpty()) {
             return error(400, "Aucune instance dans la requête");
         }
         LOG.log(Level.INFO, "STOW-RS de {0} vers {1} : {2} instance(s) acceptée(s), {3} refusée(s)",
                 LogText.printable(source), LogText.printable(calledAet), referenced.size(), failed.size());
-        int status = failed.isEmpty() ? 200 : referenced.isEmpty() ? 409 : 202;
-        return new Response(status, "application/dicom+json", responseBody(referenced, failed));
+        return new Response(status(!referenced.isEmpty(), !failed.isEmpty(), outOfResources), "application/dicom+json",
+                responseBody(referenced, failed));
+    }
+
+    /** Code HTTP selon le sort des instances ; {@code outOfResources} : l'une au moins est à réessayer. */
+    private static int status(boolean someAccepted, boolean someFailed, boolean outOfResources) {
+        if (someAccepted) {
+            return someFailed ? 202 : 200;
+        }
+        return outOfResources ? 503 : 409;
     }
 
     /** Type de contenu sans ses paramètres, en minuscules : {@code application/dicom; x=y} → {@code application/dicom}. */

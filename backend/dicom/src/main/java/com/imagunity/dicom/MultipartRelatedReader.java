@@ -106,6 +106,11 @@ final class MultipartRelatedReader {
         return headers;
     }
 
+    /** Vrai si le contenu de la partie en cours n'a pas été lu jusqu'au délimiteur suivant. */
+    boolean insidePart() {
+        return state == State.BODY;
+    }
+
     /** Contenu de la partie en cours, jusqu'au délimiteur suivant. */
     InputStream body() {
         return new InputStream() {
