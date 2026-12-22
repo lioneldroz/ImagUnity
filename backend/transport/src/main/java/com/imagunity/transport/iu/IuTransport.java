@@ -179,7 +179,7 @@ public final class IuTransport implements TransportPort {
     /** Pour un fichier annoncé tôt : un morceau pas encore téléversé est attendu jusqu'à l'expiration du fichier. */
     private final IuFileDownloader patientDownloader;
     private final IuOutbox outbox;
-    private final List<Function<TransportEvent, CompletableFuture<Void>>> listeners = new CopyOnWriteArrayList<>();
+    private final Listeners listeners = new Listeners();
     private final Semaphore transfers;
     /**
      * Réceptions simultanées : séparées des envois, un pair qui fait attendre ne bloque pas les envois de la box. Il ne
@@ -432,7 +432,7 @@ public final class IuTransport implements TransportPort {
         boolean[] created = new boolean[1];
         IuStore.Contact contact = store.addContact(partner.boxId(), created);
         outbox.enqueue(partner.boxId(), envelope);
-        emit(new TransportEvent.PeerConnected(new PeerId(contact.peerId()), partner.displayName()));
+        listeners.emit(new TransportEvent.PeerConnected(new PeerId(contact.peerId()), partner.displayName()));
     }
 
     // --- Messages ---
@@ -528,7 +528,7 @@ public final class IuTransport implements TransportPort {
         if (created[0]) {
             LOG.log(Level.INFO, "Nouveau contact IU-T : « {0} » ({1})", partner.get().displayName(),
                     message.boxId());
-            emit(new TransportEvent.PeerConnected(peer, partner.get().displayName()));
+            listeners.emit(new TransportEvent.PeerConnected(peer, partner.get().displayName()));
         }
         switch (message.type()) {
             case CONTACT -> {
@@ -546,7 +546,7 @@ public final class IuTransport implements TransportPort {
         if (closed || !delivering.add(message.seq())) {
             return;
         }
-        emit(new TransportEvent.MessageReceived(new PeerId(message.peerId()), message.text()))
+        listeners.emit(new TransportEvent.MessageReceived(new PeerId(message.peerId()), message.text()))
                 .whenComplete((done, failure) -> {
                     try {
                         if (failure == null) {
@@ -628,7 +628,7 @@ public final class IuTransport implements TransportPort {
                 outgoing = uploadCopies(file, size, outgoing, release);
                 if (!outgoing.described()) {
                     announceFile(outgoing, false);
-                    emit(new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
+                    listeners.emit(new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
                 }
                 store.save(outgoing.announcedNow());
             } finally {
@@ -644,7 +644,7 @@ public final class IuTransport implements TransportPort {
             IuStore.Outgoing failed = store.outgoing(outgoing.fileId()).orElse(outgoing);
             failed.all().forEach(this::deleteCopy);
             store.deleteOutgoing(outgoing.fileId());
-            emit(new TransportEvent.FileFailed(outgoing.fileId(), Retry.reason(e)));
+            listeners.emit(new TransportEvent.FileFailed(outgoing.fileId(), Retry.reason(e)));
         }
     }
 
@@ -733,7 +733,7 @@ public final class IuTransport implements TransportPort {
                             // Avancement de la copie la plus avancée : il ne recule pas, et continue si une autre échoue.
                             if (bytes > reported[0]) {
                                 reported[0] = bytes;
-                                emit(new TransportEvent.FileProgress(base.fileId(), TransportEvent.Direction.SENDING,
+                                listeners.emit(new TransportEvent.FileProgress(base.fileId(), TransportEvent.Direction.SENDING,
                                         bytes, size));
                             }
                         }
@@ -749,7 +749,7 @@ public final class IuTransport implements TransportPort {
                     }
                     firstComplete.run();
                     if (first) {
-                        emit(new TransportEvent.FileSent(new PeerId(base.peerId()), base.fileId()));
+                        listeners.emit(new TransportEvent.FileSent(new PeerId(base.peerId()), base.fileId()));
                     }
                 } catch (IOException | RuntimeException e) { // sinon la copie, inachevée, passerait pour complète
                     if (closed) {
@@ -922,7 +922,7 @@ public final class IuTransport implements TransportPort {
                 incoming.transferId(), null, description.toJson(), null, List.of(), IuStore.Status.OFFERED,
                 incoming.createdAt());
         store.save(offered);
-        emit(new TransportEvent.FileOffered(new PeerId(contact.peerId()), offered.fileId(), description.fileName(),
+        listeners.emit(new TransportEvent.FileOffered(new PeerId(contact.peerId()), offered.fileId(), description.fileName(),
                 description.size()));
     }
 
@@ -965,7 +965,7 @@ public final class IuTransport implements TransportPort {
                 .filter(i -> i.status() != IuStore.Status.COLLECTING)
                 .orElseThrow(() -> new TransportException("Fichier IU-T inconnu : " + fileId));
         if (incoming.status() == IuStore.Status.RECEIVED) {
-            emit(new TransportEvent.FileReceived(new PeerId(incoming.peerId()), fileId, Path.of(incoming.target())));
+            listeners.emit(new TransportEvent.FileReceived(new PeerId(incoming.peerId()), fileId, Path.of(incoming.target())));
             return;
         }
         boolean sameTarget = target.toAbsolutePath().toString().equals(incoming.target());
@@ -993,13 +993,13 @@ public final class IuTransport implements TransportPort {
                         Set.copyOf(done), index -> {
                     done.add(index);
                     store.markReceived(start.fileId(), index);
-                }, bytes -> emit(new TransportEvent.FileProgress(start.fileId(), TransportEvent.Direction.RECEIVING,
+                }, bytes -> listeners.emit(new TransportEvent.FileProgress(start.fileId(), TransportEvent.Direction.RECEIVING,
                         bytes, description.size())), place);
             } finally {
                 place.release();
             }
             store.save(start.received());
-            emit(new TransportEvent.FileReceived(new PeerId(start.peerId()), start.fileId(), target));
+            listeners.emit(new TransportEvent.FileReceived(new PeerId(start.peerId()), start.fileId(), target));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException e) { // quelle que soit la panne, l'orchestrateur doit la connaître
@@ -1008,7 +1008,7 @@ public final class IuTransport implements TransportPort {
             }
             LOG.log(Level.WARNING, "Réception IU-T {0} en échec : {1}", start.fileId(), e.getMessage());
             store.save(start.withDone(done).with(IuStore.Status.FAILED));
-            emit(new TransportEvent.FileFailed(start.fileId(), Retry.reason(e)));
+            listeners.emit(new TransportEvent.FileFailed(start.fileId(), Retry.reason(e)));
         }
     }
 
@@ -1016,15 +1016,12 @@ public final class IuTransport implements TransportPort {
 
     @Override
     public void addListener(Consumer<TransportEvent> listener) {
-        listeners.add(event -> {
-            listener.accept(event);
-            return CompletableFuture.completedFuture(null);
-        });
+        listeners.add(listener);
     }
 
     @Override
     public void subscribe(Function<TransportEvent, CompletableFuture<Void>> listener) {
-        listeners.add(listener);
+        listeners.subscribe(listener);
     }
 
     /**
@@ -1038,42 +1035,21 @@ public final class IuTransport implements TransportPort {
             PeerId peer = new PeerId(incoming.peerId());
             if (incoming.status() == IuStore.Status.OFFERED) {
                 FileDescription description = FileDescription.fromJson(incoming.description());
-                emit(new TransportEvent.FileOffered(peer, incoming.fileId(), description.fileName(),
+                listeners.emit(new TransportEvent.FileOffered(peer, incoming.fileId(), description.fileName(),
                         description.size()));
                 replayed++;
             } else if (incoming.status() == IuStore.Status.RECEIVED) {
-                emit(new TransportEvent.FileReceived(peer, incoming.fileId(), Path.of(incoming.target())));
+                listeners.emit(new TransportEvent.FileReceived(peer, incoming.fileId(), Path.of(incoming.target())));
                 replayed++;
             }
         }
         for (IuStore.Outgoing outgoing : store.outgoing()) {
             if (outgoing.announced()) {
-                emit(new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
+                listeners.emit(new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
                 replayed++;
             }
         }
         LOG.log(Level.INFO, "Rattrapage IU-T : {0} événement(s) rejoué(s)", replayed);
-    }
-
-    /** Signale un événement à tous les écouteurs ; rend la fin de leur traitement, en échec si l'un d'eux échoue. */
-    private CompletableFuture<Void> emit(TransportEvent event) {
-        List<CompletableFuture<Void>> handled = new ArrayList<>();
-        for (Function<TransportEvent, CompletableFuture<Void>> listener : listeners) {
-            CompletableFuture<Void> result;
-            try {
-                result = listener.apply(event);
-            } catch (RuntimeException e) {
-                result = CompletableFuture.failedFuture(e);
-            }
-            handled.add(result.whenComplete((done, failure) -> {
-                if (failure != null) {
-                    // Sans le contenu de l'événement : un message peut porter des données d'examen.
-                    LOG.log(Level.WARNING, "Écouteur du transport en échec sur " + event.getClass().getSimpleName(),
-                            failure);
-                }
-            }));
-        }
-        return CompletableFuture.allOf(handled.toArray(new CompletableFuture<?>[0]));
     }
 
     // --- Fils et nettoyage ---
