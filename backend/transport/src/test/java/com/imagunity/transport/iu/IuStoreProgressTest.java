@@ -2,6 +2,7 @@ package com.imagunity.transport.iu;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.transport.iu.file.IuFileUploader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;

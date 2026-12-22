@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.file;
 
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.protocol.ChunkLayout;
@@ -88,13 +88,13 @@ public final class IuFileUploader {
         }
 
         /** Octets utiles déjà téléversés. */
-        long uploadedBytes() {
+        public long uploadedBytes() {
             ChunkLayout layout = layout();
             return chunks.stream().filter(ChunkState::uploaded).mapToLong(c -> layout.payload(c.index())).sum();
         }
 
         /** Avec ces morceaux notés téléversés. */
-        UploadState withUploaded(Set<Integer> indexes) {
+        public UploadState withUploaded(Set<Integer> indexes) {
             return new UploadState(transferId, fileName, relay, chunkSize, size, digest, expiresAt,
                     chunks.stream().map(c -> indexes.contains(c.index()) ? c.uploadedNow() : c).toList(), paddingKey);
         }
@@ -202,8 +202,8 @@ public final class IuFileUploader {
     }
 
     /** Comme {@link #upload} ; {@code checkpoint} reçoit aussi le rang du morceau qui vient d'être téléversé. */
-    UploadState uploadChunks(Path packet, UploadState state, ObjIntConsumer<UploadState> checkpoint,
-                             LongConsumer progress) throws IOException {
+    public UploadState uploadChunks(Path packet, UploadState state, ObjIntConsumer<UploadState> checkpoint,
+                                    LongConsumer progress) throws IOException {
         ChunkLayout layout = state.layout();
         if (Files.size(packet) != state.size()) {
             throw new TransportException("Paquet modifié depuis la préparation de l'envoi : " + packet);

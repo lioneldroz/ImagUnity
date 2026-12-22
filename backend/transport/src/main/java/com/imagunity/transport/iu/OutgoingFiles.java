@@ -6,6 +6,8 @@ import com.imagunity.protocol.Codec;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportException;
+import com.imagunity.transport.iu.file.IuFileClient;
+import com.imagunity.transport.iu.file.IuFileUploader;
 import com.imagunity.transport.iu.relay.RelayUrl;
 import com.imagunity.transport.iu.relay.Retry;
 import com.imagunity.transport.iu.relay.Threads;

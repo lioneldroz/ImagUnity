@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.file;
 
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Chunks;
@@ -55,7 +55,7 @@ public final class IuFileDownloader {
      * Tour de passage d'un téléchargement, quand leur nombre est limité : rendu pendant qu'un morceau se fait attendre,
      * repris avant de demander le morceau suivant.
      */
-    interface Turn {
+    public interface Turn {
 
         /** Sans limite. */
         Turn ALWAYS = new Turn() {
@@ -88,8 +88,8 @@ public final class IuFileDownloader {
      * @param turn      tour de passage, rendu tant qu'aucune réplique ne fournit le morceau demandé
      * @throws TransportException si un morceau ne peut pas être obtenu, ou si le paquet réassemblé est altéré
      */
-    void download(FileDescription description, Path target, Set<Integer> done, IntConsumer onChunk,
-                  LongConsumer progress, Turn turn) throws IOException {
+    public void download(FileDescription description, Path target, Set<Integer> done, IntConsumer onChunk,
+                         LongConsumer progress, Turn turn) throws IOException {
         ChunkLayout layout = description.layout();
         long received = done.stream().mapToLong(layout::payload).sum();
         for (FileDescription.Chunk chunk : description.chunks()) {

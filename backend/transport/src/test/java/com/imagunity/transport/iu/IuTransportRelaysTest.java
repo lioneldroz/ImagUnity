@@ -8,6 +8,7 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.protocol.FileDescription;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
+import com.imagunity.transport.iu.file.IuFileUploader;
 import com.imagunity.transport.iu.relay.RelayHarness;
 import com.imagunity.transport.iu.relay.Retry;
 import com.imagunity.transport.iu.relay.RoundRobinProxy;

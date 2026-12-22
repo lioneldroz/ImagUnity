@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.file;
 
 import java.io.IOException;
 import java.io.InputStream;

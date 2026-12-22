@@ -3,6 +3,7 @@ package com.imagunity.transport.iu;
 import com.imagunity.protocol.Codec;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportException;
+import com.imagunity.transport.iu.file.IuFileUploader;
 import com.imagunity.transport.iu.relay.RelayUrl;
 import java.io.IOException;
 import java.io.UncheckedIOException;
