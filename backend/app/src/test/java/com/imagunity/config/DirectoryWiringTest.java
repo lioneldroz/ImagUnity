@@ -290,7 +290,8 @@ class DirectoryWiringTest {
                 SerialMemory.inMemory(), Clock.systemUTC()), none, Clock.systemUTC());
         List<Runnable> greeted = new java.util.ArrayList<>();
         PeerHandshake handshake = new PeerHandshake(new InMemoryPeers(), new DisabledTransport(), identity, local,
-                Runnable::run);
+                Runnable::run, Clock.systemUTC(),
+                Duration.ofHours(1));
 
         DirectoryConfiguration.synchronize(local, new DirectoryClient(URI.create("http://127.0.0.1:1"),
                 Duration.ofSeconds(1)), handshake, greeted::add);
@@ -344,7 +345,8 @@ class DirectoryWiringTest {
                     .federate(new com.imagunity.directory.RecognitionVerifier("chu-exemple", ORG_KEYS.publicKey(),
                             SerialMemory.inMemory()), SerialMemory.inMemory());
             PeerHandshake handshake = new PeerHandshake(new InMemoryPeers(), new DisabledTransport(), identity, local,
-                    Runnable::run);
+                    Runnable::run, Clock.systemUTC(),
+                Duration.ofHours(1));
             DirectoryConfiguration.synchronize(local, new DirectoryClient(URI.create("http://127.0.0.1:"
                     + server.getAddress().getPort()), Duration.ofSeconds(5)), handshake, r -> { });
             assertThat(local.recognitions()).hasSize(1);

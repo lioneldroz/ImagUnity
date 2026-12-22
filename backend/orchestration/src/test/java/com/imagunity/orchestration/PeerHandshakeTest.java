@@ -117,7 +117,8 @@ class PeerHandshakeTest {
     void unknownBoxIsBoundAfterTheNextSynchronization() {
         BoxIdentity late = fixture.box();
         PeerHandshake handshakeLate = new PeerHandshake(peersB, transportB, late, fixture.directory(clock),
-                Runnable::run);
+                Runnable::run, Clock.systemUTC(),
+                Duration.ofHours(1));
         handshakeA.start();
         handshakeLate.start();
         relay();
@@ -134,7 +135,8 @@ class PeerHandshakeTest {
     @Test
     void revokedOrForgedIdentitiesAreNotBound() {
         BoxIdentity impostor = new BoxIdentity(boxB.boxId(), HybridKeyPair.generate());
-        PeerHandshake forged = new PeerHandshake(peersB, transportB, impostor, fixture.directory(clock), Runnable::run);
+        PeerHandshake forged = new PeerHandshake(peersB, transportB, impostor, fixture.directory(clock), Runnable::run, Clock.systemUTC(),
+                Duration.ofHours(1));
         handshakeA.start();
         forged.start();
 
@@ -147,7 +149,8 @@ class PeerHandshakeTest {
     void inactiveBoxIsNotBound() {
         Clock later = Clock.fixed(DirectoryFixture.NOW.plus(Duration.ofDays(31)), ZoneOffset.UTC);
         PeerHandshake expiredView = new PeerHandshake(peersA, transportA, boxA, fixture.directory(later),
-                Runnable::run);
+                Runnable::run, Clock.systemUTC(),
+                Duration.ofHours(1));
         expiredView.start();
         handshakeB.start();
 
@@ -168,7 +171,8 @@ class PeerHandshakeTest {
         assertThat(boundA()).isEmpty();
 
         peersA.save(peersA.findByName("box-b").orElseThrow().boundTo(UUID.randomUUID()));
-        PeerHandshake again = new PeerHandshake(peersA, transportA, boxA, directoryA, Runnable::run);
+        PeerHandshake again = new PeerHandshake(peersA, transportA, boxA, directoryA, Runnable::run, Clock.systemUTC(),
+                Duration.ofHours(1));
         transportA.messages.clear();
         deliveredToB = 0;
         again.onEvent(new TransportEvent.PeerConnected(B_SEEN_BY_A, "box-b")); // déjà lié : rien

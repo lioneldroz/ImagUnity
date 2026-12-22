@@ -17,10 +17,6 @@ public final class DirectoryPeerAuthorization implements PeerAuthorization {
     private final LocalDirectory directory;
     private final UUID self;
 
-    public DirectoryPeerAuthorization(LocalDirectory directory) {
-        this(directory, null);
-    }
-
     /** @param self cette box : sert au contrôle du périmètre des accords avec les partenaires */
     public DirectoryPeerAuthorization(LocalDirectory directory, UUID self) {
         this.directory = directory;
@@ -33,10 +29,9 @@ public final class DirectoryPeerAuthorization implements PeerAuthorization {
             return Optional.of("Partenaire « " + peer.name() + " » pas encore vérifié par l'annuaire");
         }
         BoxEntry.Status status = directory.status(peer.boxId());
-        // Accord, périmètre et relais (box d'un partenaire) ; entrée en retard sur la preuve de fraîcheur, annuaire figé.
-        // Versions du protocole : aucune en commun, refus.
-        Optional<String> federation = self == null ? directory.protocolRefusal(peer.boxId())
-                : directory.boxRefusal(self, peer.boxId());
+        // Accord, périmètre et relais (box d'un partenaire) ; entrée en retard sur la preuve de fraîcheur, annuaire
+        // figé ; aucune version du protocole en commun.
+        Optional<String> federation = directory.boxRefusal(self, peer.boxId());
         if (status == null) {
             return Optional.of(federation.map(m -> "Partenaire « " + peer.name() + " » : " + m)
                     .orElse("Box du partenaire « " + peer.name() + " » absente de l'annuaire"));

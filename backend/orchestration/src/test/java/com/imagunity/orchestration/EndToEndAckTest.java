@@ -166,7 +166,7 @@ class EndToEndAckTest {
         assertThat(failed.state()).isEqualTo(TransferState.FAILED);
 
         pacsFailure = null;
-        sendOrchestratorA.retry(failed.id()).join();
+        sendOrchestratorA.retry(failed.id(), null).join();
         relay();
 
         assertThat(transfersA.only().state()).isEqualTo(TransferState.ACKNOWLEDGED);
@@ -186,7 +186,7 @@ class EndToEndAckTest {
         // Accusé pas encore en retard : relance refusée.
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> sendOrchestratorA.doRetry(announced.id(),
                 announced.updatedAt())).isInstanceOf(RetryRefusedException.class).hasMessageContaining("en retard");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sendOrchestratorA.doRetry(announced.id()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sendOrchestratorA.doRetry(announced.id(), null))
                 .isInstanceOf(RetryRefusedException.class);
 
         // En retard : la relance renvoie paquets et annonce ; B, qui a déjà restitué l'étude, renvoie son accusé.

@@ -67,11 +67,6 @@ public final class PeerHandshake {
     private final Duration provisionalTimeout;
 
     public PeerHandshake(PeerRepository peers, TransportPort transport, BoxIdentity identity, LocalDirectory directory,
-                         Executor executor) {
-        this(peers, transport, identity, directory, executor, Clock.systemUTC(), Duration.ofHours(1));
-    }
-
-    public PeerHandshake(PeerRepository peers, TransportPort transport, BoxIdentity identity, LocalDirectory directory,
                          Executor executor, Clock clock, Duration provisionalTimeout) {
         this.peers = peers;
         this.transport = transport;

@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -172,7 +173,7 @@ class SendOrchestratorTest {
         assertThat(failed.errorMessage()).contains("paquet 1/1").contains("contacts.json");
 
         transport.failSendFile = false;
-        assertThat(orchestrator.retry(failed.id())).isCompleted();
+        assertThat(orchestrator.retry(failed.id(), null)).isCompleted();
         assertThat(transfers.only().state()).isEqualTo(TransferState.ANNOUNCED);
     }
 
@@ -479,10 +480,10 @@ class SendOrchestratorTest {
 
         Transfer correction = last();
         assertThat(correction.id()).as("la correction part").isNotEqualTo(first.id());
-        assertThatThrownBy(() -> orchestrator.doRetry(first.id())).isInstanceOf(RetryRefusedException.class)
+        assertThatThrownBy(() -> orchestrator.doRetry(first.id(), null)).isInstanceOf(RetryRefusedException.class)
                 .hasMessageContaining("autre version");
         orchestrator.onTransportEvent(new TransportEvent.FileFailed(transport.files.getLast().fileId(), "relais"));
-        assertThat(orchestrator.doRetry(correction.id()).state()).as("la correction, elle, se relance")
+        assertThat(orchestrator.doRetry(correction.id(), null).state()).as("la correction, elle, se relance")
                 .isEqualTo(TransferState.ANNOUNCED);
     }
 
@@ -494,7 +495,7 @@ class SendOrchestratorTest {
         receive(BOX_B, ack(first, TransferAck.Result.FAILED, "PACS éteint"));
         orchestrator.handleStudy(version(2, "originale"));
 
-        assertThat(orchestrator.doRetry(first.id()).state()).isEqualTo(TransferState.ANNOUNCED);
+        assertThat(orchestrator.doRetry(first.id(), null).state()).isEqualTo(TransferState.ANNOUNCED);
     }
 
     @Test
@@ -850,7 +851,7 @@ class SendOrchestratorTest {
         Transfer transfer = failedAtDestination();
         int sentBefore = transport.files.size();
 
-        Transfer retried = orchestrator.retry(transfer.id()).join();
+        Transfer retried = orchestrator.retry(transfer.id(), null).join();
 
         assertThat(retried.state()).as("annoncé de nouveau dès les paquets confiés").isEqualTo(TransferState.ANNOUNCED);
         assertThat(retried.errorMessage()).isNull();
@@ -867,19 +868,19 @@ class SendOrchestratorTest {
 
     @Test
     void retryIsRefusedWhenNotPossible() throws IOException {
-        assertThat(orchestrator.retry(java.util.UUID.randomUUID()))
+        assertThat(orchestrator.retry(java.util.UUID.randomUUID(), null))
                 .failsWithin(java.time.Duration.ofSeconds(1)).withThrowableThat()
                 .withCauseInstanceOf(java.util.NoSuchElementException.class);
 
         Transfer announced = announcedTransfer();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orchestrator.doRetry(announced.id()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orchestrator.doRetry(announced.id(), null))
                 .isInstanceOf(RetryRefusedException.class).hasMessageContaining("annoncé")
                 .hasMessageContaining("accusé en retard");
 
         Transfer early = Transfer.received("2.25.11", "IU_TO_B", "box-b", 1, clock.instant());
         transfers.create(early);
         transfers.update(early.failed("Empaquetage impossible", clock.instant()));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orchestrator.doRetry(early.id()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orchestrator.doRetry(early.id(), null))
                 .isInstanceOf(RetryRefusedException.class).hasMessageContaining("avant l'empaquetage");
     }
 
@@ -888,7 +889,7 @@ class SendOrchestratorTest {
         Transfer transfer = failedAtDestination();
         Files.delete(transfers.parts(transfer.id()).getFirst().file());
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orchestrator.doRetry(transfer.id()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orchestrator.doRetry(transfer.id(), null))
                 .isInstanceOf(RetryRefusedException.class).hasMessageContaining("absent du dossier d'envoi");
         assertThat(transfers.only().state()).isEqualTo(TransferState.FAILED);
     }
@@ -899,7 +900,7 @@ class SendOrchestratorTest {
         transfers.create(packagedNoParts);
         transfers.update(packagedNoParts.packaged("g", 1, clock.instant()).failed("x", clock.instant()));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orchestrator.doRetry(packagedNoParts.id()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orchestrator.doRetry(packagedNoParts.id(), null))
                 .isInstanceOf(RetryRefusedException.class);
     }
 

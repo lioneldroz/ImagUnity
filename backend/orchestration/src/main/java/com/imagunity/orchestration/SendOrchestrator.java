@@ -144,20 +144,14 @@ public final class SendOrchestrator {
     }
 
     /**
-     * Relance un transfert en échec, sur le fil de l'orchestrateur.
+     * Relance un transfert en échec, sur le fil de l'orchestrateur ; ou un transfert annoncé dont l'accusé n'est pas
+     * arrivé, s'il a été annoncé avant {@code announcedBefore} ({@code null} : non admis). L'annonce ou l'accusé a pu
+     * se perdre (box arrêtée avant de les traiter) ; sans relance possible, le transfert resterait annoncé pour
+     * toujours. La relance renvoie paquets et annonce : le destinataire qui a déjà restitué l'étude renvoie seulement
+     * son accusé.
      *
-     * @return le transfert relancé ; en échec avec {@link java.util.NoSuchElementException} si le transfert est
-     *         inconnu, {@link RetryRefusedException} s'il ne peut pas être relancé
-     */
-    public CompletableFuture<Transfer> retry(UUID id) {
-        return retry(id, null);
-    }
-
-    /**
-     * Comme {@link #retry(UUID)}, en admettant aussi un transfert annoncé dont l'accusé n'est pas arrivé : annoncé
-     * avant {@code announcedBefore} ({@code null} : non admis). L'annonce ou l'accusé a pu se perdre (box arrêtée
-     * avant de les traiter) ; sans relance possible, le transfert resterait annoncé pour toujours. La relance renvoie
-     * paquets et annonce : le destinataire qui a déjà restitué l'étude renvoie seulement son accusé.
+     * @return le transfert relancé ; en échec avec {@link NoSuchElementException} si le transfert est inconnu,
+     *         {@link RetryRefusedException} s'il ne peut pas être relancé
      */
     public CompletableFuture<Transfer> retry(UUID id, Instant announcedBefore) {
         CompletableFuture<Transfer> result = new CompletableFuture<>();
@@ -445,10 +439,6 @@ public final class SendOrchestrator {
         transfers.update(transfer.moveTo(TransferState.ANNOUNCED, clock.instant()));
         LOG.log(Level.INFO, "Transfert {0} annoncé à {1} ({2} paquet(s))", transfer.id(), transfer.destination(),
                 parts.size());
-    }
-
-    Transfer doRetry(UUID id) {
-        return doRetry(id, null);
     }
 
     Transfer doRetry(UUID id, Instant announcedBefore) {

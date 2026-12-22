@@ -18,7 +18,7 @@ class DirectoryPeerAuthorizationTest {
     private final Peer unbound = new Peer("box-b", 5, "box-b", DirectoryFixture.NOW);
 
     private DirectoryPeerAuthorization at(java.time.Instant now) {
-        return new DirectoryPeerAuthorization(fixture.directory(Clock.fixed(now, ZoneOffset.UTC)));
+        return new DirectoryPeerAuthorization(fixture.directory(Clock.fixed(now, ZoneOffset.UTC)), box.boxId());
     }
 
     @Test
@@ -73,8 +73,6 @@ class DirectoryPeerAuthorizationTest {
         DirectoryPeerAuthorization authorization = new DirectoryPeerAuthorization(directory, self.boxId());
         assertThat(authorization.refusal(bound)).hasValueSatisfying(r -> assertThat(r)
                 .contains("« bourgogne »").contains("pas dans les groupes autorisés"));
-        assertThat(new DirectoryPeerAuthorization(directory).refusal(bound)).as("sans box locale : statut seul")
-                .isEmpty();
 
         // Accord révoqué : la box du partenaire n'est plus utilisable, le motif le dit.
         SignedDocument first = directory.recognitions().isEmpty() ? null : fixture.organization.recognize(p,

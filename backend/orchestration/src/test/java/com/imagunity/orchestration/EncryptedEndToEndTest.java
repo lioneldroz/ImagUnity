@@ -68,12 +68,14 @@ class EncryptedEndToEndTest {
         peersB.save(new Peer("box-a", A_SEEN_BY_B.value(), "box-a", DirectoryFixture.NOW).boundTo(boxA.boxId()));
         sender = new SendOrchestrator(transfersA, peersA, new StudyPackager(PackagingConfig.defaults()), transportA,
                 dir.resolve("a/outbox"), Runnable::run, clock,
-                new PeerSecurity(new DirectoryPeerAuthorization(directory), new MessageSigner(boxA, directory),
+                new PeerSecurity(new DirectoryPeerAuthorization(directory, boxA.boxId()),
+                        new MessageSigner(boxA, directory),
                         encryptionA ? new DirectoryPacketEncryption(directory, boxA) : PacketEncryption.none()));
         sender.start();
         new ReceiveOrchestrator(inboundB, peersB, transportB, new PackageReader(1L << 30),
                 (study, instances) -> pacsB.addAll(instances), dir.resolve("b/inbox"), 1L << 30, Runnable::run, clock,
-                new PeerSecurity(new DirectoryPeerAuthorization(directory), new MessageSigner(boxB, directory),
+                new PeerSecurity(new DirectoryPeerAuthorization(directory, boxB.boxId()),
+                        new MessageSigner(boxB, directory),
                         new DirectoryPacketEncryption(directory, keysUsedByB))).start();
     }
 
@@ -178,7 +180,7 @@ class EncryptedEndToEndTest {
 
         fixture.enroll(boxB, DirectoryFixture.NOW, Duration.ofDays(30), 2, true);
         directory.synchronize(() -> List.copyOf(fixture.published));
-        sender.doRetry(transfersA.only().id());
+        sender.doRetry(transfersA.only().id(), null);
         relay();
 
         assertThat(transfersA.only().state()).isEqualTo(TransferState.ACKNOWLEDGED);
@@ -226,9 +228,9 @@ class EncryptedEndToEndTest {
         Path plain = part.file().resolveSibling("absent.tar.zst");
         transfersA.updatePart(part.sealedAs(plain, 1, "a".repeat(64)));
         transfersA.update(transfersA.only().failed("essai", clock.instant()));
-        assertThatThrownBy(() -> sender.doRetry(transfersA.only().id())).hasMessageContaining("absent");
+        assertThatThrownBy(() -> sender.doRetry(transfersA.only().id(), null)).hasMessageContaining("absent");
         Files.writeString(plain, "pas un paquet");
-        sender.doRetry(transfersA.only().id());
+        sender.doRetry(transfersA.only().id(), null);
         assertThat(transfersA.only().state()).isEqualTo(TransferState.ANNOUNCED);
         assertThat(transportA.files).hasSize(2);
     }

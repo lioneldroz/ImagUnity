@@ -12,6 +12,7 @@ import com.imagunity.transport.TransportEvent;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,8 @@ class MessageHandlingTest {
         new ReceiveOrchestrator(new InMemoryRepositories.Inbound(), peers, transport, new PackageReader(1L << 30),
                 (study, instances) -> { }, dir.resolve("inbox"), 1L << 30, Runnable::run, Clock.systemUTC(),
                 PeerSecurity.none()).start();
-        new PeerHandshake(peers, transport, null, null, Runnable::run).start();
+        new PeerHandshake(peers, transport, null, null, Runnable::run, Clock.systemUTC(), Duration.ofHours(1))
+                .start();
 
         TransportEvent hello = new TransportEvent.MessageReceived(new PeerId(5), "{\"type\":\"imagunity.peer.hello\",\"version\":1}");
         transport.emit(hello);
