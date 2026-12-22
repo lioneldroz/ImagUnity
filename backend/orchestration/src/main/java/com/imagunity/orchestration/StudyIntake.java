@@ -80,16 +80,7 @@ final class StudyIntake {
         List<Transfer> active = transfers.findActive(received.studyInstanceUid(), received.calledAet(),
                 received.destination());
         ReceivedStudy study = withInstances(received, mergeWithWaiting(received));
-        // Dernière version empaquetée de chaque instance, dans les transferts en cours (du plus récent au plus ancien).
-        // Un transfert encore RECEIVED n'est pas empaqueté, même si ses instances sont déjà enregistrées (arrêt entre
-        // l'enregistrement des instances et le passage à PACKAGED) : ses instances sont à empaqueter, pas à supprimer.
-        Map<String, String> packaged = new HashMap<>();
-        active.stream().filter(t -> t.state() != TransferState.RECEIVED)
-                .forEach(t -> transfers.instances(t.id()).forEach((uid, sha256) -> {
-                    if (!packaged.containsKey(uid)) {
-                        packaged.put(uid, sha256);
-                    }
-                }));
+        Map<String, String> packaged = packagedVersions(active);
         // Déjà empaquetées, contenu identique : restes de réception (arrêt de la box juste après l'empaquetage) ou
         // image renvoyée par le PACS, à supprimer. Contenu différent : version corrigée, gardée jusqu'à la fin du
         // transfert en cours, pour que l'ancienne version n'arrive pas après elle. Les autres, par exemple une série
@@ -122,20 +113,39 @@ final class StudyIntake {
         if (study.instances().isEmpty()) {
             return;
         }
+        packageStudy(openTransfer(active, study), study);
+    }
+
+    /**
+     * Dernière version empaquetée de chaque instance, dans les transferts en cours (du plus récent au plus ancien).
+     * Un transfert encore RECEIVED n'est pas empaqueté, même si ses instances sont déjà enregistrées (arrêt entre
+     * l'enregistrement des instances et le passage à PACKAGED) : ses instances sont à empaqueter, pas à supprimer.
+     */
+    private Map<String, String> packagedVersions(List<Transfer> active) {
+        Map<String, String> packaged = new HashMap<>();
+        active.stream().filter(t -> t.state() != TransferState.RECEIVED)
+                .forEach(t -> transfers.instances(t.id()).forEach((uid, sha256) -> {
+                    if (!packaged.containsKey(uid)) {
+                        packaged.put(uid, sha256);
+                    }
+                }));
+        return packaged;
+    }
+
+    /** Transfert à empaqueter pour cette étude : celui resté {@code RECEIVED} (redémarrage), sinon un nouveau. */
+    private Transfer openTransfer(List<Transfer> active, ReceivedStudy study) {
         Optional<Transfer> pending = active.stream().filter(t -> t.state() == TransferState.RECEIVED).findFirst();
-        Transfer transfer;
         if (pending.isPresent()) {
-            transfer = pending.get(); // reprise après redémarrage
-            LOG.log(Level.INFO, "Transfert {0} repris", transfer.id());
-        } else {
-            transfer = Transfer.received(study.studyInstanceUid(), study.calledAet(), study.destination(),
-                    study.totalSize(), clock.instant());
-            transfers.create(transfer);
-            LOG.log(Level.INFO, active.isEmpty() ? "Transfert {0} créé pour {1}"
-                    : "Transfert {0} créé pour {1} : instances reçues après l''empaquetage de l''étude",
-                    transfer.id(), transfer.destination());
+            LOG.log(Level.INFO, "Transfert {0} repris", pending.get().id());
+            return pending.get();
         }
-        packageStudy(transfer, study);
+        Transfer transfer = Transfer.received(study.studyInstanceUid(), study.calledAet(), study.destination(),
+                study.totalSize(), clock.instant());
+        transfers.create(transfer);
+        LOG.log(Level.INFO, active.isEmpty() ? "Transfert {0} créé pour {1}"
+                : "Transfert {0} créé pour {1} : instances reçues après l''empaquetage de l''étude",
+                transfer.id(), transfer.destination());
+        return transfer;
     }
 
     /**
