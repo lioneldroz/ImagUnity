@@ -53,6 +53,11 @@ final class InterfaceSession {
         return publicKey;
     }
 
+    /** Vrai une fois la clé de l'organisation créée ou trouvée. */
+    boolean initialized() {
+        return publicKey != null;
+    }
+
     /** L'organisation vient d'être créée : lit sa clé publique. */
     void created() throws IOException {
         publicKey = KeyFiles.readOrganizationPublic(LocalInterface.publicFile(keys));

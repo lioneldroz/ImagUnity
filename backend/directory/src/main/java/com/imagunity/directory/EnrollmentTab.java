@@ -28,7 +28,8 @@ final class EnrollmentTab {
     private final Clock clock;
     private final PrintStream out;
 
-    EnrollmentTab(InterfaceSession session, Path codesFile, DirectoryCalls calls, long days, Clock clock, PrintStream out) {
+    EnrollmentTab(InterfaceSession session, Path codesFile, DirectoryCalls calls, long days, Clock clock,
+                  PrintStream out) {
         this.session = session;
         this.codesFile = codesFile;
         this.calls = calls;

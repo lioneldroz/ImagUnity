@@ -2,15 +2,12 @@ package com.imagunity.directory;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
-import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,19 +15,10 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
-import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
@@ -67,6 +55,8 @@ final class LocalInterface implements AutoCloseable {
     private final BoxTab boxes;
     private final EnrollmentTab enrollments;
     private final ConfigurationTab settings;
+    private final BackupTab backup;
+    private final StartupTab startup;
     private final HttpServer server;
     private final String token;
     private final CountDownLatch closed = new CountDownLatch(1);
@@ -106,6 +96,11 @@ final class LocalInterface implements AutoCloseable {
             return t;
         }
 
+        /** Retient ce compte, saisi dans la page, pour la session. */
+        void type(String account) {
+            typed = account;
+        }
+
         /** {@code fourni}, {@code saisi} ou {@code requis}. */
         String state() {
             return fixed != null || external ? "fourni" : typed != null ? "saisi" : "requis";
@@ -136,6 +131,8 @@ final class LocalInterface implements AutoCloseable {
         this.boxes = new BoxTab(session, calls, days, clock, out);
         this.enrollments = new EnrollmentTab(session, codesFile, calls, days, clock, out);
         this.settings = new ConfigurationTab(session, calls, clock, out);
+        this.backup = new BackupTab(session, keys, codesFile, clock, out);
+        this.startup = new StartupTab(session, keys, calls, accounts, backup, days, clock, out);
         byte[] random = new byte[32];
         new SecureRandom().nextBytes(random);
         this.token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
@@ -168,18 +165,9 @@ final class LocalInterface implements AutoCloseable {
         return Path.of(keys + ".pub.json");
     }
 
-    /** Fichiers de la clé de fraîcheur déléguée, rangés à côté de la clé de l'organisation. */
-    private Path freshnessKey() {
-        return keys.toAbsolutePath().resolveSibling("fraicheur.json");
-    }
-
-    private Path delegationFile() {
-        return keys.toAbsolutePath().resolveSibling("delegation.json");
-    }
-
     /** Vrai une fois la clé de l'organisation créée ou trouvée. */
     boolean initialized() {
-        return session.publicKey() != null;
+        return session.initialized();
     }
 
     /** Adresse à ouvrir dans le navigateur de ce poste, jeton compris (dans le fragment). */
@@ -300,14 +288,14 @@ final class LocalInterface implements AutoCloseable {
             throw new Refusal(409, "Organisation pas encore créée : onglet « Démarrage », étape 1");
         }
         return switch (call) {
-            case "GET /api/etat" -> state();
-            case "GET /api/demarrage" -> startup();
-            case "POST /api/organisation" -> createOrganization(body);
-            case "POST /api/compte" -> typeAccount(body);
+            case "GET /api/etat" -> startup.state();
+            case "GET /api/demarrage" -> startup.startup();
+            case "POST /api/organisation" -> startup.createOrganization(body);
+            case "POST /api/compte" -> startup.typeAccount(body);
             case "GET /api/cle-publique" -> Map.of("nom", publicFile(keys).getFileName().toString(), "contenu",
                     Files.readString(publicFile(keys)));
-            case "POST /api/fraicheur" -> delegateFreshness(body);
-            case "POST /api/sauvegarde" -> backup();
+            case "POST /api/fraicheur" -> startup.delegateFreshness(body);
+            case "POST /api/sauvegarde" -> backup.backup();
             case "GET /api/configurations" -> settings.configurations();
             case "POST /api/configuration" -> settings.publishConfiguration(body);
             case "POST /api/configuration/essai" -> settings.tryConfiguration(body);
@@ -328,7 +316,7 @@ final class LocalInterface implements AutoCloseable {
             case "POST /api/partenaires/revoquer" -> partners.revokeRecognition(body);
             case "POST /api/oublier" -> {
                 session.forget();
-                yield state();
+                yield startup.state();
             }
             case "POST /api/quitter" -> Map.of("message", "Interface arrêtée : vous pouvez fermer cette page");
             default -> throw new Refusal(404, "Appel inconnu : " + call);
@@ -346,252 +334,5 @@ final class LocalInterface implements AutoCloseable {
         return Json.write(Map.of("erreur", message));
     }
 
-    // --- Appels ---
 
-    private Map<String, Object> state() throws IOException {
-        Map<String, Object> state = new LinkedHashMap<>();
-        state.put("initialisee", initialized());
-        state.put("annuaire", calls.directory());
-        state.put("compte", accounts.state());
-        state.put("fichierCle", keys.toAbsolutePath().toString());
-        state.put("dossier", keys.toAbsolutePath().getParent().toString());
-        if (!initialized()) {
-            return state;
-        }
-        state.put("organisation", session.publicKey().organization());
-        state.put("empreinteOrganisation", session.publicKey().key().shortCode());
-        state.put("annuaire", calls.directory());
-        state.put("validiteJours", days);
-        state.put("renouvelerAvantJours", BoxTab.RENEW_BEFORE.toDays());
-        state.put("phrase", session.phraseState());
-        state.put("sauvegarde", backupState());
-        return state;
-    }
-
-    // --- Sauvegarde du dossier de l'organisation ---
-
-    /** Trace de la dernière sauvegarde : date et empreinte de chaque fichier copié. */
-    private Path backupRecord() {
-        return keys.toAbsolutePath().resolveSibling("sauvegarde.json");
-    }
-
-    /**
-     * Fichiers à sauvegarder : la clé (chiffrée), sa clé publique, les codes d'enrôlement. Pas la clé de fraîcheur, en
-     * clair et remplacée chaque mois.
-     */
-    private List<Path> backupFiles() {
-        return Stream.of(keys, publicFile(keys), codesFile).map(Path::toAbsolutePath)
-                .filter(Files::isRegularFile).toList();
-    }
-
-    /** Date de la dernière sauvegarde, et fichiers modifiés ou créés depuis. */
-    private Map<String, Object> backupState() throws IOException {
-        Map<String, Object> state = new LinkedHashMap<>();
-        Map<String, String> recorded = Map.of();
-        Path record = backupRecord();
-        if (Files.isRegularFile(record)) {
-            try {
-                JsonNode r = Json.MAPPER.readTree(Files.readString(record));
-                state.put("le", r.path("le").asString(null));
-                Map<String, String> files = new LinkedHashMap<>();
-                r.path("fichiers").properties().forEach(e -> files.put(e.getKey(), e.getValue().asString("")));
-                recorded = files;
-            } catch (RuntimeException e) {
-                // trace illisible : comme si aucune sauvegarde n'avait été faite
-            }
-        }
-        List<String> changed = new ArrayList<>();
-        for (Path file : backupFiles()) {
-            String name = file.getFileName().toString();
-            if (!Digests.hex(Files.readAllBytes(file)).equals(recorded.get(name))) {
-                changed.add(name);
-            }
-        }
-        state.put("modifies", changed);
-        state.put("fichiers", backupFiles().stream().map(f -> f.getFileName().toString()).toList());
-        return state;
-    }
-
-    /**
-     * Archive zip des fichiers de l'organisation, à enregistrer sur un support séparé ; la date et l'empreinte des
-     * fichiers sont retenues pour le rappel.
-     */
-    private Map<String, Object> backup() throws IOException {
-        if (!initialized()) {
-            throw new Refusal(409, "Aucune organisation sur ce poste : rien à sauvegarder");
-        }
-        Instant now = clock.instant();
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        Map<String, String> hashes = new LinkedHashMap<>();
-        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
-            for (Path file : backupFiles()) {
-                String name = file.getFileName().toString();
-                if (hashes.containsKey(name)) {
-                    continue;
-                }
-                ZipEntry entry = new ZipEntry(name);
-                entry.setLastModifiedTime(Files.getLastModifiedTime(file));
-                zip.putNextEntry(entry);
-                zip.write(Files.readAllBytes(file));
-                zip.closeEntry();
-                hashes.put(name, Digests.hex(Files.readAllBytes(file)));
-            }
-            zip.putNextEntry(new ZipEntry("LISEZMOI.txt"));
-            zip.write(("Sauvegarde du dossier de l'organisation « " + session.publicKey().organization() + " » ("
-                    + session.publicKey().key().shortCode() + "), le " + now + ".\n\n"
-                    + "organisation.json est la clé privée, chiffrée par la phrase de passe : rangez cette archive sur "
-                    + "un support séparé (clé USB au coffre), et la phrase de passe ailleurs.\n"
-                    + "Pour restaurer : recopier ces fichiers dans le dossier de l'outil du responsable.\n")
-                    .getBytes(StandardCharsets.UTF_8));
-            zip.closeEntry();
-        }
-        Map<String, Object> record = new LinkedHashMap<>();
-        record.put("le", now.toString());
-        record.put("fichiers", hashes);
-        Files.writeString(backupRecord(), Json.MAPPER.writeValueAsString(record));
-        String day = now.atZone(ZoneOffset.UTC).toLocalDate().toString();
-        out.println("Sauvegarde du dossier de l'organisation remise au navigateur (" + String.join(", ",
-                hashes.keySet()) + ")");
-        Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("nom", "imagunity-sauvegarde-" + session.publicKey().organization() + "-" + day + ".zip");
-        answer.put("contenu", Base64.getEncoder().encodeToString(bytes.toByteArray()));
-        answer.put("sauvegarde", backupState());
-        return answer;
-    }
-
-
-    // --- Démarrage : création de l'organisation, vérifications, clé de fraîcheur ---
-
-    /** Crée la clé de l'organisation (équivalent de {@code organisation-creer}), si elle n'existe pas encore. */
-    private synchronized Map<String, Object> createOrganization(JsonNode body) throws IOException {
-        if (initialized() || Files.exists(keys)) {
-            throw new Refusal(409, "L'organisation existe déjà (" + keys.toAbsolutePath() + ") : une seule clé par "
-                    + "organisation ; pour repartir de zéro, déplacer d'abord ses fichiers");
-        }
-        String id = Organization.requireValidId(body.path("organisation").asString("").strip());
-        char[] first = body.path("phrase").asString("").toCharArray();
-        char[] second = body.path("confirmation").asString("").toCharArray();
-        try {
-            if (!Arrays.equals(first, second)) {
-                throw new Refusal(422, "Les deux saisies de la phrase de passe diffèrent");
-            }
-            KeyProtection.requireStrong(first);
-            HybridKeyPair pair = HybridKeyPair.generate();
-            Path dir = keys.toAbsolutePath().getParent();
-            if (dir != null) {
-                Files.createDirectories(dir);
-            }
-            KeyFiles.writePrivate(keys, pair, first);
-            KeyFiles.writeOrganizationPublic(publicFile(keys), id, pair.publicKey());
-            session.created();
-            out.println("Organisation « " + id + " » créée depuis l'interface : " + keys.toAbsolutePath()
-                    + " ; empreinte " + pair.publicKey().shortCode());
-            Map<String, Object> r = new LinkedHashMap<>();
-            r.put("message", "Organisation « " + id + " » créée. Notez son empreinte et sauvegardez les deux fichiers.");
-            r.put("empreinte", pair.publicKey().shortCode());
-            r.put("etat", state());
-            return r;
-        } finally {
-            Arrays.fill(first, '\0');
-            Arrays.fill(second, '\0');
-        }
-    }
-
-    /** Vérifie un compte de dépôt saisi dans la page, puis le garde en mémoire pour la session. */
-    private Map<String, Object> typeAccount(JsonNode body) throws IOException {
-        String user = body.path("utilisateur").asString("").strip();
-        String password = body.path("motDePasse").asString("");
-        if (user.isEmpty() || user.contains(":") || password.isEmpty()) {
-            throw new Refusal(422, "Utilisateur (sans « : ») et mot de passe du compte de dépôt requis");
-        }
-        String account = user + ":" + password;
-        HttpResponse<String> response = new DirectoryCalls(calls.directory(), () -> account)
-                .get("/directory/v1/enrollment-requests", true);
-        if (response.statusCode() == 401 || response.statusCode() == 403) {
-            throw new Refusal(403, "Compte refusé par l'annuaire : vérifier l'utilisateur et le mot de passe");
-        }
-        if (response.statusCode() != 200) {
-            throw new Refusal(502, "Annuaire : réponse HTTP " + response.statusCode());
-        }
-        accounts.typed = account;
-        return Map.of("message", "Compte de dépôt accepté par l'annuaire (gardé pour cette session seulement)",
-                "etat", state());
-    }
-
-    /**
-     * Où en est la mise en route : organisation créée, annuaire joignable et installé avec la bonne clé, compte,
-     * clé de fraîcheur déléguée et publiée. Chaque étape est vérifiée à l'instant.
-     */
-    private Map<String, Object> startup() {
-        Map<String, Object> r = new LinkedHashMap<>();
-        r.put("etat", uncheckedState());
-        Map<String, Object> directory = new LinkedHashMap<>();
-        try {
-            HttpResponse<String> response = calls.get("/directory/v1/organization", false);
-            directory.put("joignable", response.statusCode() == 200);
-            if (response.statusCode() == 200) {
-                JsonNode o = Json.MAPPER.readTree(response.body());
-                directory.put("organisation", o.path("organization").asString(""));
-                directory.put("empreinte", o.path("shortCode").asString(""));
-                directory.put("memeCle", initialized() && session.publicKey().key().shortCode().equals(o.path("shortCode")
-                        .asString("")));
-                directory.put("fraicheurPubliee", calls.get("/directory/v1/freshness", false).statusCode() == 200);
-            } else {
-                directory.put("detail", "réponse HTTP " + response.statusCode());
-            }
-        } catch (IOException | RuntimeException e) {
-            directory.put("joignable", false);
-            directory.put("detail", e.getMessage());
-        }
-        r.put("annuaire", directory);
-        Map<String, Object> freshness = new LinkedHashMap<>();
-        freshness.put("cle", freshnessKey().toString());
-        freshness.put("delegation", delegationFile().toString());
-        if (Files.exists(delegationFile())) {
-            try {
-                FreshnessDelegation d = Json.read(SignedDocument.fromJson(Files.readString(
-                        delegationFile())).payload(), FreshnessDelegation.class, "Délégation de fraîcheur");
-                freshness.put("numero", d.serial());
-                freshness.put("jusquAu", d.validUntil().toString());
-                freshness.put("expireBientot", d.validUntil().isBefore(clock.instant().plus(Duration.ofDays(7))));
-            } catch (IOException | RuntimeException e) {
-                freshness.put("erreur", "Délégation illisible : " + e.getMessage());
-            }
-        }
-        r.put("fraicheur", freshness);
-        return r;
-    }
-
-    private Map<String, Object> uncheckedState() {
-        try {
-            return state();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    /** Délègue (ou renouvelle) la clé de fraîcheur, équivalent de {@code fraicheur-deleguer}. */
-    private Map<String, Object> delegateFreshness(JsonNode body) throws IOException {
-        long validity = body.path("jours").asLong(30);
-        if (validity < 1 || validity > 90) {
-            throw new Refusal(422, "Validité de la délégation : de 1 à 90 jours");
-        }
-        long serial = 1;
-        if (Files.exists(delegationFile())) {
-            serial = Json.read(SignedDocument.fromJson(Files.readString(delegationFile())).payload(),
-                    FreshnessDelegation.class, "Délégation de fraîcheur").serial() + 1;
-        }
-        Organization organization = session.signer(body);
-        HybridKeyPair key = HybridKeyPair.generate();
-        SignedDocument delegation = organization.delegateFreshness(key.publicKey(), clock.instant(),
-                Duration.ofDays(validity), serial);
-        Files.deleteIfExists(freshnessKey());
-        KeyFiles.writePrivate(freshnessKey(), key, null);
-        KeyFiles.replace(delegationFile(), delegation.toJson());
-        String message = "Clé de fraîcheur n° " + serial + " déléguée pour " + validity + " jours : "
-                + freshnessKey().getFileName() + " et " + delegationFile().getFileName() + " sont à installer sur le "
-                + "service d'annuaire";
-        out.println(message + " (" + freshnessKey().getParent() + ")");
-        return session.answer(message);
-    }
 }
