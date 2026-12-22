@@ -11,6 +11,7 @@
   - Une entrée (une révocation, par exemple) reçue pendant que la base de la box, du relais ou du service d'annuaire est indisponible est relue à l'intervalle suivant, et non plus à la lecture complète du lendemain.
   - L'outil du responsable ne reste plus figé devant un annuaire qui ne répond pas : il le dit au bout de 30 secondes.
   - Le flux de réveil de l'annuaire est rouvert quand l'annuaire ne répond pas à son ouverture ; la box l'attendait jusqu'à son redémarrage, et ne relisait plus l'annuaire qu'à intervalle fixe. Un événement trop long est refusé.
+  - Un code d'enrôlement créé pendant que `enroler-attente` attend une confirmation n'est plus effacé.
 
 - **Échanges entre box : anomalies corrigées**. À déployer : la box seule.
   - Redemander l'appairage d'une box déjà connue ne bloque plus les autres appairages pendant une heure.

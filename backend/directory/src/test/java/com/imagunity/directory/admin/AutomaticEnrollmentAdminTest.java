@@ -425,4 +425,27 @@ class AutomaticEnrollmentAdminTest {
         assertThat(errors()).contains(targeted.toString());
         assertThat(output()).contains("1 box enrôlée(s), 1 demande(s) laissée(s) de côté");
     }
+
+    @Test
+    void aCodeCreatedDuringTheConfirmationIsKept() throws IOException {
+        assertThat(run("organisation-creer", "--organisation", "chu-exemple", "--cles", p("org.json"))).isZero();
+        UUID box = boxSubmits("Nord", createCode("Nord"));
+        Path codes = dir.resolve("codes.json");
+        PrintStream discarded = new PrintStream(out, true, StandardCharsets.UTF_8);
+        // Pendant que la question attend sa réponse, un code est tiré depuis la page du responsable.
+        AdminTool.Prompt answering = label -> {
+            try {
+                EnrollmentCodes.read(codes).with(EnrollmentCodes.create("Sud", List.of(), 30, now)).write(codes);
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            return "oui".toCharArray();
+        };
+        assertThat(new AdminTool(discarded, discarded, Clock.fixed(now, ZoneOffset.UTC), environment, answering)
+                .run(new String[] {"enroler-attente", "--cles", p("org.json"), "--codes", codes.toString(),
+                        "--annuaire", url})).isZero();
+        assertThat(EnrollmentCodes.read(codes).codes()).extracting(EnrollmentCodes.Entry::name)
+                .containsExactly("Nord", "Sud");
+        assertThat(EnrollmentCodes.read(codes).codes().getFirst().boxId()).isEqualTo(box);
+    }
 }

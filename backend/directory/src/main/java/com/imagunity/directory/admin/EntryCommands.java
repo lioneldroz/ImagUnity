@@ -156,7 +156,9 @@ final class EntryCommands extends AdminCommand {
                 skipped++;
                 continue;
             }
-            codes = codes.replace(c, c.used(request.boxId(), p.keyFingerprint(), clock.instant()));
+            // Relu : un code a pu être créé pendant la confirmation.
+            codes = EnrollmentCodes.read(file).replace(c, c.used(request.boxId(), p.keyFingerprint(),
+                    clock.instant()));
             codes.write(file);
             out.println("  Enrôlée et publiée");
             enrolled++;
