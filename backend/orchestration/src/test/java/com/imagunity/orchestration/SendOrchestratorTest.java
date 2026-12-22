@@ -993,4 +993,37 @@ class SendOrchestratorTest {
 
         assertThat(transfers.only().state()).isEqualTo(TransferState.FAILED);
     }
+
+    @Test
+    void retryRemovesThePackagesOfTheFailedAttemptFromTheRelays() throws IOException {
+        orchestrator = orchestrator(new PackagingConfig(2500, 3));
+        orchestrator.handleStudy(study("box-b", 2, 2)); // deux paquets : 100 et 101
+        orchestrator.onTransportEvent(new TransportEvent.FileSent(BOX_B, 100));
+        orchestrator.onTransportEvent(new TransportEvent.FileFailed(101, "relais plein"));
+
+        orchestrator.doRetry(transfers.only().id(), null);
+
+        assertThat(transport.discarded).as("retirés avant le nouveau dépôt").containsExactly(100L, 101L);
+        assertThat(transport.files).extracting(FakeTransport.SentFile::fileId).containsExactly(100L, 101L, 102L, 103L);
+        assertThat(transfers.only().state()).isEqualTo(TransferState.ANNOUNCED);
+    }
+
+    @Test
+    void relayCleanupFailureDoesNotPreventTheRetry() throws IOException {
+        orchestrator.handleStudy(study("box-b", 1, 1));
+        orchestrator.onTransportEvent(new TransportEvent.FileFailed(100, "relais injoignable"));
+        transport.failDiscard = true;
+
+        assertThat(orchestrator.doRetry(transfers.only().id(), null).state()).isEqualTo(TransferState.ANNOUNCED);
+    }
+
+    @Test
+    void retryOfAnUnacknowledgedTransferLeavesItsPackagesToTheRecipient() throws IOException {
+        useTickingClock();
+        Transfer transfer = announcedTransfer();
+
+        orchestrator.doRetry(transfer.id(), transfer.updatedAt().plusSeconds(1));
+
+        assertThat(transport.discarded).as("le destinataire les télécharge peut-être encore").isEmpty();
+    }
 }

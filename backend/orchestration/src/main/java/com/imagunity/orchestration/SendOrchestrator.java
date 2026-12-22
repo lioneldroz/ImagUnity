@@ -181,6 +181,9 @@ public final class SendOrchestrator {
         if (unacknowledged) {
             transfer = transfer.failed("Accusé du destinataire jamais reçu : relancé", clock.instant());
             transfers.update(transfer);
+            // Ses paquets restent sur les relais : le destinataire les télécharge peut-être encore.
+        } else {
+            sender.discardFromRelays(transfer);
         }
         parts.forEach(p -> transfers.updatePart(p.reset()));
         Transfer packaged = transfer.moveTo(TransferState.PACKAGED, clock.instant());
