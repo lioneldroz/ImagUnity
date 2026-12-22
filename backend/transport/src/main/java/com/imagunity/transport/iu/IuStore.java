@@ -28,6 +28,7 @@ import java.util.stream.Stream;
  *                        file.json : file d'une version à un seul relais, toujours relue
  * contacts.json          compteur des identifiants locaux, et contacts (box de l'annuaire)
  * sortants/&lt;n&gt;.json      messages scellés, en attente de dépôt
+ * recus/&lt;n&gt;.json         messages reçus, pas encore traités par l'orchestrateur
  * envois/&lt;id&gt;.json       envois de fichiers (morceaux et leurs clés)
  * receptions/&lt;id&gt;.json   réceptions de fichiers (description, morceaux déjà écrits)
  * </pre>
@@ -58,6 +59,10 @@ final class IuStore {
         Pending(long seq, UUID to, String envelope, Instant createdAt) {
             this(seq, to, envelope, createdAt, 0);
         }
+    }
+
+    /** Message reçu et vérifié, acquitté auprès du relais, que les écouteurs n'ont pas encore traité. */
+    record Received(long seq, long peerId, String text, Instant receivedAt) {
     }
 
     /**
@@ -166,7 +171,7 @@ final class IuStore {
     IuStore(Path dir) {
         this.dir = dir;
         try {
-            for (String sub : List.of("sortants", "envois", "receptions")) {
+            for (String sub : List.of("sortants", "recus", "envois", "receptions")) {
                 Files.createDirectories(dir.resolve(sub));
             }
         } catch (IOException e) {
@@ -273,6 +278,26 @@ final class IuStore {
 
     synchronized void removePending(long seq) {
         delete(dir.resolve("sortants").resolve(String.format("%019d.json", seq)));
+    }
+
+    // --- Messages reçus, à traiter ---
+
+    synchronized Received addReceived(long peerId, String text, Instant now) {
+        Received received = new Received(nextId(), peerId, text, now);
+        write(receivedFile(received.seq()), Codec.json().writeValueAsString(received));
+        return received;
+    }
+
+    synchronized List<Received> received() {
+        return list("recus", Received.class);
+    }
+
+    synchronized void removeReceived(long seq) {
+        delete(receivedFile(seq));
+    }
+
+    private Path receivedFile(long seq) {
+        return dir.resolve("recus").resolve(String.format("%019d.json", seq));
     }
 
     // --- Envois ---

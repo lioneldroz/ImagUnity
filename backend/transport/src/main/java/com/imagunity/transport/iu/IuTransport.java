@@ -27,10 +27,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Transport IU-T (spécification {@code docs/reference/specification-protocole.md}, § 13.2) : adaptateur du {@link TransportPort}
@@ -76,6 +78,9 @@ public final class IuTransport implements TransportPort {
     static final Duration UNREACHABLE_FOR = Duration.ofMinutes(1);
     /** Intervalle entre deux nettoyages de l'état des transferts terminés. */
     static final Duration CLEANUP_EVERY = Duration.ofHours(1);
+    /** Message reçu que l'orchestrateur n'a pas pu traiter : remis à cet intervalle, puis abandonné. */
+    static final Duration REDELIVER_EVERY = Duration.ofMinutes(1);
+    static final Duration REDELIVER_FOR = Duration.ofDays(1);
 
     /**
      * Réglages.
@@ -170,7 +175,7 @@ public final class IuTransport implements TransportPort {
     /** Pour un fichier annoncé tôt : un morceau pas encore téléversé est attendu jusqu'à l'expiration du fichier. */
     private final IuFileDownloader patientDownloader;
     private final IuOutbox outbox;
-    private final List<Consumer<TransportEvent>> listeners = new CopyOnWriteArrayList<>();
+    private final List<Function<TransportEvent, CompletableFuture<Void>>> listeners = new CopyOnWriteArrayList<>();
     private final Semaphore transfers;
     /**
      * Réceptions simultanées : séparées des envois, un pair qui fait attendre ne bloque pas les envois de la box. Il ne
@@ -179,6 +184,8 @@ public final class IuTransport implements TransportPort {
     private final Places receptions;
     private final Set<Thread> workers = ConcurrentHashMap.newKeySet();
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
+    /** Messages reçus en cours de traitement par les écouteurs. */
+    private final Set<Long> delivering = ConcurrentHashMap.newKeySet();
     /** Fichiers envoyés dont le retrait des relais a été demandé, à faire dès la fin de leur envoi. */
     private final Set<Long> discarding = ConcurrentHashMap.newKeySet();
     private final List<IuMailbox> mailboxes = new CopyOnWriteArrayList<>();
@@ -189,6 +196,7 @@ public final class IuTransport implements TransportPort {
     private volatile boolean closed;
     private int fragmentSize = FRAGMENT;
     private Duration cleanupEvery = CLEANUP_EVERY;
+    private Duration redeliverEvery = REDELIVER_EVERY;
 
     public IuTransport(Settings settings, UUID boxId, HybridKeyPair identity, HybridKemKeyPair keys,
                        IuDirectory directory, HttpClient http, Clock clock, Retry retry) {
@@ -232,6 +240,8 @@ public final class IuTransport implements TransportPort {
         started = true;
         forgetOld();
         starters.add(repeat("iu-nettoyage", cleanupEvery, this::forgetOld));
+        redeliver(false); // messages acquittés, mais pas encore traités à l'arrêt de la box
+        starters.add(repeat("iu-remise", redeliverEvery, () -> redeliver(true)));
         outbox.start();
         for (URI relay : settings.relays()) {
             starters.add(Thread.ofVirtual().name("iu-démarrage").start(() -> startMailbox(relay)));
@@ -523,9 +533,49 @@ public final class IuTransport implements TransportPort {
             case CONTACT -> {
                 // le contact est créé : rien d'autre à faire
             }
-            case TEXT -> emit(new TransportEvent.MessageReceived(peer, message.body()));
+            // Enregistré avant d'être acquitté auprès du relais : il ne peut plus se perdre.
+            case TEXT -> deliver(store.addReceived(contact.peerId(), message.body(), clock.instant()));
             case FILE -> onFragment(contact, message.body());
             default -> LOG.log(Level.WARNING, "Message IU-T de type inconnu {0} : écarté", message.type());
+        }
+    }
+
+    /** Remet un message enregistré aux écouteurs ; oublié une fois que tous l'ont traité, sinon gardé. */
+    private void deliver(IuStore.Received message) {
+        if (closed || !delivering.add(message.seq())) {
+            return;
+        }
+        emit(new TransportEvent.MessageReceived(new PeerId(message.peerId()), message.text()))
+                .whenComplete((done, failure) -> {
+                    try {
+                        if (failure == null) {
+                            store.removeReceived(message.seq());
+                        }
+                    } finally {
+                        delivering.remove(message.seq());
+                    }
+                });
+    }
+
+    /**
+     * Remet de nouveau les messages que les écouteurs n'ont pas traités.
+     *
+     * @param giveUp abandonner les trop anciens ; faux au démarrage, où un message ancien (box longtemps arrêtée) a
+     *               encore droit à un essai
+     */
+    private void redeliver(boolean giveUp) {
+        Instant limit = clock.instant().minus(REDELIVER_FOR);
+        for (IuStore.Received message : store.received()) {
+            if (delivering.contains(message.seq())) {
+                continue;
+            }
+            if (giveUp && message.receivedAt().isBefore(limit)) {
+                LOG.log(Level.ERROR, "Message du contact {0}, reçu le {1}, jamais traité : abandonné",
+                        new PeerId(message.peerId()), message.receivedAt());
+                store.removeReceived(message.seq());
+                continue;
+            }
+            deliver(message);
         }
     }
 
@@ -965,6 +1015,14 @@ public final class IuTransport implements TransportPort {
 
     @Override
     public void addListener(Consumer<TransportEvent> listener) {
+        listeners.add(event -> {
+            listener.accept(event);
+            return CompletableFuture.completedFuture(null);
+        });
+    }
+
+    @Override
+    public void subscribe(Function<TransportEvent, CompletableFuture<Void>> listener) {
         listeners.add(listener);
     }
 
@@ -996,14 +1054,25 @@ public final class IuTransport implements TransportPort {
         LOG.log(Level.INFO, "Rattrapage IU-T : {0} événement(s) rejoué(s)", replayed);
     }
 
-    private void emit(TransportEvent event) {
-        for (Consumer<TransportEvent> listener : listeners) {
+    /** Signale un événement à tous les écouteurs ; rend la fin de leur traitement, en échec si l'un d'eux échoue. */
+    private CompletableFuture<Void> emit(TransportEvent event) {
+        List<CompletableFuture<Void>> handled = new ArrayList<>();
+        for (Function<TransportEvent, CompletableFuture<Void>> listener : listeners) {
+            CompletableFuture<Void> result;
             try {
-                listener.accept(event);
+                result = listener.apply(event);
             } catch (RuntimeException e) {
-                LOG.log(Level.WARNING, "Écouteur du transport en échec sur {0} : {1}", event, e.getMessage());
+                result = CompletableFuture.failedFuture(e);
             }
+            handled.add(result.whenComplete((done, failure) -> {
+                if (failure != null) {
+                    // Sans le contenu de l'événement : un message peut porter des données d'examen.
+                    LOG.log(Level.WARNING, "Écouteur du transport en échec sur " + event.getClass().getSimpleName(),
+                            failure);
+                }
+            }));
         }
+        return CompletableFuture.allOf(handled.toArray(new CompletableFuture<?>[0]));
     }
 
     // --- Fils et nettoyage ---
@@ -1073,6 +1142,11 @@ public final class IuTransport implements TransportPort {
     /** Pour les tests : nettoyages plus rapprochés (avant {@link #start()}). */
     void cleanupEvery(Duration every) {
         this.cleanupEvery = every;
+    }
+
+    /** Pour les tests : remises plus rapprochées des messages pas encore traités (avant {@link #start()}). */
+    void redeliverEvery(Duration every) {
+        this.redeliverEvery = every;
     }
 
     /** Pour les tests : envois et réceptions en cours. */

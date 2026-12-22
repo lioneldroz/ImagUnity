@@ -1,7 +1,9 @@
 package com.imagunity.transport;
 
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Transport entre box, indépendant de son implémentation.
@@ -73,8 +75,19 @@ public interface TransportPort extends AutoCloseable {
     /** Accepte un fichier annoncé et le télécharge à l'emplacement donné. */
     void receiveFile(long fileId, Path target);
 
-    /** Abonne un écouteur à tous les événements du transport. */
+    /** Abonne un écouteur à tous les événements du transport ; un événement est traité quand il rend la main. */
     void addListener(Consumer<TransportEvent> listener);
+
+    /**
+     * Abonne un écouteur qui traite les événements sur un autre fil : il rend la fin du traitement, en échec si
+     * l'événement n'a pas pu être traité.
+     *
+     * <p>Un {@link TransportEvent.MessageReceived} est gardé par le transport tant qu'un écouteur ne l'a pas traité, et
+     * remis de nouveau à tous, y compris après un redémarrage : les écouteurs doivent être idempotents.
+     */
+    default void subscribe(Function<TransportEvent, CompletableFuture<Void>> listener) {
+        addListener(event -> listener.apply(event));
+    }
 
     /**
      * Rejoue les arrivées que l'orchestrateur a pu manquer pendant un arrêt de la box (fichiers proposés, reçus ou

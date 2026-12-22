@@ -459,7 +459,7 @@ Questions de la v0.2 tranchées : JSON sans canonicalisation (signature des octe
 | `sendFile(peer, file)` | Découpage, création et téléversement des morceaux ; `FileSent` quand tout est téléversé ; la description part avec l'annonce |
 | `receiveFile(fileId, target)` | Téléchargement des morceaux, vérification, réassemblage |
 | `discardSentFile(fileId)` | Suppression des morceaux sur le relais |
-| `catchUp()` | Relève de la file : les messages non acquittés sont rejoués |
+| `catchUp()` | Fichiers proposés, reçus ou envoyés : événements rejoués. Les messages pas encore traités sont remis au démarrage du transport (§ 13.4) |
 | Événements | `MessageReceived`, `FileOffered`, `FileReceived`, `FileSent`, `FileFailed`, `FileProgress`, comme avec SimpleX |
 
 L'orchestrateur, le DICOM, l'empaquetage et la console ne changent pas.
@@ -527,7 +527,7 @@ Précisions apportées par l'implémentation : la chaîne canonique sépare ses 
 - messages expirés purgés avec les morceaux (même durée de séjour par défaut).
 
 *Client* (`backend/transport`, paquet `iu`) : `IuMsgClient` (une requête signée par opération), `QueueAddress` (adresse publiable `<relais>/iu/v1/queues/<sendId>`), `IuMessenger` (signe, chiffre pour le destinataire et dépose, avec nouvelles tentatives), `IuMailbox` (relève en continu sur un fil virtuel ; chaque message est ouvert, sa signature vérifiée d'après l'annuaire, traité, puis acquitté). Règles de la relève :
-- message traité puis acquitté : si le traitement échoue, il reste sur le relais et revient à la relève suivante ;
+- message enregistré par la box (dossier `recus/` de l'état du transport) puis acquitté ; il y reste tant que l'orchestrateur ne l'a pas traité : remis chaque minute et au redémarrage, abandonné au bout d'un jour. S'il ne peut pas être enregistré, il reste sur le relais et revient à la relève suivante ;
 - émetteur absent de l'annuaire local (annuaire pas encore à jour) : message laissé sur le relais, sans acquittement ;
 - message illisible, destiné à une autre box ou mal signé : écarté et acquitté, pour ne pas bloquer la file ;
 - message déjà traité (même identifiant, rejeu ou acquittement perdu) : acquitté sans être traité une seconde fois (mémoire de 8 jours).

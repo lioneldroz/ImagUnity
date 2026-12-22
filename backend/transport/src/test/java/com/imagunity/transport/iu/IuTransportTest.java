@@ -224,6 +224,62 @@ class IuTransportTest {
     }
 
     @Test
+    void aMessageThatCouldNotBeHandledIsDeliveredAgainEvenAfterARestart() throws Exception {
+        Box a = a(true);
+        Box b = b(false);
+        b.transport().redeliverEvery(Duration.ofMillis(50));
+        java.util.concurrent.atomic.AtomicBoolean databaseDown = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.function.Function<TransportEvent, java.util.concurrent.CompletableFuture<Void>> handler = event ->
+                java.util.concurrent.CompletableFuture.runAsync(() -> {
+                    if (event instanceof TransportEvent.MessageReceived && databaseDown.get()) {
+                        throw new IllegalStateException("base indisponible");
+                    }
+                });
+        b.transport().subscribe(handler);
+        b.transport().start();
+        PeerId[] peers = pair(a, b);
+        a.transport().sendMessage(peers[0], "accusé");
+        for (int i = 0; i < 600 && b.all(TransportEvent.MessageReceived.class).size() < 3; i++) {
+            Thread.sleep(20);
+        }
+        assertThat(b.all(TransportEvent.MessageReceived.class)).as("remis tant qu'il n'est pas traité")
+                .hasSizeGreaterThanOrEqualTo(3).extracting(TransportEvent.MessageReceived::text).containsOnly("accusé");
+        b.transport().close();
+        assertThat(b.transport().store().received()).as("gardé sur disque").hasSize(1);
+
+        // Un message trop ancien a encore droit à un essai au démarrage (box longtemps arrêtée).
+        IuStore.Received old = b.transport().store().addReceived(peers[1].value(), "ancien",
+                Instant.now().minus(Duration.ofDays(3)));
+        databaseDown.set(false);
+        Box restarted = b(false);
+        restarted.transport().subscribe(handler);
+        restarted.transport().start();
+        assertThat(restarted.await(TransportEvent.MessageReceived.class, m -> m.text().equals("accusé")).peer())
+                .isEqualTo(peers[1]);
+        restarted.await(TransportEvent.MessageReceived.class, m -> m.text().equals("ancien"));
+        for (int i = 0; i < 250 && !restarted.transport().store().received().isEmpty(); i++) {
+            Thread.sleep(20);
+        }
+        assertThat(restarted.transport().store().received()).as("traités : oubliés, dont " + old.seq()).isEmpty();
+    }
+
+    @Test
+    void aMessageNeverHandledIsGivenUpAfterADay() throws Exception {
+        Box b = b(false);
+        b.transport().redeliverEvery(Duration.ofMillis(50));
+        b.transport().addListener(event -> {
+            throw new IllegalStateException("écouteur en panne");
+        });
+        b.transport().store().addReceived(1, "impossible", Instant.now().minus(Duration.ofDays(3)));
+        b.transport().start();
+        for (int i = 0; i < 250 && !b.transport().store().received().isEmpty(); i++) {
+            Thread.sleep(20);
+        }
+        assertThat(b.transport().store().received()).isEmpty();
+        assertThat(b.all(TransportEvent.MessageReceived.class)).as("un essai avant l'abandon").isNotEmpty();
+    }
+
+    @Test
     void transfersResumeAfterARestartOfEitherBox() throws Exception {
         Box a = a(true);
         Box b = b(true);
