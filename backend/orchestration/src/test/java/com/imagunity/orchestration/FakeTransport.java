@@ -4,6 +4,8 @@ import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportException;
 import com.imagunity.transport.TransportPort;
+import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +28,8 @@ final class FakeTransport implements TransportPort {
     boolean failSendFile;
     boolean failSendMessage;
     boolean failAccept;
+    /** Les pannes d'envoi viennent du dossier d'état du transport (fichier verrouillé, disque plein), pas du relais. */
+    boolean failOnDisk;
     long nextFileId = 100;
     /** Box authentifiée par le transport pour chaque contact (vide : non fournie). */
     final java.util.Map<Long, java.util.UUID> authenticated = new java.util.HashMap<>();
@@ -51,7 +55,7 @@ final class FakeTransport implements TransportPort {
     @Override
     public void sendMessage(PeerId peer, String text) {
         if (failSendMessage) {
-            throw new TransportException("relais injoignable");
+            throw failure("relais injoignable");
         }
         messages.add(new SentMessage(peer, text));
     }
@@ -59,11 +63,16 @@ final class FakeTransport implements TransportPort {
     @Override
     public long sendFile(PeerId peer, Path file) {
         if (failSendFile) {
-            throw new TransportException("relais injoignable");
+            throw failure("relais injoignable");
         }
         long id = nextFileId++;
         files.add(new SentFile(peer, file, id));
         return id;
+    }
+
+    private RuntimeException failure(String reason) {
+        return failOnDisk ? new UncheckedIOException(new AccessDeniedException("contacts.json"))
+                : new TransportException(reason);
     }
 
     /** Fichiers retirés du relais. */
@@ -73,7 +82,7 @@ final class FakeTransport implements TransportPort {
     @Override
     public void discardSentFile(long fileId) {
         if (failDiscard) {
-            throw new TransportException("fichier déjà supprimé");
+            throw failure("fichier déjà supprimé");
         }
         discarded.add(fileId);
     }

@@ -14,7 +14,6 @@ import com.imagunity.packaging.PackagePart;
 import com.imagunity.packaging.StudyPackager;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
-import com.imagunity.transport.TransportException;
 import com.imagunity.transport.TransportPort;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
@@ -275,7 +274,9 @@ public final class SendOrchestrator {
             try {
                 long fileId = transport.sendFile(new PeerId(peer.get().transportPeerId()), part.file());
                 transfers.updatePart(part.handedOver(fileId));
-            } catch (TransportException e) {
+            } catch (RuntimeException e) {
+                // TransportException, mais aussi état du transport non enregistré (disque plein, fichier verrouillé) :
+                // non rattrapée, elle laisserait le transfert « empaqueté » sans nouvel essai avant un redémarrage.
                 fail(transfer, "Envoi du " + label + " impossible : " + e.getMessage());
                 return;
             }
@@ -327,7 +328,7 @@ public final class SendOrchestrator {
                 transfer.studyInstanceUid(), parts, clock.instant());
         try {
             transport.sendMessage(peer.get(), messages.encode(announcement));
-        } catch (TransportException e) {
+        } catch (RuntimeException e) { // comme pour l'envoi d'un paquet
             fail(transfer, "Annonce impossible : " + e.getMessage());
             return;
         }
@@ -434,7 +435,7 @@ public final class SendOrchestrator {
             }
             try {
                 transport.discardSentFile(part.transportFileId());
-            } catch (TransportException e) {
+            } catch (RuntimeException e) { // quelle que soit la panne, l'accusé doit être traité
                 LOG.log(Level.WARNING, "Paquet {0}/{1} du transfert {2} non retiré des relais : {3}", part.index(),
                         part.count(), transfer.id(), e.getMessage());
             }
