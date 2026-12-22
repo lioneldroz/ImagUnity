@@ -2,12 +2,16 @@ package com.imagunity.relay.access;
 
 import com.imagunity.relay.common.RelayException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.util.HexFormat;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 
 /**
  * Limites de débit des requêtes ({@link RateLimitProperties}) : dépôts par box, plus bas pour les box des partenaires ;
- * une adresse qui envoie trop de requêtes mal signées est refusée avant toute vérification de signature (coûteuse).
+ * une adresse (en IPv6, un réseau /64) qui envoie trop de requêtes mal signées est refusée avant toute vérification de
+ * signature (coûteuse).
  */
 public final class RequestLimits {
 
@@ -34,7 +38,22 @@ public final class RequestLimits {
     }
 
     private static String failures(HttpServletRequest request) {
-        return "echecs:" + request.getRemoteAddr();
+        return "echecs:" + network(request.getRemoteAddr());
+    }
+
+    /**
+     * Origine d'une requête : l'adresse en IPv4 ; en IPv6 son réseau /64, dont un seul abonné peut employer toutes les
+     * adresses.
+     */
+    private static String network(String address) {
+        try {
+            return switch (InetAddress.ofLiteral(address)) {
+                case Inet6Address v6 -> HexFormat.of().formatHex(v6.getAddress(), 0, 8) + "/64";
+                case InetAddress v4 -> v4.getHostAddress();
+            };
+        } catch (IllegalArgumentException e) {
+            return address;
+        }
     }
 
     /**
