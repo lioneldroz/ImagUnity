@@ -612,54 +612,81 @@ public final class LocalDirectory {
      * Avec une box de partenaire : en plus, accord actif, périmètre des deux côtés, relais autorisés.
      */
     public Optional<String> exchangeRefusal(UUID localBox, UUID other) {
+        return refusal(localBox, other).map(Refusal::reason);
+    }
+
+    /**
+     * Vrai si l'échange avec cette box est refusé seulement parce que l'annuaire local est en retard ou figé : sa
+     * prochaine lecture peut lever le refus, ou le confirmer (révocation).
+     */
+    public boolean refusalMayLift(UUID localBox, UUID other) {
+        return refusal(localBox, other).map(Refusal::mayLift).orElse(false);
+    }
+
+    /** @param mayLift vrai si la prochaine lecture de l'annuaire peut lever ce refus */
+    private record Refusal(String reason, boolean mayLift) {
+
+        static Refusal temporary(String reason) {
+            return new Refusal(reason, true);
+        }
+
+        static Refusal lasting(String reason) {
+            return new Refusal(reason, false);
+        }
+    }
+
+    private Optional<Refusal> refusal(UUID localBox, UUID other) {
         BoxEntry local = entries.get(other);
         if (local != null) {
             if (lagging(localOwner(), local)) {
-                return Optional.of("Entrée plus récente de la box « " + local.displayName() + " » annoncée par "
-                        + "l'annuaire, pas encore reçue");
+                return Optional.of(Refusal.temporary("Entrée plus récente de la box « " + local.displayName()
+                        + " » annoncée par l'annuaire, pas encore reçue"));
             }
-            return stale(localOwner(), "de l'organisation");
+            return stale(localOwner(), "de l'organisation").map(Refusal::temporary);
         }
         Foreign f = foreign.get(other);
         if (f == null) {
-            return Optional.of("Box " + other + " absente de l'annuaire");
+            return Optional.of(Refusal.lasting("Box " + other + " absente de l'annuaire"));
         }
         Recognition r = recognitions.get(f.partner());
         if (r == null) {
-            return Optional.of("Box " + other + " d'une organisation non reconnue");
+            return Optional.of(Refusal.lasting("Box " + other + " d'une organisation non reconnue"));
         }
         String name = "« " + r.partner().organization() + " »";
         BoxEntry.Status status = r.statusAt(clock.instant());
         if (status != BoxEntry.Status.ACTIVE) {
-            return Optional.of("Accord avec " + name + (status == BoxEntry.Status.REVOKED ? " révoqué"
-                    : status == BoxEntry.Status.EXPIRED ? " expiré" : " pas encore valide"));
+            return Optional.of(Refusal.lasting("Accord avec " + name
+                    + (status == BoxEntry.Status.REVOKED ? " révoqué"
+                    : status == BoxEntry.Status.EXPIRED ? " expiré" : " pas encore valide")));
         }
         if (recognitionLagging(r)) {
-            return Optional.of("Version plus récente de l'accord avec " + name + " annoncée par l'annuaire, pas encore "
-                    + "reçue");
+            return Optional.of(Refusal.temporary("Version plus récente de l'accord avec " + name
+                    + " annoncée par l'annuaire, pas encore reçue"));
         }
         if (lagging(f.partner(), f.entry())) {
-            return Optional.of("Entrée plus récente de la box « " + f.entry().displayName() + " » annoncée par "
-                    + "l'annuaire de " + name + ", pas encore reçue");
+            return Optional.of(Refusal.temporary("Entrée plus récente de la box « " + f.entry().displayName()
+                    + " » annoncée par l'annuaire de " + name + ", pas encore reçue"));
         }
         if (!r.relaysAllowed(f.entry())) {
-            return Optional.of("Box « " + f.entry().displayName() + " » sur un relais non autorisé par l'accord avec "
-                    + name);
+            return Optional.of(Refusal.lasting("Box « " + f.entry().displayName()
+                    + " » sur un relais non autorisé par l'accord avec " + name));
         }
         if (!r.scope().allowsPartner(f.entry().groups())) {
-            return Optional.of("Box « " + f.entry().displayName() + " » hors du périmètre de l'accord avec " + name);
+            return Optional.of(Refusal.lasting("Box « " + f.entry().displayName()
+                    + " » hors du périmètre de l'accord avec " + name));
         }
         BoxEntry mine = entries.get(localBox);
         if (mine == null || !r.scope().allowsLocal(mine.groups())) {
-            return Optional.of("Cette box n'est pas dans les groupes autorisés à échanger avec " + name);
+            return Optional.of(Refusal.lasting("Cette box n'est pas dans les groupes autorisés à échanger avec "
+                    + name));
         }
         // L'accord (révocation, périmètre, relais) est publié par notre annuaire : figé, il pourrait cacher la
         // révocation de l'accord, même si l'annuaire du partenaire, lui, reste frais.
         Optional<String> own = stale(localOwner(), "de l'organisation");
         if (own.isPresent()) {
-            return own;
+            return own.map(Refusal::temporary);
         }
-        return stale(f.partner(), "de " + name);
+        return stale(f.partner(), "de " + name).map(Refusal::temporary);
     }
 
     /** Reconnaissances vérifiées, tous états confondus. */

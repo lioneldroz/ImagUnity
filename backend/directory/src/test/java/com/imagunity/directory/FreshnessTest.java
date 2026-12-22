@@ -134,10 +134,12 @@ class FreshnessTest {
                 .accepted()).isEqualTo(1);
         assertThat(directory.entry(other)).isEmpty();
         assertThat(directory.entries()).extracting(BoxEntry::boxId).containsExactly(self);
+        assertThat(directory.refusalMayLift(self, other)).as("la prochaine lecture peut le lever").isTrue();
         assertThat(directory.exchangeRefusal(self, other)).hasValueSatisfying(m -> assertThat(m)
                 .contains("plus récente").contains("pas encore reçue"));
         directory.synchronize(() -> List.of(A.revoke(first, clock.now, "Box volée")));
         assertThat(directory.entry(other)).hasValueSatisfying(e -> assertThat(e.revoked()).isTrue());
+        assertThat(directory.refusalMayLift(self, other)).as("pas de refus").isFalse();
         assertThat(directory.exchangeRefusal(self, other)).as("à jour : l'état est contrôlé à part").isEmpty();
         assertThat(directory.localFreshness()).isPresent();
         assertThat(directory.freshnessSync(A.publicKey().fingerprint()).error()).isNull();
@@ -158,6 +160,7 @@ class FreshnessTest {
         assertThat(directory.stale(fp)).isFalse();
         clock.now = clock.now.plus(Duration.ofHours(49));
         assertThat(directory.stale(fp)).isTrue();
+        assertThat(directory.refusalMayLift(self, other)).as("annuaire figé").isTrue();
         assertThat(directory.exchangeRefusal(self, other)).hasValueSatisfying(m -> assertThat(m)
                 .contains("sans preuve de fraîcheur récente"));
         // Une preuve plus ancienne que la précédente est refusée ; une nouvelle relance les échanges.

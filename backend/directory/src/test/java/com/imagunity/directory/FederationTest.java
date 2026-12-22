@@ -250,6 +250,7 @@ class FederationTest {
                 .contains("hors du périmètre"));
         assertThat(directory.exchangeRefusal(local, outside)).hasValueSatisfying(m -> assertThat(m)
                 .contains("relais non autorisé"));
+        assertThat(directory.refusalMayLift(local, sud)).as("refus durable").isFalse();
         assertThat(directory.exchangeRefusal(local, UUID.randomUUID())).hasValueSatisfying(m -> assertThat(m)
                 .contains("absente"));
 

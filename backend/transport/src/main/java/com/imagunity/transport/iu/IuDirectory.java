@@ -75,6 +75,11 @@ public interface IuDirectory {
         return Optional.empty();
     }
 
+    /** Vrai si ce refus tient à un annuaire en retard ou figé : sa prochaine lecture peut le lever. */
+    default boolean refusalMayLift(UUID self, UUID other) {
+        return false;
+    }
+
     /** Lecture de la vue locale de l'annuaire de la box (entrées vérifiées). */
     static IuDirectory of(LocalDirectory directory, Clock clock) {
         return new IuDirectory() {
@@ -98,6 +103,11 @@ public interface IuDirectory {
             @Override
             public Optional<String> refusal(UUID self, UUID other) {
                 return directory.boxRefusal(self, other);
+            }
+
+            @Override
+            public boolean refusalMayLift(UUID self, UUID other) {
+                return directory.refusalMayLift(self, other);
             }
 
             private Partner partner(BoxEntry entry) {

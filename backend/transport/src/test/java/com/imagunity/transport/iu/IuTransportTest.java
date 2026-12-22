@@ -52,6 +52,8 @@ class IuTransportTest {
     /** Fédération : relais admis pour les box d'un partenaire, refus d'échange (« soi→autre »). */
     private final Map<UUID, List<String>> partnerRelays = new ConcurrentHashMap<>();
     private final Map<String, String> refusals = new ConcurrentHashMap<>();
+    /** Les refus tiennent à un annuaire figé : ils peuvent se lever. */
+    private volatile boolean directoryFrozen;
     private final IuDirectory directory = new IuDirectory() {
         @Override
         public List<String> partnerRelays(UUID boxId) {
@@ -61,6 +63,11 @@ class IuTransportTest {
         @Override
         public Optional<String> refusal(UUID self, UUID other) {
             return Optional.ofNullable(refusals.get(self + "→" + other));
+        }
+
+        @Override
+        public boolean refusalMayLift(UUID self, UUID other) {
+            return directoryFrozen && refusal(self, other).isPresent();
         }
 
         @Override
@@ -584,5 +591,66 @@ class IuTransportTest {
         assertThat(offline.store().outgoing(fileId)).isEmpty();
         offline.close();
         b.transport().close();
+    }
+
+    private static SignedMessage text(String body) {
+        return SignedMessage.of(IuTransport.TEXT, RelayHarness.A, RelayHarness.B, body, Instant.now());
+    }
+
+    @Test
+    void messagesReceivedWhileTheDirectoryIsFrozenWaitForItsNextReading() throws Exception {
+        Box a = a(true);
+        Box b = b(false);
+        b.transport().redeliverEvery(Duration.ofMillis(50));
+        b.transport().start();
+        PeerId[] peers = pair(a, b);
+        String bToA = RelayHarness.B + "→" + RelayHarness.A;
+
+        directoryFrozen = true;
+        refusals.put(bToA, "annuaire sans preuve de fraîcheur récente");
+        b.transport().inbox().onMessage(text("annonce"));
+        Thread.sleep(300);
+        assertThat(b.all(TransportEvent.MessageReceived.class)).as("rien n'est remis tant qu'il est figé").isEmpty();
+        assertThat(b.transport().store().received()).as("gardé sur disque").hasSize(1);
+
+        refusals.clear();
+        assertThat(b.await(TransportEvent.MessageReceived.class).text()).isEqualTo("annonce");
+        assertThat(b.await(TransportEvent.MessageReceived.class).peer()).isEqualTo(peers[1]);
+
+        // Émetteur absent de l'annuaire (pas encore lu au démarrage, par exemple) : gardé aussi.
+        IuDirectory.Partner aEntry = entries.get(RelayHarness.A);
+        entries.remove(RelayHarness.A);
+        b.transport().store().addReceived(peers[1].value(), "gardé pendant l'absence", Instant.now());
+        Thread.sleep(300);
+        assertThat(b.transport().store().received()).hasSize(1);
+        entries.put(RelayHarness.A, aEntry);
+        b.await(TransportEvent.MessageReceived.class, m -> m.text().equals("gardé pendant l'absence"));
+
+        // La lecture suivante révèle que l'accord est révoqué : le message gardé est écarté, jamais remis.
+        for (int i = 0; i < 250 && !b.transport().store().received().isEmpty(); i++) {
+            Thread.sleep(20); // le précédent, traité, est oublié
+        }
+        refusals.put(bToA, "annuaire sans preuve de fraîcheur récente");
+        b.transport().inbox().onMessage(text("d'une box révoquée entre-temps"));
+        assertThat(b.transport().store().received()).hasSize(1);
+        directoryFrozen = false;
+        for (int i = 0; i < 250 && !b.transport().store().received().isEmpty(); i++) {
+            Thread.sleep(20);
+        }
+        assertThat(b.transport().store().received()).isEmpty();
+        assertThat(b.all(TransportEvent.MessageReceived.class)).hasSize(2);
+    }
+
+    @Test
+    void aFrozenDirectoryCreatesNoContact() throws Exception {
+        a(false);
+        Box b = b(false);
+        directoryFrozen = true;
+        refusals.put(RelayHarness.B + "→" + RelayHarness.A, "annuaire figé");
+
+        b.transport().inbox().onMessage(text("premier contact"));
+
+        assertThat(b.events()).isEmpty();
+        assertThat(b.transport().store().received()).isEmpty();
     }
 }

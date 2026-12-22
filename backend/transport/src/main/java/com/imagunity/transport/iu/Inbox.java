@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Messages reçus et vérifiés : dédoublonnés, enregistrés, puis remis à l'orchestrateur jusqu'à ce qu'il les ait traités.
+ * Pendant que l'annuaire est en retard ou figé, ils sont gardés sans être remis.
  * Les descriptions de fichiers vont à {@link IncomingFiles}.
  */
 final class Inbox {
@@ -75,15 +76,16 @@ final class Inbox {
 
     private void handle(SignedMessage message) {
         Optional<IuDirectory.Partner> partner = directory.partner(message.boxId());
-        if (partner.isEmpty() || !partner.get().active()) {
-            LOG.log(Level.WARNING, "Message {0} de la box {1}, non active dans l''annuaire : écarté", message.type(),
-                    message.boxId());
+        Optional<String> rejection = rejection(message.boxId());
+        if (rejection.isPresent()) {
+            LOG.log(Level.WARNING, "Message {0} de la box {1} écarté : {2}", message.type(), message.boxId(),
+                    rejection.get());
             return;
         }
-        Optional<String> refusal = directory.refusal(boxId, message.boxId());
-        if (refusal.isPresent()) {
-            LOG.log(Level.WARNING, "Message {0} de la box {1} écarté : {2}", message.type(), message.boxId(),
-                    refusal.get());
+        if (directory.refusalMayLift(boxId, message.boxId())
+                && (partner.isEmpty() || store.contactOf(message.boxId()).isEmpty())) {
+            LOG.log(Level.WARNING, "Message {0} de la box {1}, sans contact, pendant que l''annuaire est en retard ou "
+                    + "figé : écarté", message.type(), message.boxId());
             return;
         }
         boolean[] created = new boolean[1];
@@ -105,9 +107,46 @@ final class Inbox {
         }
     }
 
+    /**
+     * Motif durable d'écarter ce qui vient de cette box ; vide si elle est admise, ou refusée seulement en attendant la
+     * prochaine lecture de l'annuaire.
+     */
+    private Optional<String> rejection(UUID sender) {
+        boolean mayLift = directory.refusalMayLift(boxId, sender);
+        Optional<IuDirectory.Partner> partner = directory.partner(sender);
+        if (partner.isPresent() ? !partner.get().active() : !mayLift) {
+            return Optional.of("non active dans l'annuaire");
+        }
+        return mayLift ? Optional.empty() : directory.refusal(boxId, sender);
+    }
+
+    /**
+     * Vrai si ce message est à remettre maintenant. Son émetteur est contrôlé à chaque essai : absent de l'annuaire, ou
+     * refusé en attendant sa prochaine lecture, le message est gardé ; refusé durablement (révocation, par exemple), il
+     * est écarté.
+     */
+    private boolean admitted(IuStore.Received message) {
+        Optional<UUID> contact = store.contact(message.peerId()).map(IuStore.Contact::boxId);
+        if (contact.isEmpty()) {
+            return true;
+        }
+        UUID sender = contact.get();
+        if (directory.partner(sender).isEmpty() || directory.refusalMayLift(boxId, sender)) {
+            return false; // absente au démarrage, par exemple : la prochaine lecture de l'annuaire peut la rendre
+        }
+        Optional<String> rejection = rejection(sender);
+        if (rejection.isPresent()) {
+            LOG.log(Level.WARNING, "Message gardé du contact {0} écarté : {1}", new PeerId(message.peerId()),
+                    rejection.get());
+            store.removeReceived(message.seq());
+            return false;
+        }
+        return true;
+    }
+
     /** Remet un message enregistré aux écouteurs ; oublié une fois que tous l'ont traité, sinon gardé. */
     private void deliver(IuStore.Received message) {
-        if (closed || !delivering.add(message.seq())) {
+        if (closed || !admitted(message) || !delivering.add(message.seq())) {
             return;
         }
         listeners.emit(new TransportEvent.MessageReceived(new PeerId(message.peerId()), message.text()))
