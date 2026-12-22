@@ -17,7 +17,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -37,6 +40,8 @@ public class ConfigurationService {
     private final String organization;
     private final HybridPublicKey organizationKey;
     private final Clock clock;
+    /** Documents écartés, déjà signalés dans le journal. */
+    private final Set<SignedDocument> discarded = ConcurrentHashMap.newKeySet();
 
     public ConfigurationService(ConfigurationStore store, PublishedBoxes boxes, String organization,
                                 HybridPublicKey organizationKey, Clock clock) {
@@ -143,12 +148,23 @@ public class ConfigurationService {
         }
     }
 
-    /** Documents publiés, décodés, du plus ancien au plus récent. */
+    /**
+     * Documents publiés, décodés, du plus ancien au plus récent. Ceux qui ne se vérifient plus (clé du responsable
+     * remplacée) sont écartés, comme le font les box.
+     */
     public List<CentralConfiguration> published() {
         // Déjà vérifiés à leur dépôt : une date d'émission dans le futur n'est plus un motif de refus.
         Clock later = Clock.offset(clock, Duration.ofDays(3650));
-        return store.all().stream().map(d -> CentralConfiguration.verify(d, organization, organizationKey, later))
-                .toList();
+        return store.all().stream().flatMap(document -> {
+            try {
+                return Stream.of(CentralConfiguration.verify(document, organization, organizationKey, later));
+            } catch (DirectoryException e) {
+                if (discarded.add(document)) {
+                    LOG.warn("Document de configuration publié écarté : {}", e.getMessage());
+                }
+                return Stream.empty();
+            }
+        }).toList();
     }
 
     /** Numéro de la prochaine configuration. */
