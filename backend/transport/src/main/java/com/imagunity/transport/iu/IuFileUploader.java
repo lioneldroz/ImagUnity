@@ -81,6 +81,16 @@ public final class IuFileUploader {
             return chunks.stream().allMatch(ChunkState::uploaded);
         }
 
+        ChunkLayout layout() {
+            return new ChunkLayout(size, chunkSize, chunks.size());
+        }
+
+        /** Octets utiles déjà téléversés. */
+        long uploadedBytes() {
+            ChunkLayout layout = layout();
+            return chunks.stream().filter(ChunkState::uploaded).mapToLong(c -> layout.payload(c.index())).sum();
+        }
+
         /** Avec ces morceaux notés téléversés. */
         UploadState withUploaded(Set<Integer> indexes) {
             return new UploadState(transferId, fileName, relay, chunkSize, size, digest, expiresAt,
@@ -191,15 +201,13 @@ public final class IuFileUploader {
 
     /** Comme {@link #upload} ; {@code checkpoint} reçoit aussi le rang du morceau qui vient d'être téléversé. */
     UploadState uploadChunks(Path packet, UploadState state, ObjIntConsumer<UploadState> checkpoint,
-                             LongConsumer progress)
-            throws IOException {
-        ChunkLayout layout = new ChunkLayout(state.size(), state.chunkSize(), state.chunks().size());
+                             LongConsumer progress) throws IOException {
+        ChunkLayout layout = state.layout();
         if (Files.size(packet) != state.size()) {
             throw new TransportException("Paquet modifié depuis la préparation de l'envoi : " + packet);
         }
         UploadState current = state;
-        long done = current.chunks().stream().filter(ChunkState::uploaded).mapToLong(c -> layout.payload(c.index()))
-                .sum();
+        long done = state.uploadedBytes();
         for (ChunkState chunk : state.chunks()) {
             if (chunk.uploaded()) {
                 continue;

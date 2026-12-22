@@ -166,7 +166,7 @@ final class OutgoingFiles {
                     outgoing = outgoing.describedNow();
                     store.save(outgoing);
                 }
-                outgoing = uploadCopies(file, size, outgoing, release);
+                outgoing = new CopiesUpload(file, outgoing, release).run();
                 if (!outgoing.described()) {
                     announceFile(outgoing, false);
                     listeners.emit(new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
@@ -227,109 +227,143 @@ final class OutgoingFiles {
     }
 
     /**
-     * Téléverse toutes les copies en parallèle. {@code FileSent} part dès qu'une copie est complète (annonce anticipée),
-     * sinon après toutes ; une copie en échec est retirée de son relais et oubliée, l'envoi n'échoue que si toutes
-     * échouent.
+     * Téléversement de toutes les copies d'un envoi, en parallèle. {@code FileSent} part dès qu'une copie est complète
+     * (annonce anticipée), sinon après toutes ; une copie en échec est retirée de son relais et oubliée, l'envoi
+     * n'échoue que si toutes échouent.
      */
-    private IuStore.Outgoing uploadCopies(Path file, long size, IuStore.Outgoing outgoing, Runnable firstComplete)
-            throws InterruptedException {
-        List<IuFileUploader.UploadState> initial = outgoing.all();
-        IuFileUploader.UploadState[] current = initial.toArray(new IuFileUploader.UploadState[0]);
-        boolean[] failed = new boolean[current.length];
-        RuntimeException[] lastFailure = new RuntimeException[1];
-        boolean[] sent = {false};
-        long[] reported = {initial.stream().mapToLong(OutgoingFiles::uploadedBytes).max().orElse(0)};
-        IuStore.Outgoing base = outgoing;
-        Object lock = new Object();
-        Runnable save = () -> {
-            List<IuFileUploader.UploadState> alive = new ArrayList<>();
-            for (int i = 0; i < current.length; i++) {
-                if (!failed[i]) {
-                    alive.add(current[i]);
+    private final class CopiesUpload {
+
+        private final Path file;
+        private final IuStore.Outgoing outgoing;
+        private final Runnable firstComplete;
+        private final List<Copy> copies;
+        // Partagés par les fils des copies, sous le verrou de cet objet.
+        private boolean sent;
+        private long reported;
+        private RuntimeException lastFailure;
+
+        /** @param firstComplete appelé dès qu'une copie est complète, puis à chaque autre */
+        CopiesUpload(Path file, IuStore.Outgoing outgoing, Runnable firstComplete) {
+            this.file = file;
+            this.outgoing = outgoing;
+            this.firstComplete = firstComplete;
+            this.copies = outgoing.all().stream().map(Copy::new).toList();
+            this.reported = copies.stream().mapToLong(copy -> copy.bytes).max().orElse(0);
+        }
+
+        /** Attend la fin de toutes les copies ; rend l'envoi avec celles qui sont complètes. */
+        IuStore.Outgoing run() throws InterruptedException {
+            List<Thread> threads = new ArrayList<>();
+            for (Copy copy : copies) {
+                Optional<IuFileUploader> uploader = uploaderFor(copy.state);
+                if (uploader.isEmpty()) {
+                    LOG.log(Level.WARNING, "Relais {0} retiré de la configuration : copie abandonnée",
+                            copy.state.relay());
+                    synchronized (this) {
+                        copy.failed = true;
+                    }
+                    continue;
                 }
+                threads.add(Thread.ofVirtual().name("iu-copie-" + copies.indexOf(copy))
+                        .start(() -> copy.upload(uploader.get())));
             }
-            store.save(base.withAll(alive));
-        };
-        List<Thread> threads = new ArrayList<>();
-        for (int i = 0; i < current.length; i++) {
-            int copy = i;
-            IuFileUploader uploader = uploaderFor(current[i]).orElse(null);
-            if (uploader == null) {
-                LOG.log(Level.WARNING, "Relais {0} retiré de la configuration : copie abandonnée", current[i].relay());
-                failed[i] = true;
-                continue;
+            try {
+                for (Thread thread : threads) {
+                    thread.join();
+                }
+            } catch (InterruptedException e) {
+                Threads.stop(threads, Threads.STOP_WAIT); // arrêt de la box : les copies aussi
+                throw e;
             }
-            threads.add(Thread.ofVirtual().name("iu-copie-" + i).start(() -> {
-                long[] last = {uploadedBytes(current[copy]), System.nanoTime()};
+            if (transfers.closed()) {
+                throw new InterruptedException("arrêt de la box");
+            }
+            synchronized (this) {
+                IuStore.Outgoing complete = current();
+                if (complete.all().isEmpty()) {
+                    throw lastFailure != null ? lastFailure : new TransportException("Aucun relais disponible");
+                }
+                return complete;
+            }
+        }
+
+        /** L'envoi avec ses copies encore valables ; à appeler sous le verrou. */
+        private IuStore.Outgoing current() {
+            return outgoing.withAll(copies.stream().filter(copy -> !copy.failed).map(copy -> copy.state).toList());
+        }
+
+        /** Une copie, sur un relais. */
+        private final class Copy {
+
+            private IuFileUploader.UploadState state;
+            private boolean failed;
+            private long bytes;
+
+            Copy(IuFileUploader.UploadState state) {
+                this.state = state;
+                this.bytes = state.uploadedBytes();
+            }
+
+            void upload(IuFileUploader uploader) {
+                long[] lastAt = {System.nanoTime()};
                 try {
-                    IuFileUploader.UploadState done = uploader.uploadChunks(file, current[copy], (s, index) -> {
-                        synchronized (lock) {
-                            current[copy] = s;
-                            store.markUploaded(base.fileId(), s.relay(), index);
-                        }
-                    }, bytes -> {
+                    uploader.uploadChunks(file, state, this::uploaded, total -> {
                         long now = System.nanoTime();
-                        synchronized (lock) {
-                            link.record(bytes - last[0], Duration.ofNanos(now - last[1]), clock.instant());
-                            // Avancement de la copie la plus avancée : il ne recule pas, et continue si une autre échoue.
-                            if (bytes > reported[0]) {
-                                reported[0] = bytes;
-                                listeners.emit(new TransportEvent.FileProgress(base.fileId(),
-                                        TransportEvent.Direction.SENDING, bytes, size));
-                            }
-                        }
-                        last[0] = bytes;
-                        last[1] = now;
+                        progressed(total, Duration.ofNanos(now - lastAt[0]));
+                        lastAt[0] = now;
                     });
-                    boolean first;
-                    synchronized (lock) {
-                        current[copy] = done;
-                        save.run();
-                        first = base.described() && !sent[0];
-                        sent[0] = true;
-                    }
-                    firstComplete.run();
-                    if (first) {
-                        listeners.emit(new TransportEvent.FileSent(new PeerId(base.peerId()), base.fileId()));
-                    }
+                    completed();
                 } catch (IOException | RuntimeException e) { // sinon la copie, inachevée, passerait pour complète
-                    if (transfers.closed()) {
-                        return;
-                    }
-                    RuntimeException failure = e instanceof RuntimeException r ? r
-                            : new TransportException(e.getMessage(), e);
-                    LOG.log(Level.WARNING, "Copie de l''envoi IU-T {0} sur {1} en échec : {2}", base.fileId(),
-                            current[copy].relay(), e.getMessage());
-                    deleteCopy(current[copy]);
-                    synchronized (lock) {
-                        failed[copy] = true;
-                        lastFailure[0] = failure;
-                        save.run();
+                    if (!transfers.closed()) {
+                        failed(e);
                     }
                 }
-            }));
-        }
-        try {
-            for (Thread thread : threads) {
-                thread.join();
             }
-        } catch (InterruptedException e) {
-            Threads.stop(threads, Threads.STOP_WAIT); // arrêt de la box : les copies aussi
-            throw e;
-        }
-        if (transfers.closed()) {
-            throw new InterruptedException("arrêt de la box");
-        }
-        List<IuFileUploader.UploadState> alive = new ArrayList<>();
-        for (int i = 0; i < current.length; i++) {
-            if (!failed[i]) {
-                alive.add(current[i]);
+
+            private void uploaded(IuFileUploader.UploadState updated, int chunk) {
+                synchronized (CopiesUpload.this) {
+                    state = updated;
+                    store.markUploaded(outgoing.fileId(), updated.relay(), chunk);
+                }
+            }
+
+            private void progressed(long total, Duration elapsed) {
+                synchronized (CopiesUpload.this) {
+                    link.record(total - bytes, elapsed, clock.instant());
+                    bytes = total;
+                    // Avancement de la copie la plus avancée : il ne recule pas, et continue si une autre échoue.
+                    if (total > reported) {
+                        reported = total;
+                        listeners.emit(new TransportEvent.FileProgress(outgoing.fileId(),
+                                TransportEvent.Direction.SENDING, total, state.size()));
+                    }
+                }
+            }
+
+            private void completed() {
+                boolean first;
+                synchronized (CopiesUpload.this) {
+                    store.save(current());
+                    first = outgoing.described() && !sent;
+                    sent = true;
+                }
+                firstComplete.run();
+                if (first) {
+                    listeners.emit(new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
+                }
+            }
+
+            private void failed(Exception e) {
+                LOG.log(Level.WARNING, "Copie de l''envoi IU-T {0} sur {1} en échec : {2}", outgoing.fileId(),
+                        state.relay(), Retry.reason(e));
+                deleteCopy(state);
+                synchronized (CopiesUpload.this) {
+                    failed = true;
+                    lastFailure = e instanceof RuntimeException r ? r : new TransportException(Retry.reason(e), e);
+                    store.save(current());
+                }
             }
         }
-        if (alive.isEmpty()) {
-            throw lastFailure[0] != null ? lastFailure[0] : new TransportException("Aucun relais disponible");
-        }
-        return outgoing.withAll(alive);
     }
 
     private Optional<IuFileUploader> uploaderFor(IuFileUploader.UploadState state) {
@@ -340,13 +374,6 @@ final class OutgoingFiles {
     /** Retire une copie de son relais (au mieux). */
     private void deleteCopy(IuFileUploader.UploadState state) {
         uploaderFor(state).ifPresent(uploader -> uploader.delete(state));
-    }
-
-    /** Octets déjà téléversés d'un envoi (reprise). */
-    private static long uploadedBytes(IuFileUploader.UploadState state) {
-        ChunkLayout layout = new ChunkLayout(state.size(), state.chunkSize(), state.chunks().size());
-        return state.chunks().stream().filter(IuFileUploader.ChunkState::uploaded)
-                .mapToLong(c -> layout.payload(c.index())).sum();
     }
 
     /**
