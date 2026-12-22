@@ -70,11 +70,15 @@ class IuOutboxTest {
             await(deposited, 3);
             assertThat(deposited).as("ordre gardé dans la file lente, sans doublon")
                     .containsExactly("rapide", "lent-1", "lent-2");
+            // Compté par le relais avant sa réponse : fermer tout de suite garderait le message, dépôt non confirmé.
+            for (int i = 0; i < 400 && !store.pending().isEmpty(); i++) {
+                Thread.sleep(20);
+            }
+            assertThat(store.pending()).as("messages retirés une fois déposés").isEmpty();
         } finally {
             release.countDown();
             relay.stop(0);
         }
-        assertThat(store.pending()).isEmpty();
     }
 
     private static void await(List<String> deposited, int count) throws InterruptedException {
@@ -90,7 +94,8 @@ class IuOutboxTest {
         QueueAddress second = QueueAddress.parse("http://127.0.0.1:1/iu/v1/queues/" + "b".repeat(43));
         List<QueueAddress> addresses = new ArrayList<>(List.of(first, second));
         IuOutbox outbox = new IuOutbox(store, new IuMsgClient(HttpClient.newHttpClient(), Clock.systemUTC()),
-                UUID.randomUUID(), HybridKeyPair.generate(), id -> List.copyOf(addresses), Clock.systemUTC(), Duration.ofDays(1));
+                UUID.randomUUID(), HybridKeyPair.generate(), id -> List.copyOf(addresses),
+                Clock.systemUTC(), Duration.ofDays(1));
         outbox.enqueue(UUID.randomUUID(), new byte[] {1});
         assertThat(store.pending()).extracting(IuStore.Pending::slot).containsExactly(0, 1);
         addresses.remove(second);
