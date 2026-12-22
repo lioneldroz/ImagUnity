@@ -9,6 +9,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -345,5 +346,37 @@ class PackageReaderTest {
 
         assertRejected(archive(List.of(instanceEntry(), Entry.file("instances/" + endlessUid + "/1.2.dcm", DATA))),
                 "Nom d'entrée");
+    }
+
+    /** Archive dont une entrée d'en-tête (nom long, attributs PAX) fait {@code size} octets. */
+    private Path giantHeader(byte type, long size) throws IOException {
+        Path file = dir.resolve("en-tete-" + System.nanoTime() + ".tar.zst");
+        try (OutputStream os = Files.newOutputStream(file);
+             ZstdOutputStream zstd = new ZstdOutputStream(os);
+             TarArchiveOutputStream tar = new TarArchiveOutputStream(zstd, "UTF-8")) {
+            TarArchiveEntry header = new TarArchiveEntry("en-tete", type);
+            header.setSize(size);
+            tar.putArchiveEntry(header);
+            byte[] start = (size + " comment=").getBytes(StandardCharsets.US_ASCII);
+            tar.write(start);
+            byte[] block = new byte[1 << 20];
+            Arrays.fill(block, (byte) 'a');
+            for (long left = size - start.length; left > 0; left -= block.length) {
+                tar.write(block, 0, (int) Math.min(left, block.length));
+            }
+            tar.closeArchiveEntry();
+            tar.putArchiveEntry(new TarArchiveEntry(PackageManifest.entryPath(SERIES, SOP)));
+            tar.closeArchiveEntry();
+        }
+        return file;
+    }
+
+    @Test
+    void aGiantHeaderIsRefusedWithoutFillingTheMemory() throws IOException {
+        for (byte type : new byte[] {TarConstants.LF_GNUTYPE_LONGNAME,
+            TarConstants.LF_PAX_EXTENDED_HEADER_LC}) {
+            assertRejected(giantHeader(type, 70_000), "En-têtes");
+            assertRejected(giantHeader(type, 600L << 20), "En-têtes");
+        }
     }
 }

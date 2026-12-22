@@ -32,7 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>seules les entrées {@code instances/<UID>/<UID>.dcm} et {@code manifest.json} sont admises,
  *       fichiers ordinaires uniquement (pas de lien, pas de dossier, pas de chemin relatif) ;</li>
  *   <li>le manifeste est la dernière entrée et sa taille est bornée ;</li>
- *   <li>le volume décompressé total est borné (protection contre les « bombes » de décompression) ;</li>
+ *   <li>le volume décompressé total est borné, en-têtes de l'archive compris (protection contre les « bombes » de
+ *       décompression) ;</li>
  *   <li>chaque instance doit figurer au manifeste avec la même taille et la même empreinte SHA-256,
  *       sans doublon, sans manque et sans surplus.</li>
  * </ul>
@@ -40,6 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class PackageReader {
 
+    /** En-têtes admis entre deux entrées, une fois décompressés : un paquet normal en emploie quelques kilo-octets. */
+    private static final int MAX_HEADERS_SIZE = 64 * 1024;
     static final int MAX_MANIFEST_SIZE = 16 * 1024 * 1024;
     /** Plus long nom admis : deux UID de 64 caractères. */
     private static final int MAX_NAME_LENGTH = PackageManifest.entryPath("1".repeat(64), "1".repeat(64)).length();
@@ -74,10 +77,14 @@ public final class PackageReader {
             try (InputStream file = Files.newInputStream(packageFile);
                  DigestInputStream digested = new DigestInputStream(new BufferedInputStream(file), fileDigest);
                  ZstdInputStream zstd = new ZstdInputStream(digested);
-                 TarArchiveInputStream tar = new TarArchiveInputStream(zstd, "UTF-8")) {
+                 BoundedInput bounded = new BoundedInput(zstd);
+                 TarArchiveInputStream tar = new TarArchiveInputStream(bounded, "UTF-8")) {
                 long total = 0;
                 TarArchiveEntry entry;
+                bounded.allow(MAX_HEADERS_SIZE);
                 while ((entry = tar.getNextEntry()) != null) {
+                    // Le contenu de cette entrée, puis les en-têtes de la suivante.
+                    bounded.allow(Math.addExact(entry.getSize(), MAX_HEADERS_SIZE));
                     if (manifest != null) {
                         throw new PackageIntegrityException("Entrée après le manifeste");
                     }
