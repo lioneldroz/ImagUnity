@@ -12,10 +12,13 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -147,6 +150,11 @@ public final class DicomStoreScp implements AutoCloseable {
     private ExecutorService executor;
     private ScheduledExecutorService scheduler;
     /**
+     * Instances retrouvées au démarrage, dont l'AET appelé n'est pas (encore) accepté par la configuration centralisée.
+     * Remplie avant le lancement du planificateur, puis lue et modifiée par son seul fil.
+     */
+    private List<IncomingStore.Recovered> waiting = List.of();
+    /**
      * Vrai entre la fin de {@link #start()} et le début de {@link #stop()}. Les dépôts STOW-RS arrivent par le serveur
      * web, qui démarre avant l'entrée DICOM et s'arrête après elle : hors de cette fenêtre, ils sont refusés (à
      * réessayer), sans quoi ils écriraient dans un dossier de réception pas encore prêt ou déjà fermé.
@@ -239,7 +247,7 @@ public final class DicomStoreScp implements AutoCloseable {
             throw e instanceof IOException io ? io : new IOException("Ouverture du port DICOM impossible", e);
         }
         long period = Math.max(100, Math.min(1000, config.studyIdleTimeout().toMillis() / 4));
-        scheduler.scheduleWithFixedDelay(assembler::flushIdle, period, period, TimeUnit.MILLISECONDS);
+        scheduler.scheduleWithFixedDelay(this::tick, period, period, TimeUnit.MILLISECONDS);
         LOG.log(Level.INFO, central.get().isPresent() ? "Entrée DICOM ouverte sur le port {0}"
                 : "Entrée DICOM ouverte sur le port {0}, fermée à tous tant que la configuration centrale ne la décrit "
                 + "pas", config.port());
@@ -247,26 +255,71 @@ public final class DicomStoreScp implements AutoCloseable {
     }
 
     /**
-     * Rattache à leur étude les instances restées sur le disque, si leur AET appelé est encore accepté. Une instance
-     * rangée sans partenaire (ancienne version de la box, quand la configuration locale le donnait) est ignorée.
+     * Rattache à leur étude les instances restées sur le disque. Celles dont l'AET appelé n'est pas accepté attendent
+     * que la configuration centralisée le décrive ({@link #resumeWaiting()}). Une instance rangée sans partenaire
+     * (ancienne version de la box, quand la configuration locale le donnait) est ignorée.
      */
     private void resumePending() throws IOException {
-        Optional<CentralInput> c = central.get();
-        int recovered = 0;
+        List<IncomingStore.Recovered> found = new ArrayList<>();
+        int withoutPartner = 0;
         for (IncomingStore.Recovered r : store.recover()) {
-            String destination = r.destination();
-            if (destination == null || !knownCalledAet(c, r.calledAet())) {
-                LOG.log(Level.WARNING, "Instances en attente pour la destination {0}, qui n''est plus configurée : ignorées",
-                        r.calledAet());
-                continue;
+            if (r.destination() == null) {
+                withoutPartner++;
+            } else {
+                found.add(r);
             }
-            assembler.add(r.calledAet(), destination, null, r.studyInstanceUid(), r.instance());
-            recovered++;
         }
-        if (recovered > 0) {
-            LOG.log(Level.INFO, "{0} instance(s) en attente reprise(s) dans {1} étude(s)", recovered,
+        if (withoutPartner > 0) {
+            LOG.log(Level.WARNING, "{0} instance(s) en attente sans partenaire (ancienne version) : ignorée(s)",
+                    withoutPartner);
+        }
+        waiting = resume(found);
+        Map<String, Integer> byAet = new TreeMap<>();
+        waiting.forEach(r -> byAet.merge(r.calledAet(), 1, Integer::sum));
+        byAet.forEach((aet, count) -> LOG.log(Level.WARNING, "{0} instance(s) en attente pour la destination {1}, que "
+                + "la configuration centrale ne décrit pas : reprise(s) dès qu''elle la décrira", count, aet));
+    }
+
+    /** Tâche périodique : reprend les instances devenues acceptées, puis signale les études complètes. */
+    private void tick() {
+        try {
+            resumeWaiting();
+        } catch (RuntimeException e) {
+            // Une exception sortie d'ici arrêterait la tâche périodique, et avec elle le signalement des études.
+            LOG.log(Level.ERROR, "Reprise des instances en attente en échec, nouvel essai à suivre", e);
+        }
+        assembler.flushIdle();
+    }
+
+    /** Reprend les instances en attente dont la configuration centralisée accepte désormais l'AET appelé. */
+    private void resumeWaiting() {
+        if (!waiting.isEmpty()) {
+            waiting = resume(waiting);
+        }
+    }
+
+    /**
+     * Rattache à leur étude les instances dont l'AET appelé est accepté.
+     *
+     * @return les autres, à garder en attente
+     */
+    private List<IncomingStore.Recovered> resume(List<IncomingStore.Recovered> instances) {
+        Optional<CentralInput> c = central.get();
+        List<IncomingStore.Recovered> refused = new ArrayList<>();
+        int resumed = 0;
+        for (IncomingStore.Recovered r : instances) {
+            if (!knownCalledAet(c, r.calledAet())) {
+                refused.add(r);
+            } else if (Files.exists(r.instance().file())) {
+                assembler.resume(r.calledAet(), r.destination(), r.studyInstanceUid(), r.instance());
+                resumed++;
+            }
+        }
+        if (resumed > 0) {
+            LOG.log(Level.INFO, "{0} instance(s) en attente reprise(s) ; {1} étude(s) en cours", resumed,
                     assembler.pendingStudies());
         }
+        return refused;
     }
 
     /** Vrai si l'entrée DICOM est démarrée : les dépôts STOW-RS sont admis. */

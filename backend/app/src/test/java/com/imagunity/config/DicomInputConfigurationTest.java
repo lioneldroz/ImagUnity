@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.dicom.DicomStoreScp;
+import com.imagunity.dicom.StudyListener;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.SmartLifecycle;
@@ -22,6 +24,9 @@ import org.springframework.util.unit.DataSize;
 
 /** Câblage de l'entrée DICOM, sans contexte Spring. */
 class DicomInputConfigurationTest {
+
+    /** Études prises en charge aussitôt. */
+    private static final StudyListener HANDLED = study -> CompletableFuture.completedFuture(null);
 
     private static final DicomLimitsProperties LIMITS = new DicomLimitsProperties(
             org.springframework.util.unit.DataSize.ofGigabytes(4), 32, java.time.Duration.ofMinutes(2),
@@ -72,7 +77,7 @@ class DicomInputConfigurationTest {
 
     @Test
     void lifecycleStartsAndStopsTheScp() throws IOException {
-        DicomStoreScp scp = configuration.dicomStoreScp(properties(freePort()), LIMITS, study -> { },
+        DicomStoreScp scp = configuration.dicomStoreScp(properties(freePort()), LIMITS, HANDLED,
                 new MockEnvironment().withProperty("imagunity.dicom.routing-aet", "IU_AUTO"));
         SmartLifecycle lifecycle = configuration.dicomInputLifecycle(scp);
 
@@ -86,7 +91,7 @@ class DicomInputConfigurationTest {
     @Test
     void lifecycleFailsWhenPortIsTaken() throws IOException {
         try (ServerSocket taken = new ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
-            DicomStoreScp scp = configuration.dicomStoreScp(properties(taken.getLocalPort()), LIMITS, study -> { },
+            DicomStoreScp scp = configuration.dicomStoreScp(properties(taken.getLocalPort()), LIMITS, HANDLED,
                     new MockEnvironment());
             SmartLifecycle lifecycle = configuration.dicomInputLifecycle(scp);
 

@@ -79,6 +79,8 @@ class NotifyingRepositoriesTest {
         assertThat(repository.countByState()).containsEntry(TransferState.RECEIVED, 1L);
         assertThat(repository.parts(transfer.id())).containsExactly(part);
         assertThat(repository.findPartByTransportFileId(9)).contains(part);
+        repository.sync();
+        assertThat(transfers.syncs).isEqualTo(1);
     }
 
     @Test

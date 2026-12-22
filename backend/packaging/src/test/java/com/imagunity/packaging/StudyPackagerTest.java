@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
+import com.imagunity.domain.exam.SeriesPriority;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
@@ -208,5 +210,37 @@ class StudyPackagerTest {
         var digest = StudyPackager.sha256();
         digest.update(Files.readAllBytes(file));
         return HexFormat.of().formatHex(digest.digest());
+    }
+
+    @Test
+    void packagesAreForcedToDiskBeforeBeingReturned() throws IOException {
+        ReceivedStudy study = TestStudies.study(in(), 1, 2, 1000, false);
+        Path outbox = Files.createDirectories(dir.resolve("outbox"));
+        Path output = outbox.resolve("transfert");
+        List<Path> forced = new ArrayList<>();
+        StudyPackager packager = new StudyPackager(PackagingConfig.defaults(), clock, SeriesPriority.NONE, path -> {
+            if (path.toString().endsWith(".part")) {
+                assertThat(path).as("contenu forcé avant la mise en place").isNotEmptyFile();
+            }
+            forced.add(path);
+        });
+
+        PackagePart part = packager.pack(study, output).getFirst();
+
+        assertThat(forced).containsExactly(output.resolve(part.file().getFileName() + ".part"),
+                output.toAbsolutePath(), outbox.toAbsolutePath());
+    }
+
+    @Test
+    void nothingIsLeftWhenPackagesCannotBeForcedToDisk() throws IOException {
+        ReceivedStudy study = TestStudies.study(in(), 1, 2, 1000, false);
+        StudyPackager packager = new StudyPackager(PackagingConfig.defaults(), clock, SeriesPriority.NONE, path -> {
+            if (Files.isDirectory(path)) {
+                throw new IOException("disque en panne");
+            }
+        });
+
+        assertThatThrownBy(() -> packager.pack(study, out())).hasMessageContaining("disque en panne");
+        assertThat(out()).isEmptyDirectory();
     }
 }

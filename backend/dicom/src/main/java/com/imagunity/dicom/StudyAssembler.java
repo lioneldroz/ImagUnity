@@ -3,6 +3,7 @@ package com.imagunity.dicom;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import java.lang.System.Logger.Level;
+import java.nio.file.Files;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -14,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Regroupe les instances reçues par étude, par destination DICOM et par partenaire, et signale une étude
@@ -21,6 +24,9 @@ import java.util.Set;
  *
  * <p>Une même instance reçue deux fois (même SOP Instance UID) n'est comptée qu'une fois,
  * la dernière version reçue l'emportant.
+ *
+ * <p>Une étude dont la prise en charge échoue (base indisponible…) est remise en attente et signalée à nouveau : le
+ * PACS, qui a reçu un succès, ne la renverra pas.
  */
 final class StudyAssembler {
 
@@ -39,8 +45,12 @@ final class StudyAssembler {
         Instant last;
 
         Pending(Instant now) {
-            this.first = now;
-            this.last = now;
+            this(now, now);
+        }
+
+        Pending(Instant first, Instant last) {
+            this.first = first;
+            this.last = last;
         }
 
         ReceivedStudy complete(Key key) {
@@ -77,6 +87,18 @@ final class StudyAssembler {
         study.last = now;
     }
 
+    /**
+     * Ajoute une instance retrouvée sur le disque. La même instance reçue entre-temps, plus récente, est gardée.
+     */
+    synchronized void resume(String calledAet, String destination, String studyInstanceUid,
+                             ReceivedInstance instance) {
+        Instant now = clock.instant();
+        Pending study = pending.computeIfAbsent(new Key(calledAet, destination, studyInstanceUid),
+                k -> new Pending(now));
+        study.instances.putIfAbsent(instance.sopInstanceUid(), instance);
+        study.last = now;
+    }
+
     /** Signale les études inactives depuis plus que le délai ; à appeler périodiquement. */
     void flushIdle() {
         List<ReceivedStudy> completed = new ArrayList<>();
@@ -95,11 +117,38 @@ final class StudyAssembler {
             LOG.log(Level.INFO, "Étude complète pour {0} via {1} : {2} instance(s), {3} série(s), {4} octets",
                     study.destination(), study.calledAet(), study.instances().size(), study.seriesCount(),
                     study.totalSize());
+            CompletionStage<?> handled;
             try {
-                listener.studyReceived(study);
+                handled = listener.studyReceived(study);
             } catch (RuntimeException e) {
-                LOG.log(Level.ERROR, "Le traitement d'une étude reçue a échoué", e);
+                handled = CompletableFuture.failedFuture(e);
             }
+            handled.whenComplete((done, failure) -> {
+                if (failure != null) {
+                    retryLater(study, failure);
+                }
+            });
+        }
+    }
+
+    /**
+     * Remet en attente une étude dont la prise en charge a échoué : signalée à nouveau après le délai d'inactivité,
+     * avec les instances reçues entre-temps (plus récentes, elles l'emportent). Les fichiers disparus ont été pris en
+     * charge avant l'échec : ils ne sont pas repris.
+     */
+    private void retryLater(ReceivedStudy study, Throwable failure) {
+        List<ReceivedInstance> remaining = study.instances().stream().filter(i -> Files.exists(i.file())).toList();
+        LOG.log(Level.ERROR, "La prise en charge d'une étude reçue a échoué : " + remaining.size()
+                + " instance(s) remise(s) en attente", failure);
+        if (remaining.isEmpty()) {
+            return;
+        }
+        synchronized (this) {
+            Pending again = pending.computeIfAbsent(
+                    new Key(study.calledAet(), study.destination(), study.studyInstanceUid()),
+                    k -> new Pending(study.firstReceivedAt(), clock.instant()));
+            remaining.forEach(i -> again.instances.putIfAbsent(i.sopInstanceUid(), i));
+            again.callingAets.addAll(study.callingAets());
         }
     }
 

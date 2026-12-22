@@ -8,6 +8,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.io.DicomOutputStream;
 import org.junit.jupiter.api.Assumptions;
@@ -153,5 +155,34 @@ class IncomingStoreTest {
         try (DicomOutputStream out = new DicomOutputStream(file.toFile())) {
             out.writeDataset(fmi, dataset);
         }
+    }
+
+    @Test
+    void aStoredInstanceIsForcedToDiskWithItsDirectories() throws IOException {
+        List<Path> forced = new ArrayList<>();
+        Path target = store.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1.1");
+        Path temp = store.newTempFile();
+        Files.writeString(temp, "x");
+        IncomingStore recording = new IncomingStore(root, path -> {
+            if (path.equals(temp)) {
+                assertThat(target).as("contenu forcé avant la mise en place").doesNotExist();
+            } else {
+                assertThat(target).as("dossiers forcés après").exists();
+            }
+            forced.add(path);
+        });
+
+        recording.commit(temp, target);
+
+        Path series = target.getParent();
+        List<Path> directories = List.of(series, series.getParent(), series.getParent().getParent(),
+                series.getParent().getParent().getParent(), recording.root());
+        assertThat(forced).first().isEqualTo(temp);
+        assertThat(forced.subList(1, forced.size())).containsExactlyElementsOf(directories);
+
+        forced.clear();
+        Path copy = target.resolveSibling("2.25.1.1.2.dcm");
+        new IncomingStore(root, forced::add).copy(target, copy);
+        assertThat(forced).endsWith(directories.toArray(Path[]::new));
     }
 }

@@ -53,7 +53,7 @@ class CentralInputTest {
     private DicomStoreScp scp(int port, Set<String> calling, Map<String, String> routes, Path storage,
                               BlockingQueue<ReceivedStudy> sink) throws IOException {
         DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMillis(300),
-                0), sink::add);
+                0), TestListener.to(sink::add));
         scp.central(TestInput.of(calling, routes).supplier());
         TestPorts.start(scp);
         started.add(scp);
@@ -94,7 +94,7 @@ class CentralInputTest {
         int port = freePort();
         BlockingQueue<ReceivedStudy> studies = new LinkedBlockingQueue<>();
         DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, dir.resolve("entree"),
-                Duration.ofMillis(300), 0), studies::add);
+                Duration.ofMillis(300), 0), TestListener.to(studies::add));
         AtomicReference<Optional<CentralInput>> central = new AtomicReference<>(
                 TestInput.of(Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b")).supplier().get());
         scp.central(central::get);

@@ -12,12 +12,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.io.DicomInputStream;
@@ -51,7 +53,7 @@ class DicomStoreScpTest {
     void setUp() throws IOException {
         port = freePort();
         config = new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMillis(400), 0);
-        scp = new DicomStoreScp(config, studies::add);
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
         TestPorts.start(scp);
         pacs = new TestScu("ORTHANC_A", port);
@@ -183,7 +185,7 @@ class DicomStoreScpTest {
     void refusesInstancesWhenDiskSpaceIsLow() throws Exception {
         scp.stop();
         var tightConfig = new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMillis(400), Long.MAX_VALUE);
-        scp = new DicomStoreScp(tightConfig, studies::add);
+        scp = new DicomStoreScp(tightConfig, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
         TestPorts.start(scp);
 
@@ -195,7 +197,7 @@ class DicomStoreScpTest {
     @Test
     void enforcesSourceAddressesAndInstanceSize() throws Exception {
         scp.stop();
-        scp = new DicomStoreScp(config, studies::add);
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
         scp.limits(new DicomStoreScp.Limits(300, 4, Duration.ofSeconds(30), Duration.ofSeconds(5),
                 Set.of("127.0.0.0/8")));
@@ -205,7 +207,7 @@ class DicomStoreScpTest {
         assertThat(Files.list(storage.resolve(".tmp"))).isEmpty();
 
         scp.stop();
-        scp = new DicomStoreScp(config, studies::add);
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
         scp.limits(new DicomStoreScp.Limits(1L << 30, 4, Duration.ofSeconds(30), Duration.ofSeconds(5),
                 Set.of("10.20.0.0/16", "fd00::/8")));
@@ -261,7 +263,7 @@ class DicomStoreScpTest {
         scp.stop(); // arrêt avant la fin du délai d'inactivité
         assertThat(studies).isEmpty();
 
-        scp = new DicomStoreScp(config, studies::add);
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
         TestPorts.start(scp);
 
@@ -293,7 +295,7 @@ class DicomStoreScpTest {
     void reportsStudiesInProgress() throws Exception {
         scp.stop();
         var slowConfig = new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMinutes(5), 0);
-        scp = new DicomStoreScp(slowConfig, studies::add);
+        scp = new DicomStoreScp(slowConfig, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
         TestPorts.start(scp);
 
@@ -316,7 +318,7 @@ class DicomStoreScpTest {
     void failedStartCanBeRetried() throws Exception {
         try (java.net.ServerSocket taken = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
             var busy = new DicomStoreScp(new DicomInputConfig("127.0.0.1", taken.getLocalPort(),
-                    storage.resolve("busy"), Duration.ofMillis(400), 0), studies::add);
+                    storage.resolve("busy"), Duration.ofMillis(400), 0), TestListener.to(studies::add));
 
             org.assertj.core.api.Assertions.assertThatThrownBy(busy::start).isInstanceOf(IOException.class);
             busy.stop(); // déjà libéré par l'échec : sans effet
@@ -336,7 +338,7 @@ class DicomStoreScpTest {
     void listensOnAllInterfacesWithoutBindAddress() throws Exception {
         scp.stop();
         var anyConfig = new DicomInputConfig(" ", port, storage, Duration.ofMillis(400), 0);
-        scp = new DicomStoreScp(anyConfig, studies::add);
+        scp = new DicomStoreScp(anyConfig, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
         TestPorts.start(scp);
 
@@ -349,7 +351,7 @@ class DicomStoreScpTest {
         scp.stop();
         assertThat(studies).isEmpty();
 
-        scp = new DicomStoreScp(config, studies::add);
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(TestInput.of(Set.of("ORTHANC_A"), Map.of("IU_TO_C", "box-c")).supplier());
         TestPorts.start(scp);
 
@@ -364,7 +366,7 @@ class DicomStoreScpTest {
     private DicomStoreScp scpWithBlockedListener(CountDownLatch entered, CountDownLatch release, AtomicBoolean done)
             throws IOException {
         scp.stop();
-        scp = new DicomStoreScp(config, study -> {
+        scp = new DicomStoreScp(config, TestListener.to(study -> {
             entered.countDown();
             boolean interrupted = false;
             while (true) {
@@ -380,7 +382,7 @@ class DicomStoreScpTest {
             if (interrupted) {
                 Thread.currentThread().interrupt();
             }
-        });
+        }));
         scp.central(INPUT.supplier());
         TestPorts.start(scp);
         return scp;
@@ -454,5 +456,52 @@ class DicomStoreScpTest {
         try (ServerSocket socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         }
+    }
+
+    @Test
+    void pendingInstancesAreResumedOnceTheCentralConfigurationArrives() throws Exception {
+        pacs.store("IU_TO_B", List.of(TestDatasets.ct(STUDY, SERIES_1, "2.25.1001.1.1")));
+        scp.stop();
+        assertThat(studies).isEmpty();
+
+        // Redémarrage sans configuration centrale valide (horloge en retard, par exemple).
+        AtomicReference<Optional<CentralInput>> central = new AtomicReference<>(Optional.empty());
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
+        scp.central(central::get);
+        TestPorts.start(scp);
+        assertThat(studies.poll(1, TimeUnit.SECONDS)).as("rien sans configuration").isNull();
+
+        central.set(Optional.of(INPUT));
+
+        ReceivedStudy study = studies.poll(5, TimeUnit.SECONDS);
+        assertThat(study).as("reprise sans redémarrage").isNotNull();
+        assertThat(study.destination()).isEqualTo("box-b");
+        assertThat(study.instances()).hasSize(1);
+        assertThat(studies.poll(1, TimeUnit.SECONDS)).as("reprise une seule fois").isNull();
+    }
+
+    @Test
+    void aFailingConfigurationDoesNotStopTheReportingOfStudies() throws Exception {
+        pacs.store("IU_TO_B", List.of(TestDatasets.ct(STUDY, SERIES_1, "2.25.1001.1.1")));
+        scp.stop();
+        AtomicReference<Optional<CentralInput>> central = new AtomicReference<>(Optional.empty());
+        AtomicBoolean failing = new AtomicBoolean();
+        CountDownLatch failed = new CountDownLatch(1);
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
+        scp.central(() -> {
+            if (failing.get()) {
+                failed.countDown();
+                throw new IllegalStateException("panne simulée");
+            }
+            return central.get();
+        });
+        TestPorts.start(scp);
+
+        failing.set(true);
+        assertThat(failed.await(5, TimeUnit.SECONDS)).isTrue();
+        central.set(Optional.of(INPUT));
+        failing.set(false);
+
+        assertThat(studies.poll(5, TimeUnit.SECONDS)).as("tâche périodique toujours active").isNotNull();
     }
 }

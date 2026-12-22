@@ -1,6 +1,7 @@
 package com.imagunity.dicom;
 
 import com.imagunity.domain.exam.ReceivedInstance;
+import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.nio.file.DirectoryStream;
@@ -30,6 +31,9 @@ import org.dcm4che3.io.DicomInputStream;
  * Cette organisation suffit à reconstituer les études en attente après un redémarrage. Une instance destinée à
  * plusieurs partenaires (routage par règles) y est en un exemplaire par partenaire : chaque transfert supprime les
  * siens. Les instances rangées sans partenaire (versions antérieures) sont encore reprises.
+ *
+ * <p>Une instance rangée est forcée sur le disque, avec les dossiers qui la contiennent, avant que son rangement soit
+ * annoncé réussi : le PACS qui reçoit un succès peut l'oublier, elle doit donc survivre à une coupure de courant.
  *
  * <p>Ce qui ne peut pas être lu au démarrage (fichier, dossier) est signalé et ignoré : la box démarre quand même.
  */
@@ -76,9 +80,15 @@ final class IncomingStore {
     }
 
     private final Path root;
+    private final DurableFiles.Flusher flusher;
 
     IncomingStore(Path root) {
+        this(root, DurableFiles::force);
+    }
+
+    IncomingStore(Path root, DurableFiles.Flusher flusher) {
         this.root = root.toAbsolutePath().normalize();
+        this.flusher = flusher;
     }
 
     Path root() {
@@ -124,17 +134,30 @@ final class IncomingStore {
             Files.createLink(target, source);
         } catch (IOException | UnsupportedOperationException e) {
             Files.copy(source, target);
+            flusher.force(target);
         }
+        forceDirectories(target);
     }
 
     /**
      * Déplace atomiquement une réception terminée à son emplacement définitif. Une instance déjà présente (même
      * instance reçue deux fois) est remplacée : avec {@code ATOMIC_MOVE}, Java laisse ce remplacement au système,
-     * et Linux comme Windows remplacent le fichier.
+     * et Linux comme Windows remplacent le fichier. Au retour, l'instance est sur le disque.
      */
     void commit(Path temp, Path target) throws IOException {
+        // Contenu forcé avant la mise en place : une coupure pourrait sinon laisser un fichier vide sous ce nom.
+        flusher.force(temp);
         Files.createDirectories(target.getParent());
         Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        forceDirectories(target);
+    }
+
+    /**
+     * Force les dossiers d'une instance, de sa série à la racine. Tous, même s'ils existaient : une réception
+     * simultanée a pu les créer sans les avoir encore forcés.
+     */
+    private void forceDirectories(Path target) throws IOException {
+        DurableFiles.forceDirectories(target.getParent(), root, flusher);
     }
 
     /** Retrouve les instances reçues mais pas encore prises en charge. */

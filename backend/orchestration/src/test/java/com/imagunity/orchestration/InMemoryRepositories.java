@@ -25,6 +25,14 @@ final class InMemoryRepositories {
         final Map<UUID, Transfer> transfers = new LinkedHashMap<>();
         final Map<UUID, List<TransferPart>> parts = new LinkedHashMap<>();
 
+        /** Appels à {@link #sync()}, avec ce qu'il faut vérifier à ce moment. */
+        Runnable onSync = () -> { };
+
+        @Override
+        public void sync() {
+            onSync.run();
+        }
+
         @Override
         public void create(Transfer t) {
             transfers.put(t.id(), t);

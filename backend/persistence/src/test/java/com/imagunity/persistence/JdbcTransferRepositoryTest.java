@@ -6,13 +6,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferState;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.h2.store.fs.FileUtils;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 class JdbcTransferRepositoryTest {
 
@@ -185,5 +193,45 @@ class JdbcTransferRepositoryTest {
     void emptyDatabaseHasNoCounts() {
         assertThat(repository.countByState()).isEmpty();
         assertThat(repository.findRecent(5)).isEmpty();
+    }
+
+    /**
+     * Copie de la base en service, comme la laisserait un arrêt brutal : l'enregistrement n'y est qu'une fois forcé.
+     * L'écriture différée est réglée très longue, pour que le test ne dépende pas du moment. Fichiers en mémoire
+     * ({@code nioMemFS} de H2) : Windows interdit de copier le fichier d'une base ouverte.
+     */
+    @Test
+    void syncedRecordsSurviveABrutalStop() throws Exception {
+        String base = "nioMemFS:base-" + UUID.randomUUID();
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:" + base + ";WRITE_DELAY=600000")) {
+            JdbcTransferRepository live = new JdbcTransferRepository(new SingleConnectionDataSource(connection, true));
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("CREATE TABLE transfer (id UUID PRIMARY KEY, study_uid VARCHAR, called_aet VARCHAR, "
+                        + "destination VARCHAR, state VARCHAR, size_bytes BIGINT, package_group_id VARCHAR, "
+                        + "part_count INT, error_message VARCHAR, created_at TIMESTAMP WITH TIME ZONE, "
+                        + "updated_at TIMESTAMP WITH TIME ZONE)");
+            }
+            live.sync();
+            live.create(received("2.25.1"));
+            assertThat(countAfterStop(base, "-avant")).as("validé, mais pas encore écrit").isZero();
+
+            live.sync();
+            assertThat(countAfterStop(base, "-apres")).isEqualTo(1);
+        }
+    }
+
+    private static int countAfterStop(String base, String suffix) throws Exception {
+        try (FileChannel in = FileUtils.open(base + ".mv.db", "r");
+             FileChannel out = FileUtils.open(base + suffix + ".mv.db", "rw")) {
+            ByteBuffer content = ByteBuffer.allocate(Math.toIntExact(in.size()));
+            FileUtils.readFully(in, content);
+            FileUtils.writeFully(out, content.flip());
+        }
+        try (Connection copy = DriverManager.getConnection("jdbc:h2:" + base + suffix);
+             Statement statement = copy.createStatement();
+             ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM transfer")) {
+            rows.next();
+            return rows.getInt(1);
+        }
     }
 }

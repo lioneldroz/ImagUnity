@@ -29,6 +29,13 @@ final class MemoryRepositories {
         final Map<UUID, Transfer> transfers = new LinkedHashMap<>();
         final Map<UUID, List<TransferPart>> parts = new LinkedHashMap<>();
 
+        int syncs;
+
+        @Override
+        public void sync() {
+            syncs++;
+        }
+
         @Override
         public void create(Transfer t) {
             transfers.put(t.id(), t);

@@ -50,6 +50,11 @@ public final class NotifyingTransferRepository implements TransferRepository {
     }
 
     @Override
+    public void sync() {
+        delegate.sync();
+    }
+
+    @Override
     public Optional<Transfer> find(UUID id) {
         return delegate.find(id);
     }

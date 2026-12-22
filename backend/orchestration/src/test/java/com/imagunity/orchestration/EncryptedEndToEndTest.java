@@ -122,6 +122,27 @@ class EncryptedEndToEndTest {
     }
 
     @Test
+    void theClearPacketIsDeletedOnlyOnceItsEncryptedVersionIsRecordedOnDisk() throws IOException {
+        start();
+        List<String> synced = new java.util.ArrayList<>();
+        transfersA.onSync = () -> {
+            Path recorded = transfersA.parts.values().iterator().next().getFirst().file();
+            String name = recorded.getFileName().toString();
+            assertThat(recorded).exists();
+            if (name.endsWith(".iu1")) {
+                assertThat(recorded.resolveSibling(name.substring(0, name.length() - 4))).as("clair gardé").exists();
+            }
+            synced.add(name.substring(name.indexOf('.')));
+        };
+
+        sender.handleStudy(study());
+
+        assertThat(synced).containsExactly(".tar.zst", ".tar.zst.iu1");
+        Path sent = transportA.files.getFirst().file();
+        assertThat(sent.getParent()).isDirectoryNotContaining("glob:**.zst");
+    }
+
+    @Test
     void packetsTravelEncryptedForTheRecipientBox() throws IOException {
         start();
 

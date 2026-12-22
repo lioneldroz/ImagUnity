@@ -4,6 +4,8 @@
 
 ## Version suivante (en préparation)
 
+- **Entrée DICOM : reprise plus sûre des études déjà acceptées**. Les instances reçues avant un redémarrage sont reprises dès que la configuration centrale est en vigueur, sans second redémarrage. Une étude dont la prise en charge échoue (base indisponible, par exemple) est présentée de nouveau après le délai d'inactivité (`study-idle-timeout`). Une instance n'est acquittée au PACS qu'une fois forcée sur le disque, pour survivre à une coupure de courant ; la réception peut être un peu plus lente sur un disque lent. De même, les instances reçues ne sont supprimées qu'une fois les paquets d'envoi et leur enregistrement en base forcés sur le disque. À déployer : la box seule.
+
 - **Bancs d'essai sur configuration centrale** : le Compose du banc et la campagne n'ont plus de réglages DICOM locaux ; `deploy/banc-essai/configurer.py` publie la configuration des box A et B (Orthanc, routes fixes et par champ, priorité THORAX), et la campagne vérifie qu'elle est appliquée avant de commencer. `campagne/compose.priorite.yml` est retiré. Le banc de fédération publie une configuration de départ avant ses premiers échanges ; `dev-box.bat` n'a plus de réglages `PACS_*` (configuration depuis l'interface du responsable).
 
 - **Garde-fous de publication de la configuration centrale** (interface du responsable, interface d'administration, service d'annuaire) : l'ancien bloc `routing` est refusé, un bloc `dicom` doit donner l'AET de la box, et un document de groupe ou d'organisation sans bloc `dicom` est refusé s'il remplacerait la configuration DICOM d'une box active (le message nomme les box). Le champ « Routage » disparaît de l'interface d'administration. À déployer : service d'annuaire et poste du responsable.

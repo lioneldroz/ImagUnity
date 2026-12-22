@@ -5,6 +5,7 @@ import com.imagunity.domain.exam.DicomUids;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.domain.exam.SeriesPriority;
+import com.imagunity.domain.storage.DurableFiles;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -43,6 +44,8 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Les identifiants DICOM ne sont pas modifiés et chaque instance porte son empreinte SHA-256 :
  * le destinataire peut attester que l'examen est arrivé complet et identique.
+ *
+ * <p>Les paquets rendus sont sur le disque, dossiers compris : l'appelant peut supprimer les instances reçues.
  */
 public final class StudyPackager {
 
@@ -52,6 +55,7 @@ public final class StudyPackager {
     private final PackagingConfig config;
     private final PartPlanner planner;
     private final Clock clock;
+    private final DurableFiles.Flusher flusher;
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     public StudyPackager(PackagingConfig config) {
@@ -68,9 +72,14 @@ public final class StudyPackager {
     }
 
     StudyPackager(PackagingConfig config, Clock clock, SeriesPriority priority) {
+        this(config, clock, priority, DurableFiles::force);
+    }
+
+    StudyPackager(PackagingConfig config, Clock clock, SeriesPriority priority, DurableFiles.Flusher flusher) {
         this.config = config;
         this.planner = new PartPlanner(config.maxPartSize(), priority);
         this.clock = clock;
+        this.flusher = flusher;
     }
 
     /**
@@ -87,6 +96,7 @@ public final class StudyPackager {
             requireUid(instance.seriesInstanceUid(), "Series Instance UID");
             requireUid(instance.sopInstanceUid(), "SOP Instance UID");
         }
+        Path top = existingAncestor(outputDir);
         Files.createDirectories(outputDir);
 
         PartPlanner.Plan planned = planner.planWithPriorities(study.instances());
@@ -104,6 +114,7 @@ public final class StudyPackager {
             for (int i = 0; i < plan.size(); i++) {
                 parts.add(writePart(study, plan.get(i), i + 1, plan.size(), groupId, createdAt, studyTotals, outputDir));
             }
+            DurableFiles.forceDirectories(outputDir.toAbsolutePath(), top, flusher);
         } catch (IOException | RuntimeException e) {
             for (PackagePart part : parts) {
                 Files.deleteIfExists(part.file());
@@ -166,11 +177,22 @@ public final class StudyPackager {
                 tar.closeArchiveEntry();
                 tar.finish();
             }
+            // Contenu forcé avant la mise en place : une coupure pourrait sinon laisser un paquet vide sous ce nom.
+            flusher.force(temp);
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } finally {
             Files.deleteIfExists(temp);
         }
         return new PackagePart(target, manifest, Files.size(target), hex(fileDigest));
+    }
+
+    /** Premier dossier déjà présent en remontant depuis {@code dir} : au-dessous, tout sera créé. */
+    private static Path existingAncestor(Path dir) {
+        Path existing = dir.toAbsolutePath();
+        while (!Files.exists(existing)) {
+            existing = existing.getParent();
+        }
+        return existing;
     }
 
     private static void requireUid(String uid, String what) {
