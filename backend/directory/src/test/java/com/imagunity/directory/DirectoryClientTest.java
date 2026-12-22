@@ -30,4 +30,13 @@ class DirectoryClientTest {
                     .hasMessageContaining("trop longue");
         }
     }
+
+    @Test
+    void anEventStreamThatNeverAnswersIsAbandoned() throws Exception {
+        try (MuteServer server = new MuteServer("")) {
+            DirectoryClient client = new DirectoryClient(server.url(), SECOND).eventsIdle(SECOND);
+            assertThatThrownBy(() -> client.listen((event, data) -> { })).isInstanceOf(DirectoryException.class)
+                    .hasMessageContaining("sans réponse");
+        }
+    }
 }

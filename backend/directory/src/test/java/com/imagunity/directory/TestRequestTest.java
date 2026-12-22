@@ -85,6 +85,8 @@ class TestRequestTest {
             }
             exchange.close();
         });
+        // Une requête n'attend pas la fin de la précédente, comme sur un vrai annuaire.
+        server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
         server.start();
         try {
             DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:" + server.getAddress()
@@ -109,5 +111,12 @@ class TestRequestTest {
         }
         assertThatThrownBy(() -> new DirectoryClient(URI.create("http://127.0.0.1:9"), Duration.ofSeconds(1))
                 .listen((e, d) -> { })).isInstanceOf(DirectoryException.class);
+    }
+
+    @Test
+    void anEndlessEventIsRefused() {
+        String line = "data: " + "x".repeat(4000) + "\n";
+        assertThatThrownBy(() -> EventStream.read(new ByteArrayInputStream(line.repeat(100)
+                .getBytes(StandardCharsets.UTF_8)), (e, d) -> { }, () -> { })).hasMessageContaining("trop long");
     }
 }

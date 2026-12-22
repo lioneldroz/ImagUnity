@@ -13,6 +13,9 @@ final class EventStream {
     /** Plus longue ligne admise. */
     static final int MAX_LINE = 4096;
 
+    /** Plus long texte d'événement admis : un simple signal de réveil. */
+    static final int MAX_EVENT = 16 * MAX_LINE;
+
     private EventStream() {
     }
 
@@ -70,6 +73,9 @@ final class EventStream {
             } else if (text.startsWith("event:")) {
                 event = text.substring(6).strip();
             } else if (text.startsWith("data:")) {
+                if (data.length() + text.length() > MAX_EVENT) {
+                    throw new IOException("événement trop long");
+                }
                 if (!data.isEmpty()) {
                     data.append('\n');
                 }

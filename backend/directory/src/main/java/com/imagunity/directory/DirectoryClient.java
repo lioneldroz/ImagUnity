@@ -241,8 +241,13 @@ public final class DirectoryClient {
     public boolean listen(BiConsumer<String, String> onEvent) {
         String path = "/directory/v1/events";
         HttpRequest request = authenticated(path).header("Accept", "text/event-stream").build();
+        // Connexion comprise : au moins le délai d'une lecture.
+        Duration limit = eventsIdle.compareTo(timeout) > 0 ? eventsIdle : timeout;
+        CompletableFuture<HttpResponse<InputStream>> opening = http.sendAsync(request,
+                HttpResponse.BodyHandlers.ofInputStream());
         try {
-            HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            // Pas de délai sur la requête elle-même : il pourrait couper un flux en cours.
+            HttpResponse<InputStream> response = opening.get(limit.toMillis(), TimeUnit.MILLISECONDS);
             try (InputStream in = response.body()) {
                 if (response.statusCode() == 404) {
                     return false;
@@ -254,9 +259,15 @@ public final class DirectoryClient {
                 EventStream.read(in, eventsIdle, onEvent);
                 return true;
             }
+        } catch (TimeoutException e) {
+            opening.cancel(true);
+            throw new DirectoryException("Flux d'événements sans réponse après " + limit.toSeconds() + " s", e);
+        } catch (ExecutionException e) {
+            throw failure(e.getCause());
         } catch (IOException e) {
             throw new DirectoryException("Flux d'événements coupé : " + reason(e), e);
         } catch (InterruptedException e) {
+            opening.cancel(true);
             Thread.currentThread().interrupt();
             throw new DirectoryException("Flux d'événements interrompu", e);
         }
