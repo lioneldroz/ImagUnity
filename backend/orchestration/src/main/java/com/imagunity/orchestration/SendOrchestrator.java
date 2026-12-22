@@ -63,6 +63,9 @@ import java.util.concurrent.Executor;
  * {@code ACKNOWLEDGED}. Un transfert {@code RECEIVED} reprend quand l'entrée
  * DICOM signale à nouveau l'étude, dont les fichiers sont restés dans le dossier de réception.
  *
+ * <p>Il décide de l'avancement des transferts ; {@link StudyIntake} trie et empaquette les études reçues du PACS,
+ * {@link PacketSender} chiffre, dépose et annonce les paquets.
+ *
  * <p>Toutes les étapes s'exécutent sur l'{@link Executor} fourni, prévu à un seul fil : les
  * transferts n'ont pas besoin de verrou et les événements du transport sont traités dans l'ordre.
  */

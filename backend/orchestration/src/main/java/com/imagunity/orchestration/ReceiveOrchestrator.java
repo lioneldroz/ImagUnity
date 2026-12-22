@@ -50,6 +50,9 @@ import java.util.concurrent.Executor;
  *   <li>le {@link StudyRestorer} valide chaque instance avant de l'envoyer au PACS.</li>
  * </ul>
  *
+ * <p>Il traite les annonces et les accusés ; {@link InboundPackets} suit les fichiers téléchargés,
+ * {@link PacketRestorer} vérifie un paquet et le restitue.
+ *
  * <p>Toutes les étapes s'exécutent sur l'{@link Executor} fourni, prévu à un seul fil.
  */
 public final class ReceiveOrchestrator {
