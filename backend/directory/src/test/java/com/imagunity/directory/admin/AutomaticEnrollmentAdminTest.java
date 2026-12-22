@@ -55,6 +55,9 @@ class AutomaticEnrollmentAdminTest {
     private HttpServer server;
     private final List<String> pending = new CopyOnWriteArrayList<>();
     private final Map<UUID, SignedDocument> published = new ConcurrentHashMap<>();
+    /** Entrées falsifiées, servies à partir de la seconde lecture seulement. */
+    private final Map<UUID, SignedDocument> forged = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> reads = new ConcurrentHashMap<>();
     private final List<String> accounts = new CopyOnWriteArrayList<>();
     private int publishStatus = 201;
     private int listStatus = 200;
@@ -85,7 +88,9 @@ class AutomaticEnrollmentAdminTest {
                 body = "{\"organization\":\"chu-exemple\",\"entries\":[" + String.join(",",
                         published.values().stream().map(SignedDocument::toJson).toList()) + "]}";
             } else {
-                SignedDocument entry = published.get(UUID.fromString(path.substring(path.lastIndexOf('/') + 1)));
+                UUID box = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+                SignedDocument entry = reads.merge(box, 1, Integer::sum) > 1 && forged.containsKey(box)
+                        ? forged.get(box) : published.get(box);
                 status = entry == null ? 404 : 200;
                 body = entry == null ? "" : entry.toJson();
             }
@@ -405,5 +410,19 @@ class AutomaticEnrollmentAdminTest {
         assertThat(enrollPending()).isZero();
         assertThat(output()).contains("avec d'autres clés").contains("0 box enrôlée(s)");
         assertThat(entry(active).serial()).isEqualTo(4);
+    }
+
+    @Test
+    void aForgedEntryNeitherGivesItsSerialNorStopsTheOtherEnrollments() {
+        assertThat(run("organisation-creer", "--organisation", "chu-exemple", "--cles", p("org.json"))).isZero();
+        UUID targeted = boxSubmits("Visée", createCode("Visée"));
+        UUID other = boxSubmits("Autre", createCode("Autre"));
+        forged.put(targeted, new Organization("chu-exemple", HybridKeyPair.generate()).enroll(EnrollmentRequest.create(
+                HybridKeyPair.generate(), null, targeted, "Visée", Map.of(), now), now, Duration.ofDays(1),
+                Long.MAX_VALUE - 1));
+        assertThat(enrollPending()).isZero();
+        assertThat(published).as("aucune entrée signée avec un numéro falsifié").containsOnlyKeys(other);
+        assertThat(errors()).contains(targeted.toString());
+        assertThat(output()).contains("1 box enrôlée(s), 1 demande(s) laissée(s) de côté");
     }
 }

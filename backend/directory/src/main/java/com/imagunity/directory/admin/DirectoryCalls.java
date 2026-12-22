@@ -5,7 +5,6 @@ import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.Json;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
@@ -123,18 +122,12 @@ final class DirectoryCalls {
         return Optional.of(entry);
     }
 
-    /** Numéro de la prochaine entrée de cette box : 1, ou le suivant de son entrée publiée. */
-    long nextSerial(UUID boxId) throws IOException {
-        HttpResponse<String> current = get("/directory/v1/entries/" + boxId, false);
-        if (current.statusCode() == 404) {
-            return 1;
-        }
-        if (current.statusCode() != 200) {
-            throw new DirectoryException("Lecture de l'entrée de la box " + boxId + " refusée (HTTP "
-                    + current.statusCode() + ")");
-        }
-        return Json.read(SignedDocument.fromJson(current.body()).payload(), BoxEntry.class, "Entrée de box").serial()
-                + 1;
+    /**
+     * Numéro de la prochaine entrée de cette box : 1, ou le suivant de son entrée publiée, vérifiée comme par
+     * {@link #publishedEntry}. Un numéro falsifié, presque maximal, rendrait la box impossible à révoquer.
+     */
+    long nextSerial(UUID boxId, String organization, HybridPublicKey organizationKey) throws IOException {
+        return publishedEntry(boxId, organization, organizationKey).map(entry -> entry.serial() + 1).orElse(1L);
     }
 
     private HttpRequest.Builder authorized(HttpRequest.Builder request) {

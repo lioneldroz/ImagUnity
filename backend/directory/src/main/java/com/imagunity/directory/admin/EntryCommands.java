@@ -1,6 +1,7 @@
 package com.imagunity.directory.admin;
 
 import com.imagunity.directory.BoxEntry;
+import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EnrollmentSubmission;
 import com.imagunity.directory.EntryVerifier;
@@ -129,7 +130,14 @@ final class EntryCommands extends AdminCommand {
             EnrollmentRequest request = p.request();
             EnrollmentSubmission submission = p.submission();
             EnrollmentCodes.Entry c = p.code();
-            long serial = calls.nextSerial(request.boxId());
+            long serial;
+            try {
+                serial = calls.nextSerial(request.boxId(), organization.id(), organization.publicKey());
+            } catch (DirectoryException e) {
+                err.println("Demande de la box " + request.boxId() + " laissée de côté : " + e.getMessage());
+                skipped++;
+                continue;
+            }
             out.println("Box « " + c.name() + " »" + (c.name().equals(request.displayName()) ? ""
                     : " (nom proposé par la box : « " + request.displayName() + " »)") + ", " + request.boxId());
             out.println("  empreinte " + p.fingerprint() + ", code d'enrôlement "

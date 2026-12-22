@@ -6,11 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.ConfigurationReport;
+import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Json;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -66,5 +69,40 @@ class DirectoryCallsTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    /** Service d'annuaire qui sert toujours cette entrée. */
+    private static HttpServer serving(SignedDocument entry) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/directory/v1/entries/", exchange -> {
+            byte[] bytes = entry.toJson().getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        return server;
+    }
+
+    @Test
+    void theNextSerialComesOnlyFromAnEntrySignedByTheOrganization() throws Exception {
+        UUID box = UUID.randomUUID();
+        SignedDocument request = EnrollmentRequest.create(HybridKeyPair.generate(), null, box, "Box", Map.of(), NOW);
+        HttpServer honest = serving(ORGANIZATION.enroll(request, NOW, Duration.ofDays(90), 7));
+        // Numéro presque maximal, signé par une autre clé : repris, il rendrait la box impossible à révoquer.
+        HttpServer forging = serving(new Organization(ORGANIZATION.id(), HybridKeyPair.generate())
+                .enroll(request, NOW, Duration.ofDays(90), Long.MAX_VALUE - 1));
+        try {
+            assertThat(calls(honest).nextSerial(box, ORGANIZATION.id(), ORGANIZATION.publicKey())).isEqualTo(8);
+            assertThatThrownBy(() -> calls(forging).nextSerial(box, ORGANIZATION.id(), ORGANIZATION.publicKey()))
+                    .isInstanceOf(DirectoryException.class);
+        } finally {
+            honest.stop(0);
+            forging.stop(0);
+        }
+    }
+
+    private static DirectoryCalls calls(HttpServer server) {
+        return new DirectoryCalls("http://127.0.0.1:" + server.getAddress().getPort(), () -> "responsable:secret");
     }
 }

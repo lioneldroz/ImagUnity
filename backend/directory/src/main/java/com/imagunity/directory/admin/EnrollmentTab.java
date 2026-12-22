@@ -125,7 +125,7 @@ final class EnrollmentTab {
             groups = BoxEntry.groups(InterfaceSession.list(body.path("groupes")));
         }
         Organization organization = session.signer(body);
-        long serial = calls.nextSerial(p.boxId());
+        long serial = calls.nextSerial(p.boxId(), organization.id(), organization.publicKey());
         SignedDocument entry = organization.enroll(p.submission().request(), clock.instant(), Duration.ofDays(days),
                 serial, groups, name);
         session.publish("/directory/v1/entries", entry, "Publication");
