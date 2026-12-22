@@ -1,8 +1,8 @@
 package com.imagunity.transport.iu;
 
+import com.imagunity.protocol.OpaqueIds;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * Fragment de la description d'un fichier, dans un message {@code iu.file} : une longue description est coupée pour
@@ -20,7 +20,6 @@ record DescriptionFragment(String transferId, int part, int parts, String data) 
     static final int MAX_PARTS = 2_000;
     /** Taille maximale des données d'un fragment reçu (les box en envoient de {@link #SIZE} caractères). */
     static final int MAX_DATA = 64 * 1024;
-    private static final Pattern TRANSFER_ID = Pattern.compile("[A-Za-z0-9_-]{22}");
 
     /** Nombre de fragments d'une description de cette longueur. */
     static int count(int length, int size) {
@@ -40,7 +39,7 @@ record DescriptionFragment(String transferId, int part, int parts, String data) 
 
     /** Vrai si un fragment reçu respecte les limites ; sinon, il est à écarter. */
     boolean valid() {
-        return transferId != null && TRANSFER_ID.matcher(transferId).matches() && data != null
+        return OpaqueIds.isId(transferId) && data != null
                 && data.length() <= MAX_DATA && parts >= 1 && parts <= MAX_PARTS && part >= 0 && part < parts;
     }
 }

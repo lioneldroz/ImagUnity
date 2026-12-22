@@ -2,10 +2,10 @@ package com.imagunity.relay.queues;
 
 import com.imagunity.directory.Suite;
 import com.imagunity.protocol.Codec;
+import com.imagunity.protocol.OpaqueIds;
 import com.imagunity.relay.RelayProperties;
 import com.imagunity.relay.access.CapabilityKeys;
 import com.imagunity.relay.common.LongPoll;
-import com.imagunity.relay.common.OpaqueIds;
 import com.imagunity.relay.common.RelayException;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
@@ -15,7 +15,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 
@@ -47,8 +46,6 @@ public final class QueueService {
             this(suite, queueKey, null);
         }
     }
-
-    private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     /** Identifiants d'une file. */
     public record Ids(String sendId, String recvId) {
@@ -118,7 +115,7 @@ public final class QueueService {
      * publiée dans son entrée d'annuaire signée (aucune autre box ne peut se l'approprier).
      */
     private void requireReserved(UUID boxId, String sendId) {
-        if (!ID.matcher(sendId).matches()) {
+        if (!OpaqueIds.isCapability(sendId)) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Identifiant de dépôt invalide");
         }
         if (!reserved.published(boxId, sendId)) {
@@ -149,7 +146,7 @@ public final class QueueService {
                     "Trop de messages en attente de cette box pour ce destinataire");
         }
         Instant now = clock.instant();
-        String messageId = OpaqueIds.message();
+        String messageId = OpaqueIds.id();
         store.deposit(queue.recvId(), messageId, senderBox, envelope, now, now.plus(properties.defaultTtl()));
         return new Deposited(messageId);
     }

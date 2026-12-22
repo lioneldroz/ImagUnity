@@ -8,7 +8,6 @@ import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.Suite;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,14 +44,12 @@ public record SignedMessage(String suite, String messageId, Instant createdAt, S
     }
 
     private static final Pattern TYPE = Pattern.compile("[a-z][a-z0-9.-]{0,63}");
-    private static final Pattern ID16 = Pattern.compile("[A-Za-z0-9_-]{22}");
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     public SignedMessage {
         if (!Suite.ID.equals(suite)) {
             throw new ProtocolException("Suite non prise en charge : " + suite);
         }
-        if (messageId == null || !ID16.matcher(messageId).matches()) {
+        if (!OpaqueIds.isId(messageId)) {
             throw new ProtocolException("Identifiant de message invalide");
         }
         if (type == null || !TYPE.matcher(type).matches()) {
@@ -68,9 +65,7 @@ public record SignedMessage(String suite, String messageId, Instant createdAt, S
 
     /** Nouveau message, d'identifiant aléatoire. */
     public static SignedMessage of(String type, UUID boxId, UUID to, String body, Instant now) {
-        byte[] id = new byte[16];
-        RANDOM.nextBytes(id);
-        return new SignedMessage(Suite.ID, Codec.base64Url(id), now, type, boxId, to, body);
+        return new SignedMessage(Suite.ID, OpaqueIds.id(), now, type, boxId, to, body);
     }
 
     /** Signe ce message avec l'identité de la box, puis le chiffre pour le destinataire. */

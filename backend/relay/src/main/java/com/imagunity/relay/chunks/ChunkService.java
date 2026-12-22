@@ -2,10 +2,11 @@ package com.imagunity.relay.chunks;
 
 import com.imagunity.directory.Suite;
 import com.imagunity.protocol.ChunkLayout;
+import com.imagunity.protocol.Codec;
+import com.imagunity.protocol.OpaqueIds;
 import com.imagunity.relay.RelayProperties;
 import com.imagunity.relay.access.CapabilityKeys;
 import com.imagunity.relay.common.LongPoll;
-import com.imagunity.relay.common.OpaqueIds;
 import com.imagunity.relay.common.RelayException;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
@@ -18,7 +19,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 
@@ -29,7 +29,6 @@ import org.springframework.http.HttpStatus;
 public final class ChunkService {
 
     private static final System.Logger LOG = System.getLogger(ChunkService.class.getName());
-    private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     static final int MAX_RECIPIENTS = 16;
     /** Secondes avant de redemander un morceau pas encore téléversé. */
     private static final long RETRY_DOWNLOAD = 2;
@@ -79,7 +78,7 @@ public final class ChunkService {
         if (!ChunkLayout.SIZES.contains(request.size())) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Taille de morceau non admise : " + request.size());
         }
-        if (request.digest() == null || !SHA256.matcher(request.digest()).matches()) {
+        if (!Codec.isSha256(request.digest())) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Empreinte invalide");
         }
         CapabilityKeys.decode(request.senderKey());

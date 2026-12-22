@@ -33,20 +33,17 @@ public record FileDescription(String suite, String transferId, String mode, Stri
 
     public static final String COMPLETE = "complete";
     public static final String EARLY = "early";
-    private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern ID16 = Pattern.compile("[A-Za-z0-9_-]{22}");
-    private static final Pattern ID32 = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");
 
     public FileDescription {
         if (!Suite.ID.equals(suite)) {
             throw new ProtocolException("Suite non prise en charge : " + suite);
         }
-        require(transferId != null && ID16.matcher(transferId).matches(), "identifiant de transfert");
+        require(OpaqueIds.isId(transferId), "identifiant de transfert");
         require(COMPLETE.equals(mode) || EARLY.equals(mode), "mode « " + mode + " »");
         require(fileName != null && NAME.matcher(fileName).matches() && !fileName.contains(".."), "nom de fichier");
         ChunkLayout layout = new ChunkLayout(size, chunkSize, chunkCount);
-        require(digest != null && SHA256.matcher(digest).matches(), "empreinte du paquet");
+        require(Codec.isSha256(digest), "empreinte du paquet");
         Objects.requireNonNull(expiresAt, "expiresAt");
         chunks = chunks == null ? List.of() : List.copyOf(chunks);
         require(chunks.size() == layout.chunkCount(), "nombre de morceaux");
@@ -89,7 +86,7 @@ public record FileDescription(String suite, String transferId, String mode, Stri
     public record Chunk(int index, String digest, List<Replica> replicas) {
 
         public Chunk {
-            require(digest != null && SHA256.matcher(digest).matches(), "empreinte du morceau " + index);
+            require(Codec.isSha256(digest), "empreinte du morceau " + index);
             replicas = replicas == null ? List.of() : List.copyOf(replicas);
             require(!replicas.isEmpty(), "morceau " + index + " sans relais");
         }
@@ -113,7 +110,7 @@ public record FileDescription(String suite, String transferId, String mode, Stri
             }
             require(("https".equals(uri.getScheme()) || "http".equals(uri.getScheme())) && uri.getHost() != null
                     && uri.getRawQuery() == null && uri.getRawFragment() == null, "adresse de relais");
-            require(recipientId != null && ID32.matcher(recipientId).matches(), "identifiant de retrait");
+            require(OpaqueIds.isCapability(recipientId), "identifiant de retrait");
             parseKey(retrievalKey);
         }
 

@@ -8,7 +8,6 @@ import com.imagunity.directory.Suite;
 import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
 import java.security.PublicKey;
-import java.security.SecureRandom;
 import java.security.Signature;
 import java.time.Instant;
 import java.util.Base64;
@@ -44,9 +43,6 @@ public record SignedRequest(String method, String path, long timestamp, String r
 
     private static final Pattern METHOD = Pattern.compile("[A-Z]{3,7}");
     private static final Pattern PATH = Pattern.compile("/[A-Za-z0-9/_.~-]{0,512}");
-    private static final Pattern REQUEST = Pattern.compile("[A-Za-z0-9_-]{22}");
-    private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     public SignedRequest {
         if (method == null || !METHOD.matcher(method).matches()) {
@@ -55,19 +51,17 @@ public record SignedRequest(String method, String path, long timestamp, String r
         if (path == null || !PATH.matcher(path).matches() || path.contains("..")) {
             throw new ProtocolException("Chemin de requête invalide");
         }
-        if (requestId == null || !REQUEST.matcher(requestId).matches()) {
+        if (!OpaqueIds.isId(requestId)) {
             throw new ProtocolException("Identifiant de requête invalide");
         }
-        if (bodySha256 == null || !SHA256.matcher(bodySha256).matches()) {
+        if (!Codec.isSha256(bodySha256)) {
             throw new ProtocolException("Empreinte du corps invalide");
         }
     }
 
     /** Nouvelle requête : identifiant aléatoire, horodatage de l'instant donné. */
     public static SignedRequest of(String method, String path, byte[] body, Instant now) {
-        byte[] id = new byte[16];
-        RANDOM.nextBytes(id);
-        return new SignedRequest(method.toUpperCase(Locale.ROOT), path, now.getEpochSecond(), Codec.base64Url(id),
+        return new SignedRequest(method.toUpperCase(Locale.ROOT), path, now.getEpochSecond(), OpaqueIds.id(),
                 Digests.hex(body == null ? new byte[0] : body));
     }
 

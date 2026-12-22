@@ -7,6 +7,7 @@ import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Chunks;
 import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.FileDescription;
+import com.imagunity.protocol.OpaqueIds;
 import com.imagunity.transport.TransportException;
 import com.imagunity.transport.iu.relay.CapabilityKeys;
 import com.imagunity.transport.iu.relay.Retry;
@@ -145,9 +146,7 @@ public final class IuFileUploader {
         List<String> digests = Chunks.digests(packet, layout, padding);
         String packetDigest = PacketDigest.sha256(packet);
         List<ChunkState> chunks = createChunks(digests, chunkSize, ttl);
-        byte[] id = new byte[16];
-        random.nextBytes(id);
-        return new UploadState(Codec.base64Url(id), packet.getFileName().toString(), client.relay().toString(),
+        return new UploadState(OpaqueIds.id(), packet.getFileName().toString(), client.relay().toString(),
                 chunkSize, layout.size(), packetDigest, clock.instant().plus(ttl),
                 chunks, Codec.base64Url(padding));
     }
