@@ -1,6 +1,7 @@
 package com.imagunity.transport.iu;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
@@ -145,6 +146,18 @@ class IuTransportRelaysTest {
             Thread.sleep(20);
         }
         throw new AssertionError("Envoi " + fileId + " jamais terminé");
+    }
+
+    @Test
+    void anUnreadablePacketDoesNotSetTheRelaysAside() throws Exception {
+        URI down = URI.create("http://127.0.0.1:1");
+        Box a = a(List.of(down, relay()), 0);
+        assertThatThrownBy(() -> a.transport().prepareCopies(dir.resolve("absent"), 256 * 1024))
+                .isInstanceOf(java.io.IOException.class);
+        assertThat(a.transport().setAside()).as("la cause est locale").isEmpty();
+
+        assertThat(a.transport().prepareCopies(randomFile(dir.resolve("present"), 1000), 256 * 1024)).hasSize(1);
+        assertThat(a.transport().setAside()).as("vraie panne").containsExactly(down);
     }
 
     @Test

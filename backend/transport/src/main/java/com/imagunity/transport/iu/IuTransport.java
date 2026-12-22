@@ -651,7 +651,7 @@ public final class IuTransport implements TransportPort {
      * y sont calculés), les autres reçoivent une copie. Avec plusieurs relais, un relais injoignable est vite écarté
      * ({@link #PICK_PATIENCE}) ; si aucun ne répond, le premier est réessayé avec la patience habituelle.
      */
-    private List<IuFileUploader.UploadState> prepareCopies(Path file, int chunkSize) throws IOException {
+    List<IuFileUploader.UploadState> prepareCopies(Path file, int chunkSize) throws IOException {
         List<URI> relays = settings.relays();
         boolean several = relays.size() > 1;
         List<IuFileUploader.UploadState> copies = new ArrayList<>();
@@ -666,7 +666,7 @@ public final class IuTransport implements TransportPort {
                 copies.add(copies.isEmpty() ? uploader.prepare(file, chunkSize, settings.ttl())
                         : uploader.prepareCopy(copies.getFirst()));
                 unreachable.remove(relay);
-            } catch (TransportException | IOException e) {
+            } catch (TransportException e) { // erreur du relais ; une IOException vient du paquet, elle remonte
                 if (!several) {
                     throw e;
                 }
@@ -1136,6 +1136,11 @@ public final class IuTransport implements TransportPort {
     /** Pour les tests : fragments plus courts. */
     void fragmentSize(int size) {
         this.fragmentSize = size;
+    }
+
+    /** Pour les tests : relais écartés récemment. */
+    Set<URI> setAside() {
+        return Set.copyOf(unreachable.keySet());
     }
 
     /** Pour les tests : nettoyages plus rapprochés (avant {@link #start()}). */
