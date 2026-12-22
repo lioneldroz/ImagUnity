@@ -100,7 +100,7 @@ class RelayStartupTest {
 
     @Test
     void chunkBodiesAreCutBeyondTheAnnouncedSize() throws Exception {
-        ChunkFiles files = new ChunkFiles(Files.createTempDirectory("morceaux"));
+        IncomingChunks incoming = new IncomingChunks(Files.createTempDirectory("morceaux"));
         InputStream oneByteAtATime = new InputStream() {
             private int left = 3;
 
@@ -118,7 +118,7 @@ class RelayStartupTest {
                 return n;
             }
         };
-        assertThatThrownBy(() -> files.receive(oneByteAtATime, 1)).isInstanceOf(RelayException.class)
+        assertThatThrownBy(() -> incoming.receive(oneByteAtATime, 1)).isInstanceOf(RelayException.class)
                 .hasMessageContaining("plus gros");
     }
 }

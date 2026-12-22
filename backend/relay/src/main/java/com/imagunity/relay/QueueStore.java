@@ -86,8 +86,7 @@ public final class QueueStore {
                     .query(String.class).optional().isEmpty()) {
                 return false; // déjà renouvelée par une autre requête
             }
-            jdbc.sql("INSERT INTO queue (recv_id, send_id, box_id, queue_key, created_at) VALUES (?, ?, ?, ?, ?)")
-                    .params(newRecvId, newSendId, queue.boxId(), queue.queueKey(), utc(queue.createdAt())).update();
+            create(new Queue(newRecvId, newSendId, queue.boxId(), queue.queueKey(), queue.createdAt()));
             jdbc.sql("UPDATE queue_message SET recv_id = ? WHERE recv_id = ?").params(newRecvId, queue.recvId())
                     .update();
             if (jdbc.sql("DELETE FROM queue WHERE recv_id = ?").param(queue.recvId()).update() != 1) {

@@ -39,12 +39,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class ChunkController {
 
     private final ChunkService chunks;
-    private final ChunkFiles files;
+    private final IncomingChunks incoming;
     private final RequestAuthenticator auth;
 
-    public ChunkController(ChunkService chunks, ChunkFiles files, RequestAuthenticator auth) {
+    public ChunkController(ChunkService chunks, IncomingChunks incoming, RequestAuthenticator auth) {
         this.chunks = chunks;
-        this.files = files;
+        this.incoming = incoming;
         this.auth = auth;
     }
 
@@ -59,7 +59,7 @@ public class ChunkController {
     @PutMapping("/{senderId}")
     public ResponseEntity<Void> upload(@PathVariable String senderId, HttpServletRequest request) throws IOException {
         ChunkStore.Chunk chunk = chunks.chunk(senderId);
-        ChunkFiles.Received received = files.receive(request.getInputStream(), chunk.size());
+        IncomingChunks.Received received = incoming.receive(request.getInputStream(), chunk.size());
         try {
             auth.capability(request, received.sha256(), senderId, chunk.senderKey());
             chunks.upload(chunk, received);

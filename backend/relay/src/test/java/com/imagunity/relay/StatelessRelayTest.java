@@ -131,9 +131,9 @@ class StatelessRelayTest {
             s3.ensureBucket();
             assertThat(service.buckets).containsExactly("imagunity-relais");
             s3.ensureBucket(); // déjà là
-            ChunkFiles files = new ChunkFiles(dir.resolve("tmp"));
+            IncomingChunks incoming = new IncomingChunks(dir.resolve("tmp"));
             byte[] content = "contenu chiffré synthétique".getBytes(StandardCharsets.UTF_8);
-            ChunkFiles.Received received = files.receive(new ByteArrayInputStream(content), 1000);
+            IncomingChunks.Received received = incoming.receive(new ByteArrayInputStream(content), 1000);
             s3.commit(received, "expediteur-1");
             assertThat(service.objects).containsKey("imagunity-relais/morceaux/expediteur-1");
             var resource = s3.open("expediteur-1", content.length);
@@ -170,15 +170,14 @@ class StatelessRelayTest {
     @Test
     void theStorageIsChosenByConfiguration() throws Exception {
         RelayConfiguration configuration = new RelayConfiguration();
-        ChunkFiles files = new ChunkFiles(dir.resolve("disque"));
-        assertThat(configuration.chunkContents(files, properties(storage("disk", null, null, null))))
-                .isSameAs(files);
-        assertThatThrownBy(() -> configuration.chunkContents(files, properties(storage("bande", null, null, null))))
+        assertThat(configuration.chunkContents(properties(storage("disk", null, null, null))))
+                .isInstanceOf(DiskChunkContents.class);
+        assertThatThrownBy(() -> configuration.chunkContents(properties(storage("bande", null, null, null))))
                 .hasMessageContaining("inconnu");
-        assertThatThrownBy(() -> configuration.chunkContents(files, properties(storage("s3", null, null, null))))
+        assertThatThrownBy(() -> configuration.chunkContents(properties(storage("s3", null, null, null))))
                 .hasMessageContaining("sans compte");
         try (FakeS3 service = new FakeS3()) {
-            ChunkContents s3 = configuration.chunkContents(files, properties(storage("S3", service.url(), "essai",
+            ChunkContents s3 = configuration.chunkContents(properties(storage("S3", service.url(), "essai",
                     "secret")));
             assertThat(s3).isInstanceOf(S3ChunkContents.class);
             ((S3ChunkContents) s3).close();

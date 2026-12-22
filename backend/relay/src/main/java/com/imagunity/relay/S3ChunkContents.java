@@ -109,7 +109,7 @@ public final class S3ChunkContents implements ChunkContents, AutoCloseable {
     }
 
     @Override
-    public void commit(ChunkFiles.Received received, String senderId) throws IOException {
+    public void commit(IncomingChunks.Received received, String senderId) throws IOException {
         try {
             s3.putObject(b -> b.bucket(bucket).key(key(senderId)).contentLength(received.size())
                     .contentType("application/octet-stream"), RequestBody.fromFile(received.temp()));

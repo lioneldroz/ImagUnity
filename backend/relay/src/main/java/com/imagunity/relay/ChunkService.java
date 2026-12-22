@@ -51,14 +51,14 @@ public final class ChunkService {
     }
 
     private final ChunkStore store;
-    private final ChunkContents files;
+    private final ChunkContents contents;
     private final RelayProperties properties;
     private final Clock clock;
     private final LongPoll polling;
 
-    public ChunkService(ChunkStore store, ChunkContents files, RelayProperties properties, Clock clock) {
+    public ChunkService(ChunkStore store, ChunkContents contents, RelayProperties properties, Clock clock) {
         this.store = store;
-        this.files = files;
+        this.contents = contents;
         this.properties = properties;
         this.clock = clock;
         this.polling = new LongPoll(clock, properties.maxWait());
@@ -83,7 +83,7 @@ public final class ChunkService {
         if (store.bytesOf(boxId) + request.size() > properties.quotaPerBox().toBytes()) {
             throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Volume maximal déposé par cette box atteint");
         }
-        OptionalLong free = files.usableSpace();
+        OptionalLong free = contents.usableSpace();
         if (free.isPresent() && free.getAsLong() - request.size() < properties.minFreeSpace().toBytes()) {
             throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Espace disque du relais insuffisant");
         }
@@ -118,7 +118,7 @@ public final class ChunkService {
     }
 
     /** Met en place un téléversement reçu, s'il a la taille et l'empreinte annoncées. */
-    public void upload(ChunkStore.Chunk chunk, ChunkFiles.Received received) throws IOException {
+    public void upload(ChunkStore.Chunk chunk, IncomingChunks.Received received) throws IOException {
         try {
             if (received.size() != chunk.size() || !received.sha256().equals(chunk.digest())) {
                 throw new RelayException(HttpStatus.BAD_REQUEST,
@@ -127,10 +127,10 @@ public final class ChunkService {
             if (chunk.uploaded()) {
                 return; // déjà reçu : renvoi après une réponse perdue
             }
-            files.commit(received, chunk.senderId());
+            contents.commit(received, chunk.senderId());
             if (!store.markUploaded(chunk.senderId())) {
                 // Morceau supprimé (par l'émetteur ou la purge) pendant le téléversement : rien ne doit rester.
-                files.delete(chunk.senderId());
+                contents.delete(chunk.senderId());
                 throw new RelayException(HttpStatus.NOT_FOUND, "Morceau inconnu ou expiré");
             }
         } finally {
@@ -148,7 +148,7 @@ public final class ChunkService {
         ChunkStore.Chunk chunk = polling.await(wait, () -> Optional.of(chunk(recipient.senderId()))
                 .filter(ChunkStore.Chunk::uploaded)).orElseThrow(() -> new RelayException(HttpStatus.TOO_EARLY,
                 "Morceau pas encore téléversé", RETRY_DOWNLOAD));
-        return files.open(chunk.senderId(), chunk.size());
+        return contents.open(chunk.senderId(), chunk.size());
     }
 
     /** Acquitte un retrait ; le morceau est supprimé quand tous ses destinataires l'ont acquitté. */
@@ -167,13 +167,13 @@ public final class ChunkService {
 
     public void delete(String senderId) throws IOException {
         // Contenu d'abord : si le stockage refuse, la ligne reste et la purge réessaiera (pas d'objet orphelin).
-        files.delete(senderId);
+        contents.delete(senderId);
         store.delete(senderId);
         // Puis encore une fois : un téléversement mis en place entre les deux (après la première suppression, avant
         // celle de la ligne) aurait laissé un contenu sans ligne, que ni la purge ni le quota ne verraient. Un
         // téléversement mis en place plus tard trouve la ligne supprimée et retire son contenu lui-même.
         try {
-            files.delete(senderId);
+            contents.delete(senderId);
         } catch (IOException e) {
             LOG.log(Level.WARNING, "Contenu du morceau supprimé non retiré : {0}", e.getMessage());
         }

@@ -69,7 +69,9 @@ class ChunkApiTest {
     @Autowired
     private Purge purge;
     @Autowired
-    private ChunkFiles files;
+    private IncomingChunks incoming;
+    @Autowired
+    private DiskChunkContents contents;
     @Autowired
     private DataSource dataSource;
 
@@ -287,24 +289,24 @@ class ChunkApiTest {
         String senderId = create(3600).get("senderId").asString();
         ChunkStore.Chunk chunk = chunks.chunk(senderId);
         chunks.delete(senderId); // l'émetteur (ou la purge) supprime pendant le téléversement
-        ChunkFiles.Received received = files.receive(new ByteArrayInputStream(content), SIZE);
+        IncomingChunks.Received received = incoming.receive(new ByteArrayInputStream(content), SIZE);
 
         Assertions.assertThatThrownBy(() -> chunks.upload(chunk, received))
                 .isInstanceOf(RelayException.class).hasMessageContaining("inconnu");
-        assertThat(files.path(senderId)).doesNotExist();
+        assertThat(contents.path(senderId)).doesNotExist();
         assertThat(received.temp()).doesNotExist();
     }
 
     @Test
     void stalePartialUploadsArePurged() throws Exception {
-        Path temp = files.root().resolve(".tmp").resolve("reste.part");
+        Path temp = incoming.directory().resolve("reste.part");
         Files.write(temp, new byte[] {1});
-        Path recent = files.root().resolve(".tmp").resolve("en-cours.part");
+        Path recent = incoming.directory().resolve("en-cours.part");
         Files.write(recent, new byte[] {1});
         Files.setLastModifiedTime(temp, FileTime.from(
-                Instant.now().minus(ChunkFiles.STALE_TEMPORARY).minusSeconds(60)));
+                Instant.now().minus(IncomingChunks.STALE_TEMPORARY).minusSeconds(60)));
 
-        assertThat(files.purgeTemporary(Instant.now().minus(ChunkFiles.STALE_TEMPORARY))).isEqualTo(1);
+        assertThat(incoming.purgeTemporary(Instant.now().minus(IncomingChunks.STALE_TEMPORARY))).isEqualTo(1);
         assertThat(temp).doesNotExist();
         assertThat(recent).exists();
         Files.delete(recent);

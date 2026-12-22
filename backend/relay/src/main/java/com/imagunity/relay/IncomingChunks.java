@@ -5,41 +5,36 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
-import java.util.OptionalLong;
 import java.util.UUID;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 
 /**
- * Contenu des morceaux sur disque : {@code <dossier>/<2 premiers caractères>/<senderId>}. Un téléversement est écrit
- * dans un fichier temporaire, vérifié, puis mis en place d'un coup. Les fichiers temporaires restent sur ce disque
- * même quand le contenu va sur un stockage S3 ({@link S3ChunkContents}).
+ * Téléversements en cours : chacun est écrit dans un fichier temporaire de {@code <dossier>/.tmp}, sur le disque du
+ * relais, puis vérifié avant d'être mis en place dans le stockage ({@link ChunkContents}), disque ou S3.
  */
-public final class ChunkFiles implements ChunkContents {
-
-    private final Path root;
-
-    public ChunkFiles(Path root) throws IOException {
-        this.root = root.toAbsolutePath().normalize();
-        Files.createDirectories(this.root.resolve(".tmp"));
-        purgeTemporary(Instant.now().minus(STALE_TEMPORARY));
-    }
+public final class IncomingChunks {
 
     /** Âge au-delà duquel un fichier temporaire est un reste d'arrêt brutal (aucun téléversement ne dure autant). */
     static final Duration STALE_TEMPORARY = Duration.ofHours(6);
 
+    private final Path directory;
+
+    public IncomingChunks(Path root) throws IOException {
+        this.directory = root.toAbsolutePath().normalize().resolve(".tmp");
+        Files.createDirectories(directory);
+        purgeTemporary(Instant.now().minus(STALE_TEMPORARY));
+    }
+
     /** Supprime les fichiers temporaires laissés par un arrêt brutal ; @return leur nombre */
     int purgeTemporary(Instant before) throws IOException {
         int purged = 0;
-        try (var temps = Files.list(root.resolve(".tmp"))) {
+        try (var temps = Files.list(directory)) {
             for (Path temp : temps.toList()) {
                 if (Files.getLastModifiedTime(temp).toInstant().isBefore(before) && Files.deleteIfExists(temp)) {
                     purged++;
@@ -49,12 +44,8 @@ public final class ChunkFiles implements ChunkContents {
         return purged;
     }
 
-    public Path root() {
-        return root;
-    }
-
-    public Path path(String senderId) {
-        return root.resolve(senderId.substring(0, 2)).resolve(senderId);
+    Path directory() {
+        return directory;
     }
 
     /**
@@ -69,7 +60,7 @@ public final class ChunkFiles implements ChunkContents {
 
     /** Écrit au plus {@code limit} + 1 octets du flux dans un fichier temporaire, en calculant l'empreinte. */
     public Received receive(InputStream in, long limit) throws IOException {
-        Path temp = root.resolve(".tmp").resolve(UUID.randomUUID() + ".part");
+        Path temp = directory.resolve(UUID.randomUUID() + ".part");
         MessageDigest digest = sha256();
         long size;
         try (OutputStream out = new DigestOutputStream(Files.newOutputStream(temp), digest)) {
@@ -84,29 +75,7 @@ public final class ChunkFiles implements ChunkContents {
         return new Received(temp, size, HexFormat.of().formatHex(digest.digest()));
     }
 
-    @Override
-    public void commit(Received received, String senderId) throws IOException {
-        Path target = path(senderId);
-        Files.createDirectories(target.getParent());
-        Files.move(received.temp(), target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    }
-
-    @Override
-    public void delete(String senderId) throws IOException {
-        Files.deleteIfExists(path(senderId));
-    }
-
-    @Override
-    public Resource open(String senderId, long size) {
-        return new FileSystemResource(path(senderId));
-    }
-
-    @Override
-    public OptionalLong usableSpace() throws IOException {
-        return OptionalLong.of(Files.getFileStore(root).getUsableSpace());
-    }
-
-    static MessageDigest sha256() {
+    private static MessageDigest sha256() {
         try {
             return MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException e) {

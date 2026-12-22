@@ -12,7 +12,6 @@ import java.time.Duration;
 import javax.sql.DataSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -97,21 +96,21 @@ class RelayConfiguration {
     }
 
     @Bean
-    ChunkFiles chunkFiles(RelayProperties properties) throws IOException {
-        return new ChunkFiles(properties.storageDir());
+    IncomingChunks incomingChunks(RelayProperties properties) throws IOException {
+        return new IncomingChunks(properties.storageDir());
     }
 
-    /** Contenu des morceaux : le disque de {@link ChunkFiles}, ou un stockage S3 partagé par les instances. */
+    /** Contenu des morceaux : le disque du relais, ou un stockage S3 partagé par les instances. */
     @Bean
-    @Primary
-    ChunkContents chunkContents(ChunkFiles files, RelayProperties properties) throws IOException {
+    ChunkContents chunkContents(RelayProperties properties) throws IOException {
         RelayProperties.Storage storage = properties.storage();
         if (!storage.s3()) {
             if (!"disk".equalsIgnoreCase(storage.type())) {
                 throw new IllegalStateException("Stockage des morceaux inconnu : " + storage.type() + " (disk ou s3)");
             }
-            LOG.log(Level.INFO, "Morceaux sur disque : {0}", files.root());
-            return files;
+            ChunkContents disk = new DiskChunkContents(properties.storageDir());
+            LOG.log(Level.INFO, "Morceaux : {0}", disk);
+            return disk;
         }
         if (storage.accessKey() == null || storage.secretKey() == null) {
             throw new IllegalStateException("Stockage S3 sans compte : IMAGUNITY_RELAY_S3_ACCESS_KEY et "
