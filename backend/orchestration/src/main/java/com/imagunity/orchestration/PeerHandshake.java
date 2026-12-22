@@ -91,7 +91,7 @@ public final class PeerHandshake {
             if (peer.boxId() != null) {
                 continue;
             }
-            if (isProvisional(peer) && peer.pairedAt().isBefore(oldest)) {
+            if (PairingService.isProvisional(peer) && peer.pairedAt().isBefore(oldest)) {
                 peers.delete(peer.name());
                 challenges.remove(peer.transportPeerId());
                 LOG.log(Level.INFO, "Contact provisoire {0} jamais vérifié : oublié", peer.name());
@@ -99,10 +99,6 @@ public final class PeerHandshake {
             }
             sendHello(peer);
         }
-    }
-
-    private static boolean isProvisional(Peer peer) {
-        return peer.name().startsWith(PairingService.PROVISIONAL_PREFIX);
     }
 
     void onEvent(TransportEvent event) {
@@ -145,7 +141,8 @@ public final class PeerHandshake {
             if (HELLO.equals(type)) {
                 onHello(peer.get(), boxId, challenge);
             } else {
-                onProof(peer.get(), boxId, challenge, mapper.treeToValue(node.path("signature"), HybridSignature.class));
+                onProof(peer.get(), boxId, challenge,
+                        mapper.treeToValue(node.path("signature"), HybridSignature.class));
             }
         } catch (IllegalArgumentException | JacksonException e) {
             LOG.log(Level.WARNING, "Poignée de main mal formée de {0} : ignorée", peer.get().name());
@@ -185,7 +182,7 @@ public final class PeerHandshake {
             return;
         }
         challenges.remove(peer.transportPeerId());
-        if (!isProvisional(peer)) {
+        if (!PairingService.isProvisional(peer)) {
             peers.save(peer.boundTo(peerBox));
             LOG.log(Level.INFO, "Partenaire {0} vérifié : box « {1} » ({2})", peer.name(), entry.get().displayName(),
                     peerBox);

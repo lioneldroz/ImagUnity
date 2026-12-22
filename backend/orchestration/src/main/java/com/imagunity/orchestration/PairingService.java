@@ -58,11 +58,6 @@ public final class PairingService {
         transport.addListener(this::onTransportEvent);
     }
 
-    /** Se connecte à la box qui publie {@code address} dans l'annuaire, enregistrée localement sous {@code name}. */
-    public synchronized void join(String name, String address) {
-        join(name, address, null);
-    }
-
     /**
      * Se connecte à la box {@code expectedBox} de l'annuaire, qui publie {@code address} : seule une connexion de cette
      * box, authentifiée par le transport, reçoit le nom choisi.
@@ -89,19 +84,23 @@ public final class PairingService {
         return peers.findAll();
     }
 
+    /** Vrai pour une connexion entrante pas encore vérifiée par l'annuaire. */
+    static boolean isProvisional(Peer peer) {
+        return peer.name().startsWith(PROVISIONAL_PREFIX);
+    }
+
     synchronized void onTransportEvent(TransportEvent event) {
         if (!(event instanceof TransportEvent.PeerConnected connected)) {
             return;
         }
         long peerId = connected.peer().value();
         Instant now = clock.instant();
-        boolean expected = pending != null && !pending.since().plus(pendingTimeout).isBefore(now)
-                && (pending.expectedBox() == null || transport.authenticatedBox(connected.peer())
-                .map(pending.expectedBox()::equals).orElse(false));
+        boolean expected = busy() && (pending.expectedBox() == null || transport.authenticatedBox(connected.peer())
+                        .map(pending.expectedBox()::equals).orElse(false));
         Optional<Peer> known = peers.findByTransportPeerId(peerId);
         if (known.isPresent()) {
             // Déjà connue (contact provisoire) : si c'est la box attendue, elle prend le nom choisi par l'opérateur.
-            if (expected && known.get().name().startsWith(PROVISIONAL_PREFIX)) {
+            if (expected && isProvisional(known.get())) {
                 peers.delete(known.get().name());
                 peers.save(new Peer(pending.name(), peerId, known.get().displayName(), known.get().pairedAt(),
                         known.get().boxId()));
@@ -112,7 +111,7 @@ public final class PairingService {
             return;
         }
         if (!expected) {
-            if (pending != null && pending.since().plus(pendingTimeout).isBefore(now)) {
+            if (!busy()) {
                 pending = null; // expiré ; un appairage en cours n'est pas abandonné pour une autre box
             }
             String name = PROVISIONAL_PREFIX + peerId;

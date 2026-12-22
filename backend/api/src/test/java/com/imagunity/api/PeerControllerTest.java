@@ -96,7 +96,7 @@ class PeerControllerTest {
     @Test
     void listsPeersPairedThroughTheDirectory() {
         pairing.start();
-        pairing.join("box-a", "https://relais.example/iu/v1/queues/" + "b".repeat(43));
+        pairing.join("box-a", "https://relais.example/iu/v1/queues/" + "b".repeat(43), null);
         transport.listener.accept(new TransportEvent.PeerConnected(new PeerId(3), "box-a"));
 
         assertThat(transport.joined).hasSize(1);

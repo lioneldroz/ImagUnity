@@ -57,7 +57,7 @@ class PairingServiceTest {
 
     @Test
     void theOperatorNamesThePeerItConnectsTo() {
-        pairing.join("box-b", ADDRESS);
+        pairing.join("box-b", ADDRESS, null);
 
         transport.emit(connected(5, "profil-annonce"));
 
@@ -80,7 +80,7 @@ class PairingServiceTest {
 
     @Test
     void pairingExpires() {
-        pairing.join("box-b", ADDRESS);
+        pairing.join("box-b", ADDRESS, null);
         clock.now = clock.now.plus(Duration.ofHours(2));
 
         transport.emit(connected(5, "box-b"));
@@ -90,7 +90,7 @@ class PairingServiceTest {
 
     @Test
     void onlyOneConnectionPerPairing() {
-        pairing.join("box-b", ADDRESS);
+        pairing.join("box-b", ADDRESS, null);
         transport.emit(connected(5, "box-b"));
 
         transport.emit(connected(6, "autre"));
@@ -100,9 +100,9 @@ class PairingServiceTest {
 
     @Test
     void alreadyPairedContactIsNotRenamed() {
-        pairing.join("box-b", ADDRESS);
+        pairing.join("box-b", ADDRESS, null);
         transport.emit(connected(5, "box-b"));
-        pairing.join("box-c", ADDRESS);
+        pairing.join("box-c", ADDRESS, null);
 
         transport.emit(connected(5, "box-b")); // reconnexion d'un contact connu
 
@@ -144,7 +144,7 @@ class PairingServiceTest {
     void failedJoinLeavesNoPendingPairing() {
         transport.failAccept = true;
 
-        assertThatThrownBy(() -> pairing.join("box-a", ADDRESS)).isInstanceOf(TransportException.class);
+        assertThatThrownBy(() -> pairing.join("box-a", ADDRESS, null)).isInstanceOf(TransportException.class);
         transport.emit(connected(9, "box-a"));
 
         assertThat(pairing.peers()).extracting(Peer::name).containsExactly("attente-9");
@@ -152,13 +152,13 @@ class PairingServiceTest {
 
     @Test
     void rejectsInvalidNames() {
-        assertThatThrownBy(() -> pairing.join("a b", ADDRESS)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> pairing.join("a b", ADDRESS, null)).isInstanceOf(IllegalArgumentException.class);
         assertThat(transport.acceptedLinks).isEmpty();
     }
 
     @Test
     void otherEventsAreIgnored() {
-        pairing.join("box-b", ADDRESS);
+        pairing.join("box-b", ADDRESS, null);
 
         transport.emit(new TransportEvent.MessageReceived(new PeerId(5), "x"));
 

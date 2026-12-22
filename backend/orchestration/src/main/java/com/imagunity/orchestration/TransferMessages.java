@@ -1,12 +1,12 @@
 package com.imagunity.orchestration;
 
+import com.imagunity.domain.peer.Peer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
-import com.imagunity.domain.peer.Peer;
 import java.util.Optional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -68,7 +68,8 @@ public final class TransferMessages {
 
     /** Accusé reçu de ce partenaire (signature vérifiée avec l'annuaire). */
     public Optional<TransferAck> receiveAck(Peer from, String text) {
-        return signer == null ? decodeAck(text) : signer.open(from, ACK, text).flatMap(body -> read(body, TransferAck.class));
+        return signer == null ? decodeAck(text)
+                : signer.open(from, ACK, text).flatMap(body -> read(body, TransferAck.class));
     }
 
     /** Vrai si le texte ressemble à une annonce (pour journaliser les annonces d'inconnus). */
