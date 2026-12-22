@@ -5,16 +5,13 @@ import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.DirectoryException;
-import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.rules.RuleSet;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,19 +33,17 @@ public class ConfigurationService {
     private static final Logger LOG = LoggerFactory.getLogger(ConfigurationService.class);
 
     private final ConfigurationStore store;
-    private final EntryStore entries;
+    private final PublishedBoxes boxes;
     private final String organization;
     private final HybridPublicKey organizationKey;
-    private final EntryVerifier verifier;
     private final Clock clock;
 
-    public ConfigurationService(ConfigurationStore store, EntryStore entries, String organization,
+    public ConfigurationService(ConfigurationStore store, PublishedBoxes boxes, String organization,
                                 HybridPublicKey organizationKey, Clock clock) {
         this.store = store;
-        this.entries = entries;
+        this.boxes = boxes;
         this.organization = organization;
         this.organizationKey = organizationKey;
-        this.verifier = new EntryVerifier(organization, organizationKey, SerialMemory.inMemory(), clock);
         this.clock = clock;
     }
 
@@ -132,17 +127,7 @@ public class ConfigurationService {
 
     private Optional<HybridPublicKey> signingKey(UUID boxId) {
         // Seule une box active rend compte : ni une box révoquée, ni une box dont l'entrée a expiré.
-        return entries.current(boxId).flatMap(this::entry)
-                .filter(e -> e.statusAt(clock.instant()) == BoxEntry.Status.ACTIVE)
-                .map(e -> HybridPublicKey.decode(e.signingKeys()));
-    }
-
-    private Optional<BoxEntry> entry(SignedDocument document) {
-        try {
-            return Optional.of(verifier.verify(document).entry());
-        } catch (DirectoryException e) {
-            return Optional.empty();
-        }
+        return boxes.active(boxId).map(BoxEntry::signingKey);
     }
 
     // --- Interface d'administration ---
@@ -169,17 +154,12 @@ public class ConfigurationService {
     public State state() {
         Map<UUID, ConfigurationStore.Report> reports = new HashMap<>();
         store.reports().forEach(r -> reports.put(r.boxId(), r));
-        List<BoxView> boxes = new ArrayList<>();
-        for (SignedDocument document : entries.current()) {
-            entry(document).ifPresent(e -> {
-                ConfigurationStore.Report r = reports.get(e.boxId());
-                boxes.add(new BoxView(e.boxId(), e.displayName(), e.statusAt(clock.instant()).name(), e.groups(),
-                        r == null ? null : r.applied(), r == null ? null : r.appliedAt(),
-                        r == null ? null : r.refused(), r == null ? null : r.refusal(),
-                        r == null ? null : r.reportedAt()));
-            });
-        }
-        boxes.sort(Comparator.comparing(BoxView::displayName));
+        List<BoxView> views = boxes.all().stream().map(e -> {
+            ConfigurationStore.Report r = reports.get(e.boxId());
+            return new BoxView(e.boxId(), e.displayName(), e.statusAt(clock.instant()).name(), e.groups(),
+                    r == null ? null : r.applied(), r == null ? null : r.appliedAt(), r == null ? null : r.refused(),
+                    r == null ? null : r.refusal(), r == null ? null : r.reportedAt());
+        }).toList();
         List<DocumentView> documents = new ArrayList<>();
         for (SignedDocument document : store.all()) {
             CentralConfiguration c = CentralConfiguration.verify(document, organization, organizationKey,
@@ -187,9 +167,9 @@ public class ConfigurationService {
             documents.addFirst(new DocumentView(c.sequence(), c.issuedAt(), c.author(), c.comment(), c.target(),
                     c.priority(), c.routing(), c.dicom()));
         }
-        List<String> groups = boxes.stream().filter(b -> "ACTIVE".equals(b.status()))
+        List<String> groups = views.stream().filter(b -> "ACTIVE".equals(b.status()))
                 .flatMap(b -> b.groups().stream()).distinct().sorted().toList();
-        return new State(organization, boxes, groups, documents, store.highestSequence().orElse(0) + 1);
+        return new State(organization, views, groups, documents, store.highestSequence().orElse(0) + 1);
     }
 
     /** Brouillon demandé par l'interface. */
@@ -226,10 +206,8 @@ public class ConfigurationService {
             published.add(CentralConfiguration.verify(document, organization, organizationKey,
                     Clock.offset(clock, Duration.ofDays(3650))));
         }
-        List<BoxEntry> boxes = new ArrayList<>();
-        entries.current().forEach(document -> entry(document).ifPresent(boxes::add));
         try {
-            configuration.checkPublication(published, boxes, clock.instant());
+            configuration.checkPublication(published, boxes.all(), clock.instant());
         } catch (DirectoryException e) {
             throw new InvalidDocumentException(e.getMessage());
         }

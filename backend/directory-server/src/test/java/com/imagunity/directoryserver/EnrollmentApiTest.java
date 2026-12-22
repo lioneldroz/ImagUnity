@@ -164,8 +164,7 @@ class EnrollmentApiTest {
 
         // Trente et un jours plus tard, le refus est oublié : la box peut demander à nouveau.
         EnrollmentStore store = new EnrollmentStore(dataSource);
-        EnrollmentService later = new EnrollmentService(store, entries, "chu-exemple", ORG_KEYS.publicKey(),
-                Clock.fixed(Instant.now().plus(Duration.ofDays(31)), ZoneOffset.UTC));
+        EnrollmentService later = at(store, Clock.fixed(Instant.now().plus(Duration.ofDays(31)), ZoneOffset.UTC));
         later.pending();
         assertThat(store.refused(box)).isFalse();
         assertThat(store.exists(box)).isFalse();
@@ -200,9 +199,14 @@ class EnrollmentApiTest {
         assertThat(full.statusCode()).isEqualTo(429);
 
         // Quinze jours plus tard, sans suite : effacées.
-        EnrollmentService later = new EnrollmentService(store, entries, "chu-exemple", ORG_KEYS.publicKey(),
-                Clock.fixed(now.plus(Duration.ofDays(15)), ZoneOffset.UTC));
+        EnrollmentService later = at(store, Clock.fixed(now.plus(Duration.ofDays(15)), ZoneOffset.UTC));
         assertThat(later.pending()).isEmpty();
         assertThatThrownBy(() -> later.submit("{}")).isInstanceOf(InvalidDocumentException.class);
+    }
+
+    /** Service d'enrôlement à cette date. */
+    private EnrollmentService at(EnrollmentStore store, Clock clock) {
+        return new EnrollmentService(store, new PublishedBoxes(entries, "chu-exemple", ORG_KEYS.publicKey(), clock),
+                clock);
     }
 }

@@ -1,10 +1,7 @@
 package com.imagunity.directoryserver;
 
-import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.DirectoryException;
-import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.KeyFiles;
-import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.TestRequest;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,15 +32,15 @@ class TestRequestController {
     static final int MAX_REQUEST = 64 * 1024;
 
     private final TestRequestStore store;
-    private final EntryStore entries;
+    private final PublishedBoxes boxes;
     private final DirectoryEvents events;
     private final KeyFiles.OrganizationPublicKey key;
     private final Clock clock;
 
-    TestRequestController(TestRequestStore store, EntryStore entries, DirectoryEvents events,
+    TestRequestController(TestRequestStore store, PublishedBoxes boxes, DirectoryEvents events,
                           KeyFiles.OrganizationPublicKey key, Clock clock) {
         this.store = store;
-        this.entries = entries;
+        this.boxes = boxes;
         this.events = events;
         this.key = key;
         this.clock = clock;
@@ -60,15 +57,7 @@ class TestRequestController {
         } catch (DirectoryException | IllegalArgumentException e) {
             throw new InvalidDocumentException("Demande d'essai refusée : " + e.getMessage());
         }
-        boolean active = entries.current(test.boxId()).map(d -> {
-            try {
-                return new EntryVerifier(key.organization(), key.key(), SerialMemory.inMemory(), clock).verify(d)
-                        .entry().statusAt(clock.instant()) == BoxEntry.Status.ACTIVE;
-            } catch (RuntimeException e) {
-                return false;
-            }
-        }).orElse(false);
-        if (!active) {
+        if (boxes.active(test.boxId()).isEmpty()) {
             throw new InvalidDocumentException("Box " + test.boxId()
                     + " absente de l'annuaire ou inactive");
         }

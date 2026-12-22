@@ -1,12 +1,9 @@
 package com.imagunity.directoryserver;
 
-import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EnrollmentSubmission;
-import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.SerialMemory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,15 +52,12 @@ public class EnrollmentService {
     }
 
     private final EnrollmentStore store;
-    private final EntryStore entries;
-    private final EntryVerifier verifier;
+    private final PublishedBoxes boxes;
     private final Clock clock;
 
-    public EnrollmentService(EnrollmentStore store, EntryStore entries, String organization,
-                             HybridPublicKey organizationKey, Clock clock) {
+    public EnrollmentService(EnrollmentStore store, PublishedBoxes boxes, Clock clock) {
         this.store = store;
-        this.entries = entries;
-        this.verifier = new EntryVerifier(organization, organizationKey, SerialMemory.inMemory(), clock);
+        this.boxes = boxes;
         this.clock = clock;
     }
 
@@ -88,7 +82,7 @@ public class EnrollmentService {
             throw new InvalidDocumentException("Nom de box vide ou trop long ("
                     + PublicationService.MAX_DISPLAY_NAME + " caractères au plus)");
         }
-        if (active(request.boxId())) {
+        if (boxes.active(request.boxId()).isPresent()) {
             throw new ConflictException("Box " + request.boxId() + " déjà enrôlée");
         }
         Instant now = clock.instant();
@@ -132,20 +126,5 @@ public class EnrollmentService {
 
     private void purge(Instant now) {
         store.purgeBefore(now.minus(KEPT), now.minus(REFUSAL_KEPT));
-    }
-
-    /** L'entrée de la box vient d'être publiée : sa demande n'attend plus. */
-    void handled(UUID boxId) {
-        store.delete(boxId);
-    }
-
-    private boolean active(UUID boxId) {
-        return entries.current(boxId).map(document -> {
-            try {
-                return verifier.verify(document).entry().statusAt(clock.instant()) == BoxEntry.Status.ACTIVE;
-            } catch (DirectoryException e) {
-                return false;
-            }
-        }).orElse(false);
     }
 }

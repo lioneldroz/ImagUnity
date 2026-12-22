@@ -101,15 +101,19 @@ class DirectoryConfiguration {
     }
 
     @Bean
-    EnrollmentService enrollmentService(EnrollmentStore store, EntryStore entries, KeyFiles.OrganizationPublicKey key,
-                                        Clock clock) {
-        return new EnrollmentService(store, entries, key.organization(), key.key(), clock);
+    PublishedBoxes publishedBoxes(EntryStore entries, KeyFiles.OrganizationPublicKey key, Clock clock) {
+        return new PublishedBoxes(entries, key.organization(), key.key(), clock);
     }
 
     @Bean
-    ConfigurationService configurationService(ConfigurationStore store, EntryStore entries,
+    EnrollmentService enrollmentService(EnrollmentStore store, PublishedBoxes boxes, Clock clock) {
+        return new EnrollmentService(store, boxes, clock);
+    }
+
+    @Bean
+    ConfigurationService configurationService(ConfigurationStore store, PublishedBoxes boxes,
                                               KeyFiles.OrganizationPublicKey key, Clock clock) {
-        return new ConfigurationService(store, entries, key.organization(), key.key(), clock);
+        return new ConfigurationService(store, boxes, key.organization(), key.key(), clock);
     }
 
     @Bean
@@ -174,8 +178,7 @@ class DirectoryConfiguration {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, DirectoryServerProperties properties,
-            EntryStore entries, FederationService federation, KeyFiles.OrganizationPublicKey key, Clock clock)
-            throws Exception {
+            PublishedBoxes boxes, FederationService federation, Clock clock) throws Exception {
         if (properties.restrictedRead()) {
             LOG.info("Lecture réservée : listes de l'annuaire lisibles des seuls box actives, partenaires et comptes");
         }
@@ -201,8 +204,8 @@ class DirectoryConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .addFilterAfter(new AdminHeaderFilter(), BasicAuthenticationFilter.class)
-                .addFilterAfter(new RestrictedReadFilter(properties.restrictedRead(), entries, federation,
-                        key.organization(), key.key(), clock), AdminHeaderFilter.class)
+                .addFilterAfter(new RestrictedReadFilter(properties.restrictedRead(), boxes, federation, clock),
+                        AdminHeaderFilter.class)
                 .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
                         "default-src 'self'; frame-ancestors 'none'; form-action 'self'")))
                 .build();

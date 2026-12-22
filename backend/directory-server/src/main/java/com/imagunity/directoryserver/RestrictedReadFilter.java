@@ -1,10 +1,7 @@
 package com.imagunity.directoryserver;
 
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.DirectoryException;
-import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedRead;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -51,19 +48,14 @@ final class RestrictedReadFilter extends OncePerRequestFilter {
     }
 
     private final boolean enabled;
-    private final EntryStore entries;
+    private final PublishedBoxes boxes;
     private final FederationService federation;
-    private final String organization;
-    private final HybridPublicKey organizationKey;
     private final Clock clock;
 
-    RestrictedReadFilter(boolean enabled, EntryStore entries, FederationService federation, String organization,
-                         HybridPublicKey organizationKey, Clock clock) {
+    RestrictedReadFilter(boolean enabled, PublishedBoxes boxes, FederationService federation, Clock clock) {
         this.enabled = enabled;
-        this.entries = entries;
+        this.boxes = boxes;
         this.federation = federation;
-        this.organization = organization;
-        this.organizationKey = organizationKey;
         this.clock = clock;
     }
 
@@ -135,16 +127,7 @@ final class RestrictedReadFilter extends OncePerRequestFilter {
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
-        return entries.current(boxId).flatMap(document -> {
-            try {
-                EntryVerifier.Verified verified = new EntryVerifier(organization, organizationKey,
-                        SerialMemory.inMemory(), clock).verify(document);
-                return verified.status() == BoxEntry.Status.ACTIVE ? Optional.of(verified.entry().signingKey())
-                        : Optional.empty();
-            } catch (DirectoryException e) {
-                return Optional.empty();
-            }
-        });
+        return boxes.active(boxId).map(BoxEntry::signingKey);
     }
 
     private static void refuse(HttpServletResponse response, String message) throws IOException {

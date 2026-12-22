@@ -163,10 +163,9 @@ class DirectoryServerTest {
             }
         };
         java.time.Clock clock = java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC);
-        ConfigurationService first = new ConfigurationService(store, new EntryStore(dataSource), "chu-exemple",
-                ORG_KEYS.publicKey(), clock);
-        ConfigurationService second = new ConfigurationService(late, new EntryStore(dataSource), "chu-exemple",
-                ORG_KEYS.publicKey(), clock);
+        PublishedBoxes boxes = new PublishedBoxes(new EntryStore(dataSource), "chu-exemple", ORG_KEYS.publicKey(), clock);
+        ConfigurationService first = new ConfigurationService(store, boxes, "chu-exemple", ORG_KEYS.publicKey(), clock);
+        ConfigurationService second = new ConfigurationService(late, boxes, "chu-exemple", ORG_KEYS.publicKey(), clock);
         first.publish(configuration(sequence, "CT"));
 
         assertThatThrownBy(() -> second.publish(configuration(sequence, "MR")))
