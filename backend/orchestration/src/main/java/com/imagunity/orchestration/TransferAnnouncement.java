@@ -1,8 +1,14 @@
 package com.imagunity.orchestration;
 
+import com.imagunity.domain.exam.DicomUids;
+import com.imagunity.domain.transfer.TransferPart;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Message d'annonce envoyé au destinataire une fois tous les paquets confiés au transport (sans attendre la fin de
@@ -23,6 +29,9 @@ import java.util.UUID;
 public record TransferAnnouncement(UUID transferId, String packageGroupId, String studyInstanceUid,
                                    List<Part> parts, Instant announcedAt) {
 
+    private static final int MAX_PARTS = 9999;
+    private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
+
     public TransferAnnouncement {
         parts = parts == null ? List.of() : List.copyOf(parts);
     }
@@ -30,6 +39,37 @@ public record TransferAnnouncement(UUID transferId, String packageGroupId, Strin
     /** Annonce sans date d'émission. */
     public TransferAnnouncement(UUID transferId, String packageGroupId, String studyInstanceUid, List<Part> parts) {
         this(transferId, packageGroupId, studyInstanceUid, parts, null);
+    }
+
+    /** Paquets d'un transfert tels que l'émetteur les annonce. */
+    static List<Part> partsOf(List<TransferPart> parts) {
+        return parts.stream().map(p -> new Part(p.index(), p.count(), p.file().getFileName().toString(), p.size(),
+                p.sha256())).toList();
+    }
+
+    /** Ce qui rend l'annonce irrecevable (elle vient d'un partenaire, donc pas fiable) ; vide si elle est correcte. */
+    Optional<String> problem() {
+        if (transferId == null || !PacketName.isGroupId(packageGroupId)) {
+            return Optional.of("identifiants");
+        }
+        if (!DicomUids.isValid(studyInstanceUid)) {
+            return Optional.of("Study Instance UID");
+        }
+        int count = parts.size();
+        if (count == 0 || count > MAX_PARTS) {
+            return Optional.of("nombre de paquets");
+        }
+        Set<Integer> indexes = new HashSet<>();
+        for (Part part : parts) {
+            boolean ok = part.count() == count && part.index() >= 1 && part.index() <= count
+                    && indexes.add(part.index())
+                    && PacketName.matches(part.fileName(), packageGroupId, part.index(), count)
+                    && part.size() > 0 && part.sha256() != null && SHA256.matcher(part.sha256()).matches();
+            if (!ok) {
+                return Optional.of("paquet " + part.index());
+            }
+        }
+        return Optional.empty();
     }
 
     /**

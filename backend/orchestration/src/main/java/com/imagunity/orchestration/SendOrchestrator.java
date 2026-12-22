@@ -459,10 +459,7 @@ public final class SendOrchestrator {
         if (peer.isEmpty()) {
             return;
         }
-        List<TransferAnnouncement.Part> parts = transfers.parts(transfer.id()).stream()
-                .map(p -> new TransferAnnouncement.Part(p.index(), p.count(), p.file().getFileName().toString(),
-                        p.size(), p.sha256()))
-                .toList();
+        List<TransferAnnouncement.Part> parts = TransferAnnouncement.partsOf(transfers.parts(transfer.id()));
         TransferAnnouncement announcement = new TransferAnnouncement(transfer.id(), transfer.packageGroupId(),
                 transfer.studyInstanceUid(), parts, clock.instant());
         try {
@@ -560,10 +557,7 @@ public final class SendOrchestrator {
             LOG.log(Level.INFO, "Accusé du transfert {0} ignoré : transfert {1}", transfer.id(), transfer.state());
             return;
         }
-        List<TransferAnnouncement.Part> parts = transfers.parts(transfer.id()).stream()
-                .map(p -> new TransferAnnouncement.Part(p.index(), p.count(), p.file().getFileName().toString(),
-                        p.size(), p.sha256()))
-                .toList();
+        List<TransferAnnouncement.Part> parts = TransferAnnouncement.partsOf(transfers.parts(transfer.id()));
         if (!transfer.packageGroupId().equals(ack.packageGroupId())
                 || !TransferMessages.partsDigest(transfer.packageGroupId(), parts).equals(ack.partsDigest())) {
             fail(transfer, "Accusé du destinataire incohérent : paquets différents de ceux envoyés");

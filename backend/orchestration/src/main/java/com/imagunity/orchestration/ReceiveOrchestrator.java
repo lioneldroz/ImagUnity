@@ -1,7 +1,5 @@
 package com.imagunity.orchestration;
 
-import com.imagunity.directory.SealedFiles;
-import com.imagunity.domain.exam.DicomUids;
 import com.imagunity.domain.exam.StudyRestorer;
 import com.imagunity.domain.inbound.InboundFile;
 import com.imagunity.domain.inbound.InboundRepository;
@@ -22,15 +20,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Orchestrateur côté destinataire : reçoit les paquets d'un partenaire, les vérifie et restitue
@@ -65,10 +59,6 @@ import java.util.regex.Pattern;
 public final class ReceiveOrchestrator {
 
     private static final System.Logger LOG = System.getLogger(ReceiveOrchestrator.class.getName());
-    private static final String UUID_REGEX = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-    static final Pattern FILE_NAME = Pattern.compile("(" + UUID_REGEX + ")-([1-9][0-9]{0,3})-of-([1-9][0-9]{0,3})\\.tar\\.zst(\\.iu1)?");
-    private static final Pattern GROUP_ID = Pattern.compile(UUID_REGEX);
-    private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 
     private final InboundRepository inbound;
     private final PeerRepository peers;
@@ -170,7 +160,7 @@ public final class ReceiveOrchestrator {
         if (refused(peer.get())) {
             return;
         }
-        if (!FILE_NAME.matcher(offered.fileName()).matches()) {
+        if (!PacketName.isValid(offered.fileName())) {
             LOG.log(Level.WARNING, "Fichier de {0} au nom non conforme : ignoré", peer.get().name());
             return;
         }
@@ -192,7 +182,7 @@ public final class ReceiveOrchestrator {
             }
             return;
         }
-        if (inbound.findTransferByGroup(peer.get().name(), groupOf(offered.fileName()))
+        if (inbound.findTransferByGroup(peer.get().name(), PacketName.groupOf(offered.fileName()))
                 .filter(t -> t.state() == InboundTransfer.State.RESTORED).isPresent()) {
             LOG.log(Level.INFO, "Paquet {0} d''un transfert déjà restitué : ignoré", offered.fileName());
             return;
@@ -220,7 +210,7 @@ public final class ReceiveOrchestrator {
         }
         Path path = received.path() != null ? received.path() : file.get().file();
         inbound.saveFile(file.get().downloaded(path, clock.instant()));
-        tryComplete(file.get().peerName(), groupOf(file.get().fileName()));
+        tryComplete(file.get().peerName(), PacketName.groupOf(file.get().fileName()));
         discardIfAlreadyRestored(file.get());
     }
 
@@ -234,7 +224,7 @@ public final class ReceiveOrchestrator {
      */
     private void discardIfAlreadyRestored(InboundFile received) {
         Optional<InboundTransfer> transfer = inbound.findTransferByGroup(received.peerName(),
-                groupOf(received.fileName()));
+                PacketName.groupOf(received.fileName()));
         if (transfer.isEmpty()) {
             return;
         }
@@ -282,7 +272,7 @@ public final class ReceiveOrchestrator {
         if (otherCopy) {
             return;
         }
-        inbound.findTransferByGroup(file.peerName(), groupOf(file.fileName()))
+        inbound.findTransferByGroup(file.peerName(), PacketName.groupOf(file.fileName()))
                 .filter(t -> t.state() == InboundTransfer.State.ANNOUNCED)
                 .ifPresent(t -> fail(t, reason));
     }
@@ -305,7 +295,7 @@ public final class ReceiveOrchestrator {
             return;
         }
         TransferAnnouncement a = announcement.get();
-        Optional<String> invalid = validate(a);
+        Optional<String> invalid = a.problem();
         if (invalid.isPresent()) {
             LOG.log(Level.WARNING, "Annonce de {0} invalide ({1}) : ignorée", peer.get().name(), invalid.get());
             return;
@@ -342,33 +332,6 @@ public final class ReceiveOrchestrator {
         return messages.decodeAnnouncement(known.announcement())
                 .map(stored -> Objects.equals(stored.announcedAt(), received.announcedAt()))
                 .orElse(false);
-    }
-
-    static Optional<String> validate(TransferAnnouncement a) {
-        if (a.transferId() == null || a.packageGroupId() == null || !GROUP_ID.matcher(a.packageGroupId()).matches()) {
-            return Optional.of("identifiants");
-        }
-        if (!DicomUids.isValid(a.studyInstanceUid())) {
-            return Optional.of("Study Instance UID");
-        }
-        int n = a.parts().size();
-        if (n == 0 || n > 9999) {
-            return Optional.of("nombre de paquets");
-        }
-        Set<Integer> indexes = new HashSet<>();
-        for (TransferAnnouncement.Part p : a.parts()) {
-            boolean ok = p.count() == n && p.index() >= 1 && p.index() <= n && indexes.add(p.index())
-                    && isPartName(a.packageGroupId() + "-" + p.index() + "-of-" + n + ".tar.zst", p.fileName())
-                    && p.size() > 0 && p.sha256() != null && SHA256.matcher(p.sha256()).matches();
-            if (!ok) {
-                return Optional.of("paquet " + p.index());
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static boolean isPartName(String expected, String fileName) {
-        return expected.equals(fileName) || (expected + SealedFiles.EXTENSION).equals(fileName);
     }
 
     // --- Restitution ---
@@ -544,10 +507,5 @@ public final class ReceiveOrchestrator {
                 LocalFiles.delete(file.file());
             }
         }
-    }
-
-    private static String groupOf(String fileName) {
-        Matcher m = FILE_NAME.matcher(fileName);
-        return m.matches() ? m.group(1) : "";
     }
 }

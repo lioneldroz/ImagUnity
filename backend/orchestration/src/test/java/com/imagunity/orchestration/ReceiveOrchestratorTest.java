@@ -438,7 +438,7 @@ class ReceiveOrchestratorTest {
         orchestrator.onTransportEvent(new TransportEvent.MessageReceived(SENDER, "bonjour"));
 
         assertThat(inbound.transfers).isEmpty();
-        assertThat(ReceiveOrchestrator.validate(good)).isEmpty();
+        assertThat(good.problem()).isEmpty();
     }
 
     @Test
