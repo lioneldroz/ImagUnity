@@ -4,20 +4,10 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.SignedRead;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.FileAttribute;
-import java.nio.file.attribute.PosixFilePermissions;
-import java.security.SecureRandom;
 import java.time.Clock;
-import java.util.Base64;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -25,46 +15,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
-import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.crypto.factory.PasswordEncoderFactories;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
-import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
-import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.util.UrlPathHelper;
 
-/**
- * Clé de l'organisation, service de publication et accès.
- *
- * <p>Lecture libre par défaut : les entrées sont signées et ne contiennent que des clés publiques, des noms et des
- * adresses de transport. Lecture réservée sur option ({@link RestrictedReadFilter}). Dépôt réservé au compte du responsable (HTTP Basic, sans session ; client en ligne de commande, d'où
- * l'absence de jeton CSRF).
- */
+/** Clé de l'organisation, services et tâche périodique. */
 @Configuration(proxyBeanMethods = false)
 class DirectoryConfiguration {
-
-    /** Requêtes de l'interface qui modifient ou calculent : en-tête {@link #ADMIN_HEADER} exigé. */
-    static final class AdminHeaderFilter extends OncePerRequestFilter {
-        @Override
-        protected void doFilterInternal(HttpServletRequest request,
-                                        HttpServletResponse response,
-                                        FilterChain chain)
-                throws ServletException, IOException {
-            // Chemin décodé, comme pour le routage : « /admin/%61pi/… » ne doit pas échapper à la vérification.
-            String path = new UrlPathHelper().getPathWithinApplication(request);
-            if (path.startsWith("/admin/api/") && !"GET".equals(request.getMethod())
-                    && !"1".equals(request.getHeader(ADMIN_HEADER))) {
-                response.sendError(403, "En-tête " + ADMIN_HEADER + " manquant");
-                return;
-            }
-            chain.doFilter(request, response);
-        }
-    }
 
     private static final Logger LOG = LoggerFactory.getLogger(DirectoryConfiguration.class);
 
@@ -160,92 +114,5 @@ class DirectoryConfiguration {
             }
         }, 10, properties.partnerSyncInterval().toSeconds(), TimeUnit.SECONDS);
         return executor;
-    }
-
-    /** En-tête exigé sur les requêtes de l'interface : un autre site ne peut pas le poser (anti-CSRF). */
-    static final String ADMIN_HEADER = "X-ImagUnity-Admin";
-
-    @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, DirectoryServerProperties properties,
-            PublishedBoxes boxes, FederationService federation, Clock clock) throws Exception {
-        if (properties.restrictedRead()) {
-            LOG.info("Lecture réservée : listes de l'annuaire lisibles des seuls box actives, partenaires et comptes");
-        }
-        return http
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/directory/v1/entries").hasRole("PUBLISHER")
-                        .requestMatchers(HttpMethod.POST, "/directory/v1/configurations").hasRole("PUBLISHER")
-                        .requestMatchers(HttpMethod.POST, "/directory/v1/recognitions").hasRole("PUBLISHER")
-                        .requestMatchers(HttpMethod.POST, "/directory/v1/test-requests").hasRole("PUBLISHER")
-                        // Comptes rendus : signés par la box, vérifiés par le service ; sans compte.
-                        .requestMatchers(HttpMethod.POST, "/directory/v1/configurations/reports").permitAll()
-                        // Demandes d'enrôlement : déposées par les box (sans compte), lues par le responsable.
-                        .requestMatchers(HttpMethod.POST, "/directory/v1/enrollment-requests").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/directory/v1/enrollment-requests").hasRole("PUBLISHER")
-                        .requestMatchers(HttpMethod.GET, "/directory/v1/configurations/reports/*").hasRole("PUBLISHER")
-                        .requestMatchers(HttpMethod.DELETE, "/directory/v1/enrollment-requests/*").hasRole("PUBLISHER")
-                        .requestMatchers("/admin", "/admin/", "/admin/**").hasRole("PUBLISHER")
-                        .requestMatchers(HttpMethod.GET, "/directory/v1/**", "/actuator/health",
-                                "/actuator/health/**").permitAll()
-                        .requestMatchers("/error").permitAll()
-                        .anyRequest().denyAll())
-                .httpBasic(basic -> basic.realmName("ImagUnity annuaire"))
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.disable())
-                .addFilterAfter(new AdminHeaderFilter(), BasicAuthenticationFilter.class)
-                .addFilterAfter(new RestrictedReadFilter(properties.restrictedRead(), boxes, federation, clock),
-                        AdminHeaderFilter.class)
-                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
-                        "default-src 'self'; frame-ancestors 'none'; form-action 'self'")))
-                .build();
-    }
-
-    @Bean
-    PasswordEncoder passwordEncoder() {
-        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
-    }
-
-    /** Écrit le mot de passe dans un fichier lisible du seul propriétaire. */
-    static void writeOwnerOnly(Path file, String password) {
-        try {
-            Path parent = file.toAbsolutePath().getParent();
-            Files.createDirectories(parent);
-            FileAttribute<?>[] attributes = parent.getFileSystem().supportedFileAttributeViews()
-                    .contains("posix") ? new FileAttribute<?>[] {
-                    PosixFilePermissions.asFileAttribute(
-                            PosixFilePermissions.fromString("rw-------"))}
-                    : new FileAttribute<?>[0];
-            Path temp = Files.createTempFile(parent, ".mot-de-passe", ".tmp", attributes);
-            Files.writeString(temp, password + System.lineSeparator());
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Mot de passe de dépôt généré : écriture de " + file
-                    + " impossible", e);
-        }
-    }
-
-    @Bean
-    UserDetailsService publisher(DirectoryServerProperties properties, PasswordEncoder encoder) {
-        String password = properties.publisherPassword();
-        if (password == null || password.isBlank()) {
-            byte[] bytes = new byte[18];
-            new SecureRandom().nextBytes(bytes);
-            password = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-            Path file = properties.generatedPasswordFile();
-            writeOwnerOnly(file, password);
-            LOG.warn("Aucun mot de passe de dépôt configuré (IMAGUNITY_DIRECTORY_PUBLISHER_PASSWORD) : mot de passe "
-                    + "généré pour ce démarrage, compte « {} », écrit dans {} (lisible du seul compte du service)",
-                    properties.publisherUser(), file.toAbsolutePath());
-        }
-        String stored = password.startsWith("{") ? password : encoder.encode(password);
-        InMemoryUserDetailsManager users = new InMemoryUserDetailsManager(User.withUsername(properties.publisherUser())
-                .password(stored).roles("PUBLISHER").build());
-        String reader = properties.readerPassword();
-        if (reader != null && !reader.isBlank()) {
-            users.createUser(User.withUsername(properties.readerUser()).password(reader.startsWith("{") ? reader
-                    : encoder.encode(reader)).roles("READER").build());
-        }
-        return users;
     }
 }

@@ -244,6 +244,7 @@ class DirectoryServerTest {
     @Test
     void configurationChecks() throws Exception {
         DirectoryConfiguration configuration = new DirectoryConfiguration();
+        SecurityConfiguration security = new SecurityConfiguration();
         var encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
         assertThatThrownBy(() -> configuration.organizationKey(settings("p", null, null, null)))
@@ -263,18 +264,18 @@ class DirectoryServerTest {
         assertThat(configuration.organizationKey(with.apply(" " + code.toLowerCase().replace("-", " ") + " "))
                 .organization()).as("mise en forme indifférente").isEqualTo("chu-exemple");
         java.nio.file.Path file = dir.resolve("depot/mot-de-passe.txt");
-        String generated = configuration.publisher(settings("", file, null, null), encoder)
+        String generated = security.publisher(settings("", file, null, null), encoder)
                 .loadUserByUsername("r").getPassword();
         assertThat(generated).startsWith("{bcrypt}");
         assertThat(encoder.matches(java.nio.file.Files.readString(file).strip(), generated)).isTrue();
         assertThat(java.nio.file.Files.getPosixFilePermissions(file)).hasSize(2);
         java.nio.file.Files.createDirectories(dir.resolve("bloque"));
-        assertThatThrownBy(() -> DirectoryConfiguration.writeOwnerOnly(dir.resolve("bloque"), "x"))
+        assertThatThrownBy(() -> security.publisher(settings("", dir.resolve("bloque"), null, null), encoder))
                 .isInstanceOf(java.io.UncheckedIOException.class);
         String hash = encoder.encode("x");
-        assertThat(configuration.publisher(settings(hash, null, null, null), encoder)
+        assertThat(security.publisher(settings(hash, null, null, null), encoder)
                 .loadUserByUsername("r").getPassword()).isEqualTo(hash);
-        assertThat(configuration.publisher(settings(null, dir.resolve("p.txt"), null, null),
+        assertThat(security.publisher(settings(null, dir.resolve("p.txt"), null, null),
                 encoder).loadUserByUsername("r")).isNotNull();
     }
 
