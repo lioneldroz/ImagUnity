@@ -213,4 +213,19 @@ class KeyFilesTest {
         assertThatThrownBy(() -> KeyFiles.reprotect(signing, PHRASE, next)).hasMessageContaining("incorrecte");
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(signing))).isEqualTo("rw-------");
     }
+
+    @Test
+    void theOrganizationKeyIsPinnedByItsConfirmedCode() throws Exception {
+        HybridPublicKey key = HybridKeyPair.generate().publicKey();
+        Path file = java.nio.file.Files.createTempDirectory("cle").resolve("organisation.pub.json");
+        KeyFiles.writeOrganizationPublic(file, "chu-exemple", key);
+
+        assertThat(KeyFiles.readPinnedOrganization(file, " " + key.shortCode().toLowerCase() + " ", "CODE")
+                .organization()).isEqualTo("chu-exemple");
+        for (String wrong : new String[] {null, "", HybridKeyPair.generate().publicKey().shortCode()}) {
+            assertThatThrownBy(() -> KeyFiles.readPinnedOrganization(file, wrong, "LE_REGLAGE"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining(key.shortCode())
+                    .hasMessageContaining("LE_REGLAGE").hasMessageContaining("chu-exemple");
+        }
+    }
 }

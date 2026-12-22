@@ -25,9 +25,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
-import java.util.Base64;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -64,14 +64,10 @@ class DirectoryConfiguration {
             throw new IllegalStateException("Annuaire obligatoire : indiquer son service et la clé du responsable "
                     + "(IMAGUNITY_DIRECTORY_URL, IMAGUNITY_DIRECTORY_ORGANIZATION_KEY)");
         }
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(properties.organizationKey());
-        String actual = key.key().shortCode();
-        if (!key.key().hasShortCode(properties.organizationCode())) {
-            throw new IllegalStateException("Empreinte du responsable non confirmée : la clé installée a l'empreinte "
-                    + actual + " ; après l'avoir vérifiée hors bande avec le responsable, la recopier dans "
-                    + "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE");
-        }
-        LOG.info("Annuaire de l'organisation « {} » : clé du responsable épinglée ({})", key.organization(), actual);
+        KeyFiles.OrganizationPublicKey key = KeyFiles.readPinnedOrganization(properties.organizationKey(),
+                properties.organizationCode(), "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE");
+        LOG.info("Annuaire de l'organisation « {} » : clé du responsable épinglée ({})", key.organization(),
+                key.key().shortCode());
         return key;
     }
 

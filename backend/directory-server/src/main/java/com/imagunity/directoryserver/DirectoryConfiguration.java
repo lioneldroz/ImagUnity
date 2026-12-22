@@ -48,17 +48,11 @@ class DirectoryConfiguration {
             throw new IllegalStateException("Clé publique de l'organisation non configurée "
                     + "(IMAGUNITY_DIRECTORY_ORGANIZATION_KEY)");
         }
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(properties.organizationKey());
-        // Clé épinglée, comme au relais et dans les box : un fichier remplacé en chemin, ou celui d'une autre
-        // organisation, se voit dès le démarrage au lieu de faire refuser chaque dépôt.
-        String actual = key.key().shortCode();
-        if (!key.key().hasShortCode(properties.organizationCode())) {
-            throw new IllegalStateException("Empreinte du responsable non confirmée : la clé installée ("
-                    + properties.organizationKey() + ", organisation « " + key.organization() + " ») a l'empreinte "
-                    + actual + " ; après l'avoir vérifiée hors bande avec le responsable, la recopier dans "
-                    + "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE (site central : EMPREINTE_RESPONSABLE)");
-        }
-        LOG.info("Annuaire de l'organisation « {} » : clé du responsable épinglée ({})", key.organization(), actual);
+        KeyFiles.OrganizationPublicKey key = KeyFiles.readPinnedOrganization(properties.organizationKey(),
+                properties.organizationCode(), "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE "
+                        + "(site central : EMPREINTE_RESPONSABLE)");
+        LOG.info("Annuaire de l'organisation « {} » : clé du responsable épinglée ({})", key.organization(),
+                key.key().shortCode());
         return key;
     }
 

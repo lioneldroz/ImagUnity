@@ -293,6 +293,25 @@ public final class KeyFiles {
     }
 
     /**
+     * Clé du responsable, épinglée : son empreinte doit être celle confirmée hors bande. Un fichier remplacé en chemin,
+     * ou celui d'une autre organisation, se voit dès le démarrage.
+     *
+     * @param code     empreinte courte confirmée
+     * @param variable réglage où la recopier, pour le message
+     * @throws IllegalStateException si l'empreinte n'est pas celle de la clé installée
+     */
+    public static OrganizationPublicKey readPinnedOrganization(Path file, String code, String variable)
+            throws IOException {
+        OrganizationPublicKey key = readOrganizationPublic(file);
+        if (!key.key().hasShortCode(code)) {
+            throw new IllegalStateException("Empreinte du responsable non confirmée : la clé installée (" + file
+                    + ", organisation « " + key.organization() + " ») a l'empreinte " + key.key().shortCode()
+                    + " ; après l'avoir vérifiée hors bande avec le responsable, la recopier dans " + variable);
+        }
+        return key;
+    }
+
+    /**
      * Clé publique d'organisation lue depuis le contenu d'un fichier {@code .pub.json} (collé dans l'interface locale).
      *
      * @throws DirectoryException ou IllegalArgumentException si le contenu est illisible ou invalide

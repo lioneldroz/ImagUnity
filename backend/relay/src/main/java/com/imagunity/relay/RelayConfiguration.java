@@ -47,14 +47,11 @@ class RelayConfiguration {
             throw new IllegalStateException("Relais sans annuaire : IMAGUNITY_RELAY_DIRECTORY_URL et "
                     + "IMAGUNITY_RELAY_ORGANIZATION_KEY sont requis");
         }
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(directory.organizationKey());
-        String actual = key.key().shortCode();
-        if (!key.key().hasShortCode(directory.organizationCode())) {
-            throw new IllegalStateException("Empreinte du responsable non confirmée : la clé installée a l'empreinte "
-                    + actual + " ; après l'avoir vérifiée hors bande, la recopier dans IMAGUNITY_RELAY_ORGANIZATION_CODE");
-        }
+        KeyFiles.OrganizationPublicKey key = KeyFiles.readPinnedOrganization(directory.organizationKey(),
+                directory.organizationCode(), "IMAGUNITY_RELAY_ORGANIZATION_CODE "
+                        + "(site central : EMPREINTE_RESPONSABLE)");
         LOG.log(Level.INFO, "Relais de l''organisation « {0} » : clé du responsable épinglée ({1})",
-                key.organization(), actual);
+                key.organization(), key.key().shortCode());
         return key;
     }
 
