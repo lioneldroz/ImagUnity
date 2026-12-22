@@ -2,7 +2,6 @@ package com.imagunity.relay.access;
 
 import static com.imagunity.relay.common.Times.utc;
 
-import com.imagunity.protocol.ReplayGuard;
 import com.imagunity.protocol.SignedRequest;
 import java.time.Clock;
 import java.time.Duration;
@@ -13,19 +12,21 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Anti-rejeu partagé par toutes les instances du relais (spécification § 6.3, § 6.8) : mêmes règles que
- * {@link ReplayGuard} (horodatage dans la fenêtre, identifiant jamais vu dans la fenêtre), mais les identifiants vus
- * sont en base. L'insertion échoue si l'identifiant existe déjà, quelle que soit l'instance qui l'a vu : le refus ne
- * dépend pas du chemin pris par la requête rejouée.
+ * Anti-rejeu partagé par toutes les instances du relais (spécification § 6.3, § 6.8) : horodatage dans la fenêtre,
+ * identifiant jamais vu dans la fenêtre. Les identifiants vus sont en base : l'insertion échoue si l'identifiant existe
+ * déjà, quelle que soit l'instance qui l'a vu, et le refus ne dépend pas du chemin pris par la requête rejouée.
  */
 public final class ReplayStore {
+
+    /** Écart admis entre l'horodatage d'une requête et l'horloge du relais, et durée de garde des identifiants. */
+    private static final Duration WINDOW = Duration.ofMinutes(5);
 
     private final JdbcClient jdbc;
     private final Clock clock;
     private final Duration window;
 
     public ReplayStore(DataSource dataSource, Clock clock) {
-        this(dataSource, clock, ReplayGuard.WINDOW);
+        this(dataSource, clock, WINDOW);
     }
 
     ReplayStore(DataSource dataSource, Clock clock, Duration window) {

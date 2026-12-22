@@ -486,7 +486,6 @@ Chaque étape se termine par des tests automatiques, un essai réel sur la pile 
 | Classe | Rôle | § |
 |---|---|---|
 | `SignedRequest` | Chaîne canonique, signature de capacité (Ed25519) et de dépôt (Ed25519 + ML-DSA-65, forme `<ed25519>.<mlDsa65>` en base64url), en-têtes `IU-*` | 6.3 |
-| `ReplayGuard` | Fenêtre de 5 minutes, identifiants de requête déjà vus, mémoire bornée (au-delà, refus plutôt qu'oubli) | 6.3 |
 | `ChunkLayout`, `Chunks` | Tailles de morceau admises, remplissage par des zéros, empreintes ; réassemblage dans n'importe quel ordre, avec vérification de l'empreinte et du remplissage de chaque morceau | 5 |
 | `FileDescription` | Description de fichier, validée à la lecture (suite, identifiants, découpage, ordre des morceaux, adresses de relais, clés de retrait) | 7 |
 | `MessageEnvelope` | Enveloppe chiffrée pour le destinataire, contenu complété aux paliers de 4, 16 et 64 Kio | 8.3, 8.4 |

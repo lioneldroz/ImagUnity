@@ -7,10 +7,7 @@ import com.imagunity.directory.HybridKeyPair;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
-import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import org.junit.jupiter.api.Test;
 
 class SignedRequestTest {
@@ -81,55 +78,5 @@ class SignedRequestTest {
                 .hasMessageContaining("Horodatage");
         assertThatThrownBy(() -> SignedRequest.received("GET", "/x", null, id, BODY))
                 .hasMessageContaining("Horodatage");
-    }
-
-    @Test
-    void replayedOrOutOfWindowRequestsAreRefused() {
-        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        ReplayGuard guard = new ReplayGuard(clock);
-        SignedRequest request = SignedRequest.of("GET", "/x", BODY, NOW);
-
-        assertThat(guard.admit(request)).isEmpty();
-        assertThat(guard.admit(request)).contains("requête rejouée");
-        assertThat(guard.admit(SignedRequest.of("GET", "/x", BODY, NOW.minus(Duration.ofMinutes(6)))))
-                .hasValueSatisfying(r -> assertThat(r).contains("horodatage"));
-        assertThat(guard.admit(SignedRequest.of("GET", "/x", BODY, NOW.plus(Duration.ofMinutes(6))))).isPresent();
-        assertThat(guard.admit(SignedRequest.of("GET", "/x", BODY, NOW.plus(Duration.ofMinutes(4))))).isEmpty();
-        // Horodatage extrême : « maintenant - horodatage » déborderait (Math.abs(Long.MIN_VALUE) < 0).
-        long extreme = NOW.getEpochSecond() + Long.MIN_VALUE;
-        assertThat(guard.admit(new SignedRequest("GET", "/x", extreme, "AAECAwQFBgcICQoLDA0ODw",
-                Codec.sha256Hex(BODY)))).as("horodatage extrême refusé").isPresent();
-        assertThat(guard.admit(new SignedRequest("GET", "/x", Long.MAX_VALUE, "AAECAwQFBgcICQoLDA0OEA",
-                Codec.sha256Hex(BODY)))).isPresent();
-    }
-
-    @Test
-    void replayMemoryIsBoundedAndForgetsExpiredRequests() {
-        Instant[] now = {NOW};
-        Clock clock = new Clock() {
-            @Override
-            public java.time.ZoneId getZone() {
-                return ZoneOffset.UTC;
-            }
-
-            @Override
-            public Clock withZone(java.time.ZoneId zone) {
-                return this;
-            }
-
-            @Override
-            public Instant instant() {
-                return now[0];
-            }
-        };
-        ReplayGuard guard = new ReplayGuard(clock, Duration.ofMinutes(5), 2);
-        SignedRequest first = SignedRequest.of("GET", "/x", BODY, NOW);
-        assertThat(guard.admit(first)).isEmpty();
-        assertThat(guard.admit(SignedRequest.of("GET", "/x", BODY, NOW))).isEmpty();
-        assertThat(guard.admit(SignedRequest.of("GET", "/x", BODY, NOW))).contains("trop de requêtes récentes, réessayer plus tard");
-
-        now[0] = NOW.plus(Duration.ofMinutes(11));
-        assertThat(guard.admit(SignedRequest.of("GET", "/x", BODY, now[0]))).as("mémoire libérée").isEmpty();
-        assertThat(clock.withZone(ZoneOffset.UTC).getZone()).isEqualTo(ZoneOffset.UTC);
     }
 }
