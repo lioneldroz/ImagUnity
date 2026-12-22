@@ -165,12 +165,27 @@ public final class SendOrchestrator {
                 .orElseThrow(() -> new NoSuchElementException("Transfert inconnu : " + id));
         boolean unacknowledged = transfer.state() == TransferState.ANNOUNCED && announcedBefore != null
                 && transfer.updatedAt().isBefore(announcedBefore);
+        List<TransferPart> parts = transfers.parts(id);
+        requireRetryable(transfer, parts, unacknowledged);
+        if (unacknowledged) {
+            transfer = transfer.failed("Accusé du destinataire jamais reçu : relancé", clock.instant());
+            transfers.update(transfer);
+        }
+        parts.forEach(p -> transfers.updatePart(p.reset()));
+        Transfer packaged = transfer.moveTo(TransferState.PACKAGED, clock.instant());
+        transfers.update(packaged);
+        LOG.log(Level.INFO, "Transfert {0} relancé vers {1}", id, transfer.destination());
+        sender.hand(packaged);
+        return transfers.find(id).orElseThrow();
+    }
+
+    /** @throws RetryRefusedException si le transfert ne peut pas être relancé, avec le motif pour l'opérateur */
+    private void requireRetryable(Transfer transfer, List<TransferPart> parts, boolean unacknowledged) {
         if (transfer.state() != TransferState.FAILED && !unacknowledged) {
             throw new RetryRefusedException(transfer.state() == TransferState.ANNOUNCED
                     ? "Transfert annoncé : il ne se relance qu'une fois son accusé en retard"
                     : "Seul un transfert en échec peut être relancé (état : " + transfer.state() + ")");
         }
-        List<TransferPart> parts = transfers.parts(id);
         if (transfer.packageGroupId() == null || parts.isEmpty()) {
             throw new RetryRefusedException("Échec avant l'empaquetage : renvoyer l'étude depuis le PACS");
         }
@@ -184,16 +199,6 @@ public final class SendOrchestrator {
             throw new RetryRefusedException("Des images de ce transfert ont été envoyées depuis dans une autre "
                     + "version, que la relance remplacerait par l'ancienne : renvoyer l'étude depuis le PACS");
         }
-        if (unacknowledged) {
-            transfer = transfer.failed("Accusé du destinataire jamais reçu : relancé", clock.instant());
-            transfers.update(transfer);
-        }
-        parts.forEach(p -> transfers.updatePart(p.reset()));
-        Transfer packaged = transfer.moveTo(TransferState.PACKAGED, clock.instant());
-        transfers.update(packaged);
-        LOG.log(Level.INFO, "Transfert {0} relancé vers {1}", id, transfer.destination());
-        sender.hand(packaged);
-        return transfers.find(id).orElseThrow();
     }
 
     /** Vrai si un transfert plus récent a empaqueté une autre version (ou une version inconnue) d'une instance. */
