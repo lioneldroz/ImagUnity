@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -12,7 +14,9 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class StudyAssemblerTest {
 
@@ -42,7 +46,8 @@ class StudyAssemblerTest {
 
     private final TestClock clock = new TestClock();
     private final List<ReceivedStudy> completed = new ArrayList<>();
-    private final StudyAssembler assembler = new StudyAssembler(clock, Duration.ofSeconds(30), completed::add);
+    private final StudyAssembler assembler = new StudyAssembler(clock, Duration.ofSeconds(30),
+            TestListener.to(completed::add));
 
     private static ReceivedInstance instance(String sop, String series) {
         return new ReceivedInstance("1.2.840.10008.5.1.4.1.1.2", sop, series, "1.2.840.10008.1.2.1",
@@ -117,5 +122,62 @@ class StudyAssemblerTest {
         failing.flushIdle();
 
         assertThat(seen).containsExactlyInAnyOrder("1.1", "1.2");
+    }
+
+    @TempDir
+    Path dir;
+
+    private ReceivedInstance onDisk(String sop, long size) throws IOException {
+        Path file = dir.resolve(sop + ".dcm");
+        Files.writeString(file, "x");
+        return new ReceivedInstance("1.2.840.10008.5.1.4.1.1.2", sop, "1.1.1", "1.2.840.10008.1.2.1", file, size);
+    }
+
+    @Test
+    void aStudyWhoseHandlingFailsIsSignalledAgainWithWhatIsLeft() throws IOException {
+        List<ReceivedStudy> seen = new ArrayList<>();
+        List<CompletableFuture<Void>> results = new ArrayList<>();
+        StudyAssembler retrying = new StudyAssembler(clock, Duration.ofSeconds(30), s -> {
+            seen.add(s);
+            results.add(new CompletableFuture<>());
+            return results.getLast();
+        });
+        ReceivedInstance handled = onDisk("1.1.1.1", 100);
+        retrying.add("IU_TO_B", "box-b", "ORTHANC_A", "1.1", handled);
+        retrying.add("IU_TO_B", "box-b", "ORTHANC_A", "1.1", onDisk("1.1.1.2", 100));
+        retrying.add("IU_TO_B", "box-b", "ORTHANC_A", "1.1", onDisk("1.1.1.3", 100));
+        clock.advance(Duration.ofSeconds(30));
+        retrying.flushIdle();
+        clock.advance(Duration.ofSeconds(60));
+        retrying.flushIdle();
+        assertThat(seen).as("prise en charge en cours : pas de second signalement").hasSize(1);
+
+        // Pendant ce temps : une instance prise en charge (fichier supprimé), une autre reçue de nouveau.
+        Files.delete(handled.file());
+        retrying.add("IU_TO_B", "box-b", "STATION_2", "1.1", onDisk("1.1.1.2", 200));
+        results.getFirst().completeExceptionally(new IllegalStateException("base indisponible"));
+        clock.advance(Duration.ofSeconds(30));
+        retrying.flushIdle();
+
+        assertThat(seen).hasSize(2);
+        assertThat(seen.getLast().instances()).extracting(ReceivedInstance::sopInstanceUid)
+                .containsExactlyInAnyOrder("1.1.1.2", "1.1.1.3");
+        assertThat(seen.getLast().totalSize()).as("version la plus récente gardée").isEqualTo(300);
+        assertThat(seen.getLast().callingAets()).containsExactlyInAnyOrder("ORTHANC_A", "STATION_2");
+
+        results.getLast().complete(null);
+        clock.advance(Duration.ofSeconds(60));
+        retrying.flushIdle();
+        assertThat(seen).as("prise en charge réussie : plus de signalement").hasSize(2);
+    }
+
+    @Test
+    void anInstanceReceivedSinceIsNotReplacedByTheResumedOne() throws IOException {
+        assembler.add("IU_TO_B", "box-b", "ORTHANC_A", "1.1", onDisk("1.1.1.1", 200));
+        assembler.resume("IU_TO_B", "box-b", "1.1", onDisk("1.1.1.1", 100));
+        clock.advance(Duration.ofSeconds(30));
+        assembler.flushIdle();
+
+        assertThat(completed.getFirst().totalSize()).isEqualTo(200);
     }
 }

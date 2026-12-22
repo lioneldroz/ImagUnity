@@ -389,9 +389,14 @@ class SendOrchestratorTest {
         SendOrchestrator fragile = new SendOrchestrator(broken, peers, new StudyPackager(PackagingConfig.defaults()),
                 transport, dir.resolve("outbox"), Runnable::run, clock);
 
-        fragile.submit(study("box-b", 1, 1)); // l'erreur est journalisée, pas propagée
+        ReceivedStudy study = study("box-b", 1, 1);
+        var handled = fragile.submit(study); // l'erreur n'est pas propagée, mais rendue à l'entrée DICOM
 
+        assertThat(handled).as("étude à confier de nouveau").isCompletedExceptionally();
         assertThat(broken.transfers).isEmpty();
+        assertThat(study.instances()).allSatisfy(i -> assertThat(i.file()).as("fichiers gardés").exists());
+        assertThat(orchestrator.submit(study)).as("nouvel essai").isCompleted();
+        assertThat(transfers.only().state()).isEqualTo(TransferState.ANNOUNCED);
     }
 
     // --- Accusé de bout en bout ---
@@ -633,5 +638,40 @@ class SendOrchestratorTest {
         assertThat(transfers.only().state()).isEqualTo(TransferState.FAILED);
         assertThat(transfers.only().errorMessage()).contains("révoquée");
         assertThat(transport.files).isEmpty();
+    }
+
+    // --- Écritures forcées avant les suppressions ---
+
+    @Test
+    void receivedInstancesAreDeletedOnlyOnceTheDatabaseIsOnDisk() throws IOException {
+        ReceivedStudy study = study("box-b", 1, 2);
+        List<TransferState> states = new ArrayList<>();
+        transfers.onSync = () -> {
+            assertThat(study.instances()).allSatisfy(i -> assertThat(i.file()).exists());
+            states.add(transfers.only().state());
+        };
+
+        orchestrator.handleStudy(study);
+
+        assertThat(states).as("forcée une fois l'empaquetage enregistré").containsExactly(TransferState.PACKAGED);
+        assertThat(study.instances()).allSatisfy(i -> assertThat(i.file()).doesNotExist());
+    }
+
+    @Test
+    void receivedInstancesAreKeptWhenTheDatabaseCannotBeForcedToDisk() throws IOException {
+        ReceivedStudy study = study("box-b", 1, 2);
+        transfers.onSync = () -> {
+            throw new IllegalStateException("disque en panne");
+        };
+
+        orchestrator.handleStudy(study);
+
+        assertThat(study.instances()).allSatisfy(i -> assertThat(i.file()).exists());
+        assertThat(transfers.only().state()).as("l'envoi continue").isEqualTo(TransferState.ANNOUNCED);
+
+        transfers.onSync = () -> { };
+        orchestrator.handleStudy(study); // signalée de nouveau au démarrage suivant
+        assertThat(study.instances()).allSatisfy(i -> assertThat(i.file()).doesNotExist());
+        assertThat(transfers.only().state()).as("pas de second envoi").isEqualTo(TransferState.ANNOUNCED);
     }
 }

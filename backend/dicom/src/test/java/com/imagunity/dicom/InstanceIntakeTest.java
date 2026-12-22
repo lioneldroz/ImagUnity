@@ -46,7 +46,7 @@ class InstanceIntakeTest {
     void setUp() throws IOException {
         store = new IncomingStore(storage);
         store.initialize();
-        assembler = new StudyAssembler(Clock.systemUTC(), Duration.ofMinutes(1), study -> { });
+        assembler = new StudyAssembler(Clock.systemUTC(), Duration.ofMinutes(1), TestListener.to(study -> { }));
         intake = new InstanceIntake(store, assembler);
     }
 
@@ -116,6 +116,22 @@ class InstanceIntakeTest {
         assertRefused(central(List.of("box-d", "box-e")), "IU_CENTRAL",
                 TestDatasets.ct(STUDY, SERIES, SOP), null, Status.ProcessingFailure, null);
         assertThat(store.finalPath("IU_CENTRAL", "box-d", STUDY, SERIES, SOP)).doesNotExist();
+        assertThat(assembler.pendingStudies()).isZero();
+    }
+
+    @Test
+    void anInstanceThatCannotBeForcedToDiskIsRefusedAndRemoved() throws Exception {
+        Path target = store.finalPath("IU_TO_B", "box-b", STUDY, SERIES, SOP);
+        // Échec après la mise en place du fichier : il ne doit pas rester, le PACS renverra l'instance.
+        IncomingStore failing = new IncomingStore(storage, path -> {
+            if (path.equals(target.getParent())) {
+                throw new IOException("disque en panne");
+            }
+        });
+        intake = new InstanceIntake(failing, assembler);
+
+        assertRefused(INPUT, "IU_TO_B", TestDatasets.ct(STUDY, SERIES, SOP), null, Status.ProcessingFailure, null);
+        assertThat(target).doesNotExist();
         assertThat(assembler.pendingStudies()).isZero();
     }
 

@@ -22,7 +22,7 @@ class DicomEchoTest {
     void answeringDeviceSucceedsAndRefusalsAreExplained() throws IOException {
         int port = freePort();
         DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", port, storage,
-                Duration.ofMillis(400), 0), s -> { });
+                Duration.ofMillis(400), 0), TestListener.to(s -> { }));
         scp.central(TestInput.of(Set.of("BOX_NORD"), Map.of("PACS_NORD", "box-b")).supplier());
         TestPorts.start(scp);
         try {

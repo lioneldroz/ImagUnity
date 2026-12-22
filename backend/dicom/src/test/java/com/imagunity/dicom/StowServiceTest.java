@@ -54,7 +54,7 @@ class StowServiceTest {
             port = socket.getLocalPort();
         }
         DicomInputConfig config = new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMillis(400), 0);
-        scp = new DicomStoreScp(config, studies::add);
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
         TestPorts.start(scp);
         stow = new StowService(scp);
@@ -128,7 +128,7 @@ class StowServiceTest {
 
         // Premier démarrage : dossier de réception pas encore créé, et l'entrée pas encore ouverte.
         DicomStoreScp fresh = new DicomStoreScp(new DicomInputConfig("127.0.0.1", freePort(),
-                storage.resolve("neuf"), Duration.ofMillis(400), 0), studies::add);
+                storage.resolve("neuf"), Duration.ofMillis(400), 0), TestListener.to(studies::add));
         fresh.central(INPUT.supplier());
         StowService early = new StowService(fresh);
         assertThat(early.store("dicomweb:pacs", "IU_TO_B", null, TYPE, new ByteArrayInputStream(
@@ -240,7 +240,7 @@ class StowServiceTest {
     @Test
     void aReceptionThatWouldFillTheDiskIsStoppedWhileWriting() throws Exception {
         DicomStoreScp tight = new DicomStoreScp(new DicomInputConfig("127.0.0.1", freePort(),
-                storage.resolve("serre"), Duration.ofMillis(400), 1000), studies::add);
+                storage.resolve("serre"), Duration.ofMillis(400), 1000), TestListener.to(studies::add));
         tight.central(INPUT.supplier());
         java.util.concurrent.atomic.AtomicInteger probes = new java.util.concurrent.atomic.AtomicInteger();
         // Assez d'espace au contrôle initial, plus assez pendant l'écriture (autres réceptions en parallèle).
@@ -354,7 +354,7 @@ class StowServiceTest {
                 new ByteArrayInputStream(part10(dataset)), null)).hasMessageContaining("Destination inconnue");
 
         DicomStoreScp full = new DicomStoreScp(new DicomInputConfig("127.0.0.1", freePort(),
-                storage.resolve("plein"), Duration.ofSeconds(1), Long.MAX_VALUE), s -> { });
+                storage.resolve("plein"), Duration.ofSeconds(1), Long.MAX_VALUE), TestListener.to(s -> { }));
         full.central(INPUT.supplier());
         TestPorts.start(full);
         try {
@@ -367,7 +367,7 @@ class StowServiceTest {
         }
 
         DicomStoreScp small = new DicomStoreScp(new DicomInputConfig("127.0.0.1", freePort(),
-                storage.resolve("petit"), Duration.ofSeconds(1), 0), s -> { });
+                storage.resolve("petit"), Duration.ofSeconds(1), 0), TestListener.to(s -> { }));
         small.central(INPUT.supplier());
         small.limits(new DicomStoreScp.Limits(100, 1, Duration.ofSeconds(1), Duration.ofSeconds(1), Set.of()));
         TestPorts.start(small);

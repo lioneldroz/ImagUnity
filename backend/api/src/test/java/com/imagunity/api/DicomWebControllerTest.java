@@ -30,7 +30,7 @@ class DicomWebControllerTest {
     @Test
     void requestsAreHandedToTheStowServiceWithTheAccountAsSource() throws Exception {
         DicomStoreScp scp = new DicomStoreScp(new DicomInputConfig("127.0.0.1", 1, storage, Duration.ofSeconds(1), 0),
-                study -> { });
+                study -> java.util.concurrent.CompletableFuture.completedFuture(null));
         DicomWebController controller = new DicomWebController(Providers.of(StowService.class,
                 new StowService(scp)));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/dicomweb/IU_TO_B/studies");

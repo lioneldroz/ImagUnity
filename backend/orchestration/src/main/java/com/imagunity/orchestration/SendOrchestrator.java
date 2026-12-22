@@ -5,6 +5,7 @@ import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
+import com.imagunity.domain.storage.DurableFiles;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferRepository;
@@ -133,9 +134,15 @@ public final class SendOrchestrator {
         run(this::recover);
     }
 
-    /** Prend en charge une étude complète reçue du PACS local. */
-    public void submit(ReceivedStudy study) {
-        run(() -> handleStudy(study));
+    /**
+     * Prend en charge une étude complète reçue du PACS local.
+     *
+     * @return fin de la prise en charge ; en échec si une erreur inattendue (base indisponible…) l'a interrompue :
+     *         l'étude est alors à confier de nouveau. Un transfert passé en échec, suivi dans la console, n'en est
+     *         pas une.
+     */
+    public CompletableFuture<Void> submit(ReceivedStudy study) {
+        return CompletableFuture.runAsync(() -> handleStudy(study), executor);
     }
 
     /**
@@ -194,7 +201,7 @@ public final class SendOrchestrator {
         if (!leftovers.isEmpty()) {
             LOG.log(Level.INFO, "Étude déjà prise en charge par le transfert {0} : {1} instance(s) déjà empaquetée(s) "
                     + "supprimée(s)", active.getFirst().id(), leftovers.size());
-            deleteIncoming(withInstances(study, leftovers));
+            releaseIncoming(withInstances(study, leftovers));
             if (leftovers.size() == study.instances().size()) {
                 return;
             }
@@ -240,7 +247,7 @@ public final class SendOrchestrator {
         Transfer packaged = transfer.packaged(parts.getFirst().manifest().packageGroupId(), parts.size(),
                 clock.instant());
         transfers.update(packaged);
-        deleteIncoming(study);
+        releaseIncoming(study);
         hand(packaged);
     }
 
@@ -277,8 +284,8 @@ public final class SendOrchestrator {
     }
 
     /**
-     * Remplace un paquet en clair par sa version chiffrée pour le destinataire : le chiffré est enregistré avant que
-     * le clair soit supprimé. Un paquet déjà chiffré (relance) repart tel quel.
+     * Remplace un paquet en clair par sa version chiffrée pour le destinataire : le chiffré, puis son enregistrement,
+     * sont forcés sur le disque avant que le clair soit supprimé. Un paquet déjà chiffré (relance) repart tel quel.
      */
     private TransferPart seal(Peer peer, TransferPart part) throws IOException {
         if (part.file().getFileName().toString().endsWith(SealedFiles.EXTENSION)) {
@@ -288,8 +295,11 @@ public final class SendOrchestrator {
         if (sealed.equals(part.file())) {
             return part;
         }
+        DurableFiles.force(sealed);
+        DurableFiles.force(sealed.toAbsolutePath().getParent());
         TransferPart replaced = part.sealedAs(sealed, Files.size(sealed), ReceiveOrchestrator.sha256(sealed));
         transfers.updatePart(replaced);
+        transfers.sync();
         Files.delete(part.file());
         return replaced;
     }
@@ -495,6 +505,22 @@ public final class SendOrchestrator {
         String reason = sanitize(rawReason);
         transfers.update(transfer.failed(reason, clock.instant()));
         LOG.log(Level.WARNING, "Transfert {0} en échec : {1}", transfer.id(), reason);
+    }
+
+    /**
+     * Supprime les instances reçues, une fois sûr que la base a gardé leur empaquetage : après un arrêt brutal, elle
+     * pourrait sinon l'avoir oublié alors que les instances n'existent plus. Dans le doute, elles sont gardées : au
+     * prochain démarrage, elles seront reconnues comme déjà empaquetées et supprimées.
+     */
+    private void releaseIncoming(ReceivedStudy study) {
+        try {
+            transfers.sync();
+        } catch (RuntimeException e) {
+            LOG.log(Level.ERROR, "Base non forcée sur le disque : instances reçues gardées jusqu'au prochain démarrage",
+                    e);
+            return;
+        }
+        deleteIncoming(study);
     }
 
     /** Supprime les instances reçues (désormais dans les paquets), puis les dossiers devenus vides. */

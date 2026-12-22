@@ -51,7 +51,7 @@ class DicomRoutingTest {
             port = socket.getLocalPort();
         }
         config = new DicomInputConfig("127.0.0.1", port, storage, Duration.ofMillis(400), 0);
-        scp = new DicomStoreScp(config, studies::add);
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
         TestPorts.start(scp);
         pacs = new TestScu("ORTHANC_A", port);
@@ -152,7 +152,7 @@ class DicomRoutingTest {
         scp.stop();
         assertThat(studies).isEmpty();
 
-        scp = new DicomStoreScp(config, studies::add);
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
         TestPorts.start(scp);
 
@@ -164,7 +164,7 @@ class DicomRoutingTest {
         pacs.store("IU_AUTO", List.of(image("2.25.75", "2.25.75.1", "2.25.75.1.1", "MR", "Clinique")));
         scp.stop();
 
-        scp = new DicomStoreScp(config, studies::add);
+        scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(TestInput.of(Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b")).supplier());
         TestPorts.start(scp);
 

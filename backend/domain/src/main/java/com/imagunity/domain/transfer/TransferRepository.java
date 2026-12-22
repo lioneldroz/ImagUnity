@@ -45,6 +45,12 @@ public interface TransferRepository {
     /** Enregistre les instances (SOP Instance UID) empaquetées dans un transfert. */
     void saveInstances(UUID transferId, Set<String> sopInstanceUids);
 
+    /**
+     * Force sur le disque tout ce qui a été enregistré : la base peut différer ses écritures, et perdre les dernières à
+     * un arrêt brutal. À appeler avant de supprimer un fichier que ces enregistrements remplacent.
+     */
+    void sync();
+
     /** Instances empaquetées dans un transfert (vide pour un transfert d'une version antérieure). */
     Set<String> instances(UUID transferId);
 }

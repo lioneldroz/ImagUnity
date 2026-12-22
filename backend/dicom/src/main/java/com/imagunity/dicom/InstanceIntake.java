@@ -121,15 +121,14 @@ final class InstanceIntake {
             Path first = null;
             for (String destination : destinations) {
                 Path target = store.finalPath(calledAet, destination, studyUid, seriesUid, iuid);
-                boolean existed = Files.exists(target);
+                if (!Files.exists(target)) {
+                    created.add(target); // avant le rangement : il peut échouer une fois le fichier en place
+                }
                 if (first == null) {
                     store.commit(temp, target);
                     first = target;
                 } else {
                     store.copy(first, target);
-                }
-                if (!existed) {
-                    created.add(target);
                 }
                 placed.add(new ReceivedInstance(cuid, iuid, seriesUid, tsuid, target, Files.size(target)));
             }
