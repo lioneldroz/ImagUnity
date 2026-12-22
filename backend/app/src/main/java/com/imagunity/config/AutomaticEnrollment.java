@@ -6,8 +6,10 @@ import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentSubmission;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.orchestration.BoxIdentity;
+import com.imagunity.transport.TransportException;
 import com.imagunity.transport.TransportPort;
 import java.time.Clock;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,6 +20,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Une box déjà présente dans l'annuaire, même expirée ou révoquée, n'envoie rien : le renouvellement et la
  * réintégration sont décidés par le responsable.
+ *
+ * <p>Une box sans adresse de contact (aucun relais configuré) n'envoie rien non plus : une fois signée, son entrée la
+ * laisserait injoignable par les autres box, et l'ajout du relais demanderait une nouvelle signature du responsable.
  */
 final class AutomaticEnrollment {
 
@@ -64,8 +69,22 @@ final class AutomaticEnrollment {
         if (directory.entry(identity.boxId()).isPresent()) {
             return false;
         }
+        Map<String, String> addresses;
+        try {
+            addresses = transport.contactAddresses();
+        } catch (TransportException e) {
+            if (progress != null) {
+                progress.failed(clock.instant(), "demande non envoyée, la box n'a pas d'adresse de contact : "
+                        + e.getMessage());
+            }
+            if (!warned) {
+                LOG.warn("Demande d'enrôlement non envoyée, la box n'a pas d'adresse de contact : {}", e.getMessage());
+                warned = true;
+            }
+            return false;
+        }
         EnrollmentSubmission submission = EnrollmentSubmission.of(
-                DirectoryController.enrollmentRequest(identity, transport, displayName, clock), code);
+                DirectoryController.enrollmentRequest(identity, addresses, displayName, clock), code);
         try {
             if (!client.submitEnrollment(submission)) {
                 if (progress != null) {

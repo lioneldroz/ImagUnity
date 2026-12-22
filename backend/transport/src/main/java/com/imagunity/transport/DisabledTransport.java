@@ -10,7 +10,8 @@ import java.util.function.Consumer;
  */
 public final class DisabledTransport implements TransportPort {
 
-    static final String MESSAGE = "Transport désactivé : aucun relais IU-T configuré (IMAGUNITY_IU_RELAY)";
+    static final String MESSAGE = "Transport désactivé : aucun relais IU-T configuré (IMAGUNITY_IU_RELAY ou "
+            + "IMAGUNITY_IU_RELAYS)";
 
     @Override
     public String contactAddress() {

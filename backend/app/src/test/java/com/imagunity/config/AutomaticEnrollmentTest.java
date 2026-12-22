@@ -17,16 +17,22 @@ import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.orchestration.BoxIdentity;
 import com.imagunity.transport.DisabledTransport;
+import com.imagunity.transport.PeerId;
+import com.imagunity.transport.TransportEvent;
+import com.imagunity.transport.TransportPort;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 /** Envoi automatique de la demande d'enrôlement par la box (données synthétiques). */
@@ -65,7 +71,7 @@ class AutomaticEnrollmentTest {
                 Duration.ofSeconds(5));
         com.imagunity.api.EnrollmentProgress progress = new com.imagunity.api.EnrollmentProgress("chu-exemple",
                 ORG_KEYS.publicKey().shortCode(), "http://annuaire", true);
-        AutomaticEnrollment enrollment = new AutomaticEnrollment(directory, client, me, new DisabledTransport(),
+        AutomaticEnrollment enrollment = new AutomaticEnrollment(directory, client, me, new AddressedTransport(),
                 "CHU Exemple — imagerie Nord", code.toLowerCase(), clock, progress);
         try {
             assertThat(progress.view().submittedAt()).as("pas encore envoyée").isNull();
@@ -79,6 +85,7 @@ class AutomaticEnrollmentTest {
             assertThat(sent.provenBy(code)).as("preuve du code jointe").isTrue();
             EnrollmentRequest request = EnrollmentRequest.verify(sent.request());
             assertThat(request.boxId()).isEqualTo(me.boxId());
+            assertThat(request.transport()).isEqualTo(Map.of("iu", AddressedTransport.ADDRESS));
             assertThat(request.displayName()).isEqualTo("CHU Exemple — imagerie Nord");
             assertThat(enrollment.submitIfNeeded()).as("renvoyée tant qu'elle n'est pas enrôlée").isTrue();
 
@@ -106,6 +113,36 @@ class AutomaticEnrollmentTest {
     }
 
     @Test
+    void withoutContactAddressNothingIsSent() throws Exception {
+        List<String> received = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/directory/v1/enrollment-requests", exchange -> {
+            received.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            exchange.sendResponseHeaders(202, -1);
+            exchange.close();
+        });
+        server.start();
+        DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
+                Duration.ofSeconds(5));
+        com.imagunity.api.EnrollmentProgress progress = new com.imagunity.api.EnrollmentProgress("chu-exemple",
+                ORG_KEYS.publicKey().shortCode(), "http://annuaire", true);
+        try {
+            AutomaticEnrollment enrollment = new AutomaticEnrollment(directory, client, me, new DisabledTransport(),
+                    "Box", null, clock, progress);
+            assertThat(enrollment.submitIfNeeded()).isFalse();
+            assertThat(enrollment.submitIfNeeded()).isFalse();
+            assertThat(new AutomaticEnrollment(directory, client, me, new DisabledTransport(), "Box", null, clock)
+                    .submitIfNeeded()).as("sans suivi pour la console").isFalse();
+            assertThat(received).isEmpty();
+            assertThat(progress.view().submittedAt()).isNull();
+            assertThat(progress.view().attemptAt()).isNotNull();
+            assertThat(progress.view().error()).contains("adresse de contact").contains("IMAGUNITY_IU_RELAY");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void withoutCodeTheRequestIsSentPlainAndABadCodePreventsTheStart() throws Exception {
         List<String> received = new CopyOnWriteArrayList<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -118,7 +155,7 @@ class AutomaticEnrollmentTest {
         DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
                 Duration.ofSeconds(5));
         try {
-            assertThat(new AutomaticEnrollment(directory, client, me, new DisabledTransport(), "Box", " ", clock)
+            assertThat(new AutomaticEnrollment(directory, client, me, new AddressedTransport(), "Box", " ", clock)
                     .submitIfNeeded()).isTrue();
             assertThat(EnrollmentSubmission.fromJson(received.getFirst()).code()).isNull();
         } finally {
@@ -138,5 +175,40 @@ class AutomaticEnrollmentTest {
         assertThat(progress.view().codeProvided()).as("code vide : aucun").isFalse();
         assertThat(progress.view().directoryUrl()).isEqualTo("https://annuaire.example");
         assertThat(progress.view().organizationShortCode()).isEqualTo(ORG_KEYS.publicKey().shortCode());
+    }
+
+    /** Transport qui ne sait que donner l'adresse de contact de la box. */
+    private static final class AddressedTransport implements TransportPort {
+        static final String ADDRESS = "iu:adresse-de-test";
+
+        @Override
+        public String contactAddress() {
+            return ADDRESS;
+        }
+
+        @Override
+        public void connect(String contactAddress) {
+        }
+
+        @Override
+        public void sendMessage(PeerId peer, String text) {
+        }
+
+        @Override
+        public long sendFile(PeerId peer, Path file) {
+            return 0;
+        }
+
+        @Override
+        public void receiveFile(long fileId, Path target) {
+        }
+
+        @Override
+        public void addListener(Consumer<TransportEvent> listener) {
+        }
+
+        @Override
+        public void close() {
+        }
     }
 }

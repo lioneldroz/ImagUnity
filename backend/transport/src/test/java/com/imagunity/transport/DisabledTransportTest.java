@@ -12,7 +12,9 @@ class DisabledTransportTest {
     @Test
     void everyOperationFailsExplicitly() {
         PeerId peer = new PeerId(1);
-        assertThatThrownBy(transport::contactAddress).hasMessageContaining("désactivé");
+        assertThatThrownBy(transport::contactAddress).hasMessageContaining("désactivé")
+                .hasMessageContaining("IMAGUNITY_IU_RELAY ").hasMessageContaining("IMAGUNITY_IU_RELAYS");
+        assertThatThrownBy(transport::contactAddresses).isInstanceOf(TransportException.class);
         assertThatThrownBy(() -> transport.connect("adresse")).isInstanceOf(TransportException.class);
         assertThatThrownBy(() -> transport.sendMessage(peer, "x")).isInstanceOf(TransportException.class);
         assertThatThrownBy(() -> transport.sendFile(peer, Path.of("x"))).isInstanceOf(TransportException.class);
