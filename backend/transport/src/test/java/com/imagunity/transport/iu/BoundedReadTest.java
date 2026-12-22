@@ -49,7 +49,7 @@ class BoundedReadTest {
         RelayHttp.idleTimeout = Duration.ofMillis(300);
         try {
             URI relay = URI.create("http://127.0.0.1:" + silent.getAddress().getPort());
-            PrivateKey key = IuMailbox.newQueueKey().getPrivate();
+            PrivateKey key = CapabilityKeys.generate().getPrivate();
             IuMsgClient messages = new IuMsgClient(HttpClient.newHttpClient(), Clock.systemUTC());
             IuFileClient files = new IuFileClient(relay, HttpClient.newHttpClient(), Clock.systemUTC());
             assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {

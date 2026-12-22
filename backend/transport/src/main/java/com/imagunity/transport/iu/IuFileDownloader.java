@@ -6,17 +6,12 @@ import com.imagunity.protocol.FileDescription;
 import com.imagunity.protocol.ProtocolException;
 import com.imagunity.transport.TransportException;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.DigestInputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntConsumer;
@@ -116,7 +111,7 @@ public final class IuFileDownloader {
             received += layout.payload(chunk.index());
             progress.accept(received);
         }
-        if (Files.size(target) != layout.size() || !sha256(target).equals(description.digest())) {
+        if (Files.size(target) != layout.size() || !PacketDigest.sha256(target).equals(description.digest())) {
             throw new TransportException("Paquet " + description.fileName()
                     + " réassemblé différent de la description (taille ou empreinte)");
         }
@@ -201,18 +196,5 @@ public final class IuFileDownloader {
             }
             waited = waited.plus(delay);
         }
-    }
-
-    static String sha256(Path file) throws IOException {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-        try (InputStream in = new DigestInputStream(Files.newInputStream(file), digest)) {
-            in.transferTo(java.io.OutputStream.nullOutputStream());
-        }
-        return HexFormat.of().formatHex(digest.digest());
     }
 }

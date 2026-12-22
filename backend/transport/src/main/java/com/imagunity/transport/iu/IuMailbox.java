@@ -8,9 +8,7 @@ import com.imagunity.protocol.SignedMessage;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.net.URI;
-import java.security.GeneralSecurityException;
 import java.security.KeyPair;
-import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.time.Clock;
 import java.time.Duration;
@@ -67,7 +65,7 @@ public final class IuMailbox implements AutoCloseable {
         }
 
         PrivateKey privateKey() {
-            return IuFileUploader.privateKey(queueKey);
+            return CapabilityKeys.decode(queueKey);
         }
 
         public String toJson() {
@@ -90,16 +88,7 @@ public final class IuMailbox implements AutoCloseable {
      */
     public static Queue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity, String sendId)
             throws IOException {
-        return create(client, relay, boxId, identity, sendId, newQueueKey());
-    }
-
-    /** Clé de relève d'une nouvelle file, tirée une fois pour toutes les tentatives de création. */
-    static KeyPair newQueueKey() {
-        try {
-            return KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return create(client, relay, boxId, identity, sendId, CapabilityKeys.generate());
     }
 
     /**
@@ -110,7 +99,7 @@ public final class IuMailbox implements AutoCloseable {
             throws IOException {
         IuMsgClient.Ids ids = client.createQueue(relay, boxId, identity, key.getPublic(), sendId);
         return new Queue(RelayUrl.normalize(relay.toString()), ids.sendId(), ids.recvId(),
-                Codec.base64Url(key.getPrivate().getEncoded()));
+                CapabilityKeys.encode(key.getPrivate()));
     }
 
     private final IuMsgClient client;

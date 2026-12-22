@@ -326,7 +326,8 @@ public final class IuTransport implements TransportPort {
     }
 
     private IuMailbox.Queue createQueue(URI relay, boolean patient, String sendId) {
-        java.security.KeyPair key = IuMailbox.newQueueKey();
+        // Tirée une fois pour toutes les tentatives : une création dont la réponse s'est perdue est retrouvée.
+        java.security.KeyPair key = CapabilityKeys.generate();
         Retry.Call<IuMailbox.Queue> create = () -> IuMailbox.create(messages, relay, boxId, identity, sendId, key);
         if (patient) {
             return retry.run("Création de la file de réception", create);

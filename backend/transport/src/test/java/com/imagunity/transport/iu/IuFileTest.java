@@ -130,7 +130,7 @@ class IuFileTest {
         assertThat(received).last().isEqualTo(Files.size(packet));
 
         IuFileUploader.ChunkState first = done.chunks().getFirst();
-        assertThatThrownBy(() -> client().state(first.senderId(), IuFileUploader.privateKey(first.senderKey())))
+        assertThatThrownBy(() -> client().state(first.senderId(), CapabilityKeys.decode(first.senderKey())))
                 .isInstanceOfSatisfying(RelayRefusedException.class, e -> assertThat(e.status()).isEqualTo(404));
         uploader.delete(done); // déjà supprimé : sans effet
     }
@@ -150,7 +150,7 @@ class IuFileTest {
         IuFileUploader.UploadState resumed = IuFileUploader.UploadState.fromJson(saved.get());
         assertThat(resumed.chunks().stream().filter(IuFileUploader.ChunkState::uploaded)).hasSize(1);
         IuFileUploader.ChunkState first = resumed.chunks().getFirst();
-        assertThat(client().state(first.senderId(), IuFileUploader.privateKey(first.senderKey())).uploaded()).isTrue();
+        assertThat(client().state(first.senderId(), CapabilityKeys.decode(first.senderKey())).uploaded()).isTrue();
         IuFileUploader.UploadState done = uploader.upload(packet, resumed, s -> { }, n -> { });
         assertThat(done.complete()).isTrue();
 
@@ -223,7 +223,7 @@ class IuFileTest {
         IuFileUploader.ChunkState chunk = prepared.chunks().getFirst();
 
         assertThatThrownBy(() -> client().download(chunk.recipientId(),
-                IuFileUploader.privateKey(chunk.retrievalKey()), ChunkLayout.MIB, Duration.ZERO))
+                CapabilityKeys.decode(chunk.retrievalKey()), ChunkLayout.MIB, Duration.ZERO))
                 .isInstanceOfSatisfying(RelayRefusedException.class, e -> {
                     assertThat(e.status()).isEqualTo(425);
                     assertThat(e.retryable()).isTrue();

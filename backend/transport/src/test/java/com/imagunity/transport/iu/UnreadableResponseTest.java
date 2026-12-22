@@ -61,7 +61,7 @@ class UnreadableResponseTest {
     @Test
     void itIsANetworkErrorSoThatTheCallIsRetried() {
         IuMsgClient client = new IuMsgClient(HttpClient.newHttpClient(), Clock.systemUTC());
-        assertThatThrownBy(() -> client.createQueue(relay, SELF, KEYS, IuMailbox.newQueueKey().getPublic()))
+        assertThatThrownBy(() -> client.createQueue(relay, SELF, KEYS, CapabilityKeys.generate().getPublic()))
                 .isInstanceOf(IOException.class).hasMessageStartingWith("Réponse illisible du relais");
     }
 
