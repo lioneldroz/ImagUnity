@@ -153,6 +153,6 @@ class PartPlannerTest {
                 Collections.nCopies(PackageManifest.MAX_INSTANCES, series));
 
         assertThat(JsonMapper.builder().build().writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest))
-                .hasSizeLessThan(PackageReader.MAX_MANIFEST_SIZE);
+                .hasSizeLessThan(PackageExtraction.MAX_MANIFEST_SIZE);
     }
 }

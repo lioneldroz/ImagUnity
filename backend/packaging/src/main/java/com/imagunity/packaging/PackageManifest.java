@@ -35,7 +35,7 @@ public record PackageManifest(
 
     /**
      * Instances par paquet, au plus : le manifeste reste ainsi sous la taille que le lecteur accepte
-     * ({@link PackageReader#MAX_MANIFEST_SIZE}), même avec les plus longs UID et une série par instance.
+     * ({@link PackageExtraction#MAX_MANIFEST_SIZE}), même avec les plus longs UID et une série par instance.
      */
     static final int MAX_INSTANCES = 20_000;
 

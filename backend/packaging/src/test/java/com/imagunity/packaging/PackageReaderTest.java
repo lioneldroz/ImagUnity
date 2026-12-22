@@ -267,7 +267,7 @@ class PackageReaderTest {
 
     @Test
     void rejectsOversizedManifest() throws IOException {
-        byte[] huge = new byte[PackageReader.MAX_MANIFEST_SIZE + 1];
+        byte[] huge = new byte[PackageExtraction.MAX_MANIFEST_SIZE + 1];
         assertRejected(archive(List.of(Entry.file(PackageManifest.ENTRY_NAME, huge))), "trop volumineux");
     }
 
