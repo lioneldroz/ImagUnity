@@ -36,7 +36,7 @@ public final class IuFileClient {
 
     /** @param relay adresse du relais, par exemple {@code https://relais-1.org.example} */
     public IuFileClient(URI relay, HttpClient http, Clock clock) {
-        this.relay = URI.create(relay.toString().replaceAll("/+$", ""));
+        this.relay = RelayUrl.normalize(relay);
         this.http = http;
         this.clock = clock;
     }

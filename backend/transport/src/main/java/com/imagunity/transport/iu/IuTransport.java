@@ -102,7 +102,7 @@ public final class IuTransport implements TransportPort {
             if (relays == null || relays.isEmpty()) {
                 throw new IllegalArgumentException("Au moins un relais IU-T");
             }
-            relays = relays.stream().map(Settings::normalize).distinct().toList();
+            relays = relays.stream().map(RelayUrl::normalize).distinct().toList();
             if (replicas < 0) {
                 throw new IllegalArgumentException("Nombre de copies négatif : " + replicas);
             }
@@ -124,11 +124,6 @@ public final class IuTransport implements TransportPort {
         /** Taille de morceau adaptée à la liaison. */
         public Settings(URI relay, Path stateDir, Duration ttl, int parallel, Duration keepState, boolean early) {
             this(relay, stateDir, ttl, parallel, keepState, early, 0);
-        }
-
-        /** Adresse de relais sans barre finale. */
-        static URI normalize(URI relay) {
-            return URI.create(relay.toString().replaceAll("/+$", ""));
         }
 
         /** Relais principal. */
@@ -788,7 +783,7 @@ public final class IuTransport implements TransportPort {
     }
 
     private java.util.Optional<IuFileUploader> uploaderFor(IuFileUploader.UploadState state) {
-        URI relay = Settings.normalize(URI.create(state.relay()));
+        URI relay = RelayUrl.normalize(URI.create(state.relay()));
         return java.util.Optional.ofNullable(uploaders.get(relay));
     }
 
@@ -930,13 +925,13 @@ public final class IuTransport implements TransportPort {
      */
     private FileDescription knownReplicas(FileDescription description, UUID sender) {
         Set<String> allowed = new java.util.HashSet<>();
-        settings.relays().forEach(r -> allowed.add(r.toString().replaceAll("/+$", "")));
-        directory.partnerRelays(sender).forEach(r -> allowed.add(r.replaceAll("/+$", "")));
+        settings.relays().forEach(r -> allowed.add(r.toString()));
+        directory.partnerRelays(sender).forEach(r -> allowed.add(RelayUrl.normalize(r)));
         List<FileDescription.Chunk> chunks = new ArrayList<>();
         boolean filtered = false;
         for (FileDescription.Chunk chunk : description.chunks()) {
             List<FileDescription.Replica> replicas = chunk.replicas().stream()
-                    .filter(r -> allowed.contains(r.relay().replaceAll("/+$", ""))).toList();
+                    .filter(r -> allowed.contains(RelayUrl.normalize(r.relay()))).toList();
             if (replicas.isEmpty()) {
                 throw new TransportException("morceau sur un relais non admis (ni de l'organisation, ni autorisé pour "
                         + "l'organisation de l'émetteur) : "

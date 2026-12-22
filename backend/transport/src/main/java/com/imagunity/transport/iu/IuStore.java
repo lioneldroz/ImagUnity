@@ -192,7 +192,7 @@ final class IuStore {
 
     /** Nom de fichier propre à un relais. */
     private static String key(java.net.URI relay) {
-        return Codec.sha256Hex(relay.toString().replaceAll("/+$", "").getBytes(StandardCharsets.UTF_8))
+        return Codec.sha256Hex(RelayUrl.normalize(relay.toString()).getBytes(StandardCharsets.UTF_8))
                 .substring(0, 16);
     }
 
@@ -203,9 +203,9 @@ final class IuStore {
         if (keyed.isPresent()) {
             return keyed;
         }
-        String wanted = relay.toString().replaceAll("/+$", "");
+        String wanted = RelayUrl.normalize(relay.toString());
         return read(dir.resolve("file.json")).map(IuMailbox.Queue::fromJson)
-                .filter(q -> q.relay().replaceAll("/+$", "").equals(wanted));
+                .filter(q -> RelayUrl.normalize(q.relay()).equals(wanted));
     }
 
     synchronized void saveQueue(IuMailbox.Queue queue) {

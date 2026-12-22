@@ -109,7 +109,7 @@ public final class IuMailbox implements AutoCloseable {
     static Queue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity, String sendId, KeyPair key)
             throws IOException {
         IuMsgClient.Ids ids = client.createQueue(relay, boxId, identity, key.getPublic(), sendId);
-        return new Queue(relay.toString().replaceAll("/+$", ""), ids.sendId(), ids.recvId(),
+        return new Queue(RelayUrl.normalize(relay.toString()), ids.sendId(), ids.recvId(),
                 Codec.base64Url(key.getPrivate().getEncoded()));
     }
 

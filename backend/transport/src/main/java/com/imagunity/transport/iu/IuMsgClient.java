@@ -93,7 +93,7 @@ public final class IuMsgClient {
     public List<Received> receive(URI relay, String recvId, PrivateKey queueKey, Duration wait) throws IOException {
         String path = BASE + "/" + recvId + "/messages";
         SignedRequest signed = SignedRequest.of("GET", path, null, clock.instant());
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base(relay) + path + "?wait="
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(RelayUrl.normalize(relay) + path + "?wait="
                 + wait.toSeconds())).timeout(wait.plusSeconds(60));
         IuFileClientHeaders.apply(request, signed, recvId, signed.signCapability(queueKey));
         Response response = exchange(request.GET().build(), MAX_POLL_RESPONSE);
@@ -128,13 +128,9 @@ public final class IuMsgClient {
         return new Ids(node.get("sendId").asString(), node.get("recvId").asString());
     }
 
-    private static String base(URI relay) {
-        return relay.toString().replaceAll("/+$", "");
-    }
-
     private static HttpRequest.Builder builder(URI relay, String path, SignedRequest signed, String keyId,
                                                String signature) {
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(base(relay) + path))
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(RelayUrl.normalize(relay) + path))
                 .timeout(Duration.ofMinutes(2));
         return IuFileClientHeaders.apply(builder, signed, keyId, signature);
     }
