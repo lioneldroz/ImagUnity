@@ -695,6 +695,7 @@ public final class IuTransport implements TransportPort {
         boolean[] failed = new boolean[current.length];
         RuntimeException[] lastFailure = new RuntimeException[1];
         boolean[] sent = {false};
+        long[] reported = {initial.stream().mapToLong(IuTransport::uploadedBytes).max().orElse(0)};
         IuStore.Outgoing base = outgoing;
         Object lock = new Object();
         Runnable save = () -> {
@@ -727,13 +728,15 @@ public final class IuTransport implements TransportPort {
                         long now = System.nanoTime();
                         synchronized (lock) {
                             link.record(bytes - last[0], Duration.ofNanos(now - last[1]), clock.instant());
+                            // Avancement de la copie la plus avancée : il ne recule pas, et continue si une autre échoue.
+                            if (bytes > reported[0]) {
+                                reported[0] = bytes;
+                                emit(new TransportEvent.FileProgress(base.fileId(), TransportEvent.Direction.SENDING,
+                                        bytes, size));
+                            }
                         }
                         last[0] = bytes;
                         last[1] = now;
-                        if (copy == 0) {
-                            emit(new TransportEvent.FileProgress(base.fileId(), TransportEvent.Direction.SENDING,
-                                    bytes, size));
-                        }
                     });
                     boolean first;
                     synchronized (lock) {

@@ -161,6 +161,38 @@ class IuTransportRelaysTest {
     }
 
     @Test
+    void progressGoesOnWhenTheCopyOnTheFirstRelayFails() throws Exception {
+        // Premier relais simulé : il crée les morceaux, puis refuse leur contenu.
+        com.sun.net.httpserver.HttpServer refusing = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        refusing.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            boolean create = exchange.getRequestURI().getPath().equals("/iu/v1/chunks");
+            byte[] body = create ? ("{\"senderId\":\"" + "e".repeat(43) + "\",\"recipientIds\":[\"" + "d".repeat(43)
+                    + "\"]}").getBytes() : new byte[0];
+            exchange.sendResponseHeaders(create ? 201 : 403, create ? body.length : -1);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        refusing.start();
+        try {
+            URI second = relay();
+            Box a = a(List.of(URI.create("http://127.0.0.1:" + refusing.getAddress().getPort()), second), 0);
+            Box b = b(List.of(second));
+            long peer = a.transport().store().addContact(RelayHarness.B, new boolean[1]).peerId();
+            long fileId = a.transport().sendFile(new PeerId(peer),
+                    randomFile(dir.resolve("envoi/progression.iu1"), 9_000_000));
+            assertThat(uploaded(a, fileId).all()).extracting(IuFileUploader.UploadState::relay)
+                    .containsExactly(second.toString());
+            assertThat(a.all(TransportEvent.FileProgress.class)).as("suivi sur la copie restante").isNotEmpty()
+                    .isSortedAccordingTo(java.util.Comparator.comparingLong(TransportEvent.FileProgress::transferred))
+                    .last().satisfies(p -> assertThat(p.ratio()).isEqualTo(1.0));
+        } finally {
+            refusing.stop(0);
+        }
+    }
+
+    @Test
     void everyMessageAndChunkGoesThroughEveryRelayAndIsHandledOnce() throws Exception {
         URI r1 = relay();
         URI r2 = relay();
