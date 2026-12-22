@@ -60,6 +60,8 @@ public final class ChunkService {
     private final RelayProperties properties;
     private final Clock clock;
     private final LongPoll polling;
+    /** Une création à la fois : deux demandes simultanées ne prennent pas la même place. */
+    private final Object creation = new Object();
 
     public ChunkService(ChunkStore store, ChunkContents contents, RelayProperties properties, Clock clock) {
         this.store = store;
@@ -85,13 +87,6 @@ public final class ChunkService {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Entre 1 et " + MAX_RECIPIENTS + " destinataires");
         }
         keys.forEach(CapabilityKeys::decode);
-        if (store.bytesOf(boxId) + request.size() > properties.quotaPerBox().toBytes()) {
-            throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Volume maximal déposé par cette box atteint");
-        }
-        OptionalLong free = contents.usableSpace();
-        if (free.isPresent() && free.getAsLong() - request.size() < properties.minFreeSpace().toBytes()) {
-            throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Espace disque du relais insuffisant");
-        }
         Duration ttl = request.ttl() == null || request.ttl() <= 0 ? properties.defaultTtl()
                 : Duration.ofSeconds(request.ttl());
         if (ttl.compareTo(properties.maxTtl()) > 0) {
@@ -103,9 +98,28 @@ public final class ChunkService {
         for (String key : keys) {
             recipients.add(new ChunkStore.Recipient(OpaqueIds.capability(), senderId, key, false));
         }
-        store.create(new ChunkStore.Chunk(senderId, boxId, request.senderKey(), request.size(), request.digest(),
-                false, now, now.plus(ttl)), recipients);
+        ChunkStore.Chunk chunk = new ChunkStore.Chunk(senderId, boxId, request.senderKey(), request.size(),
+                request.digest(), false, now, now.plus(ttl));
+        synchronized (creation) {
+            requireRoom(chunk);
+            store.create(chunk, recipients);
+        }
         return new Created(senderId, recipients.stream().map(ChunkStore.Recipient::recipientId).toList());
+    }
+
+    /**
+     * Place pour ce morceau, dans le volume permis à la box et sur le disque. Les morceaux annoncés et pas encore reçus
+     * comptent : une box annonce tous ceux d'un examen avant de les envoyer.
+     */
+    private void requireRoom(ChunkStore.Chunk chunk) throws IOException {
+        if (store.bytesOf(chunk.boxId()) + chunk.size() > properties.quotaPerBox().toBytes()) {
+            throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Volume maximal déposé par cette box atteint");
+        }
+        OptionalLong free = contents.usableSpace();
+        if (free.isPresent() && free.getAsLong() - store.awaitedBytes() - chunk.size()
+                < properties.minFreeSpace().toBytes()) {
+            throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Espace disque du relais insuffisant");
+        }
     }
 
     /** Morceau d'un émetteur ; 404 sinon. */

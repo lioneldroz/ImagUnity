@@ -109,6 +109,11 @@ public final class ChunkStore {
                 .single();
     }
 
+    /** Volume annoncé et pas encore reçu, toutes box confondues. */
+    public long awaitedBytes() {
+        return jdbc.sql("SELECT COALESCE(SUM(size), 0) FROM chunk WHERE uploaded = FALSE").query(Long.class).single();
+    }
+
     /** Morceaux expirés, ou créés et jamais téléversés depuis {@code incompleteBefore}. */
     public List<String> expired(Instant now, Instant incompleteBefore) {
         return jdbc.sql("SELECT sender_id FROM chunk WHERE expires_at < ? OR (uploaded = FALSE AND created_at < ?)")
