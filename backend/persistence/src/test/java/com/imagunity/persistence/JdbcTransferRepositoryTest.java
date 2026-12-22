@@ -103,10 +103,13 @@ class JdbcTransferRepositoryTest {
         repository.create(transfer);
         assertThat(repository.instances(transfer.id())).as("transfert d'une version antérieure").isEmpty();
 
-        repository.saveInstances(transfer.id(), java.util.Set.of("2.25.1.1.1", "2.25.1.1.2"));
-        assertThat(repository.instances(transfer.id())).containsExactlyInAnyOrder("2.25.1.1.1", "2.25.1.1.2");
-        repository.saveInstances(transfer.id(), java.util.Set.of("2.25.1.1.3"));
-        assertThat(repository.instances(transfer.id())).containsExactly("2.25.1.1.3");
+        repository.saveInstances(transfer.id(), java.util.Map.of("2.25.1.1.1", "a".repeat(64),
+                "2.25.1.1.2", "b".repeat(64)));
+        assertThat(repository.instances(transfer.id())).containsOnly(java.util.Map.entry("2.25.1.1.1", "a".repeat(64)),
+                java.util.Map.entry("2.25.1.1.2", "b".repeat(64)));
+        repository.saveInstances(transfer.id(), java.util.Collections.singletonMap("2.25.1.1.3", null));
+        assertThat(repository.instances(transfer.id())).as("contenu inconnu").containsOnlyKeys("2.25.1.1.3")
+                .containsEntry("2.25.1.1.3", null);
 
         Transfer late = received("2.25.1");
         repository.create(late);
@@ -115,20 +118,16 @@ class JdbcTransferRepositoryTest {
     }
 
     @Test
-    void findsTheInstancesAlreadyPackagedEvenInFinishedTransfers() {
-        Transfer failed = received("2.25.1").packaged("g1", 1, now).failed("relais", now);
-        Transfer active = received("2.25.1").packaged("g2", 1, now);
-        Transfer notPackaged = received("2.25.1");
-        Transfer toC = Transfer.received("2.25.1", "IU_TO_B", "box-c", 1234, now).packaged("g3", 1, now);
-        int i = 1;
-        for (Transfer t : List.of(failed, active, notPackaged, toC)) {
-            repository.create(t);
-            repository.saveInstances(t.id(), Set.of("2.25.1.1", "2.25.1.1." + i++));
-        }
+    void findsAllTheTransfersOfAStudyNewestFirst() {
+        Transfer failed = received("2.25.1").failed("relais", now);
+        Transfer active = Transfer.received("2.25.1", "IU_TO_B", "box-b", 1234, now.plusSeconds(60));
+        repository.create(failed);
+        repository.create(active);
+        repository.create(Transfer.received("2.25.1", "IU_TO_B", "box-c", 1234, now));
 
-        assertThat(repository.packagedInstances("2.25.1", "IU_TO_B", "box-b"))
-                .containsExactlyInAnyOrder("2.25.1.1", "2.25.1.1.1", "2.25.1.1.2");
-        assertThat(repository.packagedInstances("2.25.9", "IU_TO_B", "box-b")).isEmpty();
+        assertThat(repository.findByStudy("2.25.1", "IU_TO_B", "box-b")).map(Transfer::id)
+                .containsExactly(active.id(), failed.id());
+        assertThat(repository.findByStudy("2.25.9", "IU_TO_B", "box-b")).isEmpty();
     }
 
     @Test

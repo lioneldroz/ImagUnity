@@ -1,5 +1,6 @@
 package com.imagunity.dicom;
 
+import com.imagunity.domain.exam.ReceivedFiles;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import java.lang.System.Logger.Level;
@@ -23,7 +24,7 @@ import java.util.concurrent.CompletionStage;
  * comme complète quand plus rien n'arrive pendant le délai d'inactivité.
  *
  * <p>Une même instance reçue deux fois (même SOP Instance UID) n'est comptée qu'une fois,
- * la dernière version reçue l'emportant.
+ * la dernière version reçue l'emportant ({@link ReceivedFiles}) ; le fichier de l'autre est supprimé.
  *
  * <p>Une étude dont la prise en charge échoue (base indisponible…) est remise en attente et signalée à nouveau : le
  * PACS, qui a reçu un succès, ne la renverra pas.
@@ -53,6 +54,19 @@ final class StudyAssembler {
             this.last = last;
         }
 
+        /** Garde la plus récente des versions d'une instance, et supprime le fichier de l'autre. */
+        void keepLatest(ReceivedInstance instance) {
+            ReceivedInstance other = instances.get(instance.sopInstanceUid());
+            if (other != null && ReceivedFiles.version(other.file()) > ReceivedFiles.version(instance.file())) {
+                InstanceIntake.deleteQuietly(instance.file());
+                return;
+            }
+            instances.put(instance.sopInstanceUid(), instance);
+            if (other != null && !other.file().equals(instance.file())) {
+                InstanceIntake.deleteQuietly(other.file());
+            }
+        }
+
         ReceivedStudy complete(Key key) {
             return new ReceivedStudy(key.studyInstanceUid(), key.calledAet(), key.destination(), callingAets,
                     List.copyOf(instances.values()), first, last);
@@ -80,7 +94,7 @@ final class StudyAssembler {
         Instant now = clock.instant();
         Pending study = pending.computeIfAbsent(new Key(calledAet, destination, studyInstanceUid),
                 k -> new Pending(now));
-        study.instances.put(instance.sopInstanceUid(), instance);
+        study.keepLatest(instance);
         if (callingAet != null) {
             study.callingAets.add(callingAet);
         }
@@ -88,14 +102,14 @@ final class StudyAssembler {
     }
 
     /**
-     * Ajoute une instance retrouvée sur le disque. La même instance reçue entre-temps, plus récente, est gardée.
+     * Ajoute une instance retrouvée sur le disque. Une version reçue entre-temps, plus récente, est gardée.
      */
     synchronized void resume(String calledAet, String destination, String studyInstanceUid,
                              ReceivedInstance instance) {
         Instant now = clock.instant();
         Pending study = pending.computeIfAbsent(new Key(calledAet, destination, studyInstanceUid),
                 k -> new Pending(now));
-        study.instances.putIfAbsent(instance.sopInstanceUid(), instance);
+        study.keepLatest(instance);
         study.last = now;
     }
 
@@ -147,7 +161,7 @@ final class StudyAssembler {
             Pending again = pending.computeIfAbsent(
                     new Key(study.calledAet(), study.destination(), study.studyInstanceUid()),
                     k -> new Pending(study.firstReceivedAt(), clock.instant()));
-            remaining.forEach(i -> again.instances.putIfAbsent(i.sopInstanceUid(), i));
+            remaining.forEach(again::keepLatest);
             again.callingAets.addAll(study.callingAets());
         }
     }

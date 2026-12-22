@@ -3,6 +3,9 @@ package com.imagunity.scenarios;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.Tag;
+import org.dcm4che3.data.VR;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -146,5 +149,41 @@ class FailureScenarioTest {
         Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé reçu après le redémarrage de A");
         assertThat(b.pacs.study(study.uid())).hasSize(2);
         assertThat(a.sent(study.uid())).as("pas de doublon").hasSize(1);
+    }
+
+    @Test
+    void anImageCorrectedWhileTheRecipientIsOffArrivesAfterTheOriginal() throws Exception {
+        correctionArrives(false);
+    }
+
+    @Test
+    void aWaitingCorrectionSurvivesARestartOfTheSender() throws Exception {
+        correctionArrives(true);
+    }
+
+    /** Le PACS A renvoie une image corrigée (nom du patient) alors que B, éteint, n'a pas encore accusé réception. */
+    private void correctionArrives(boolean restartSender) throws Exception {
+        b.stop();
+        Studies.Study study = Studies.ct(1, 2);
+        assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
+        Bench.await(() -> "ANNOUNCED".equals(a.sentState(study.uid())), "examen annoncé");
+
+        Attributes corrected = study.instances().getFirst();
+        corrected.setString(Tag.PatientName, VR.PN, "CORRIGE^NOM");
+        assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
+        Bench.never(() -> a.sent(study.uid()).size() > 1, "correction partie avant la fin du premier transfert",
+                Duration.ofSeconds(4));
+
+        if (restartSender) {
+            a.stop();
+            a.start();
+        }
+        b.start();
+
+        Bench.await(() -> a.sent(study.uid()).size() == 2 && a.sent(study.uid()).stream()
+                .allMatch(t -> "ACKNOWLEDGED".equals(t.get("state").asString())), "original puis correction confirmés");
+        assertThat(b.pacs.study(study.uid())).hasSize(2);
+        assertThat(b.pacs.instance(corrected.getString(Tag.SOPInstanceUID)).getString(Tag.PatientName))
+                .as("le PACS B a la version corrigée").isEqualTo("CORRIGE^NOM");
     }
 }

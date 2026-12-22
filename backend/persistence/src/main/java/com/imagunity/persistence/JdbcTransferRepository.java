@@ -10,7 +10,9 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -138,27 +140,29 @@ public final class JdbcTransferRepository implements TransferRepository {
     }
 
     @Override
-    public void saveInstances(UUID transferId, Set<String> sopInstanceUids) {
+    public void saveInstances(UUID transferId, Map<String, String> sha256ByInstance) {
         jdbc.sql("DELETE FROM transfer_instance WHERE transfer_id = ?").param(transferId).update();
-        for (String uid : sopInstanceUids) {
-            jdbc.sql("INSERT INTO transfer_instance (transfer_id, sop_instance_uid) VALUES (?, ?)")
-                    .params(transferId, uid).update();
-        }
+        sha256ByInstance.forEach((uid, sha256) ->
+                jdbc.sql("INSERT INTO transfer_instance (transfer_id, sop_instance_uid, sha256) VALUES (?, ?, ?)")
+                        .params(Arrays.asList(transferId, uid, sha256)).update());
     }
 
     @Override
-    public Set<String> instances(UUID transferId) {
-        return Set.copyOf(jdbc.sql("SELECT sop_instance_uid FROM transfer_instance WHERE transfer_id = ?")
-                .param(transferId).query(String.class).list());
+    public Map<String, String> instances(UUID transferId) {
+        Map<String, String> instances = new HashMap<>();
+        jdbc.sql("SELECT sop_instance_uid, sha256 FROM transfer_instance WHERE transfer_id = ?").param(transferId)
+                .query((ResultSet rs) -> {
+                    instances.put(rs.getString("sop_instance_uid"), rs.getString("sha256"));
+                });
+        return instances;
     }
 
     @Override
-    public Set<String> packagedInstances(String studyInstanceUid, String calledAet, String destination) {
-        // Sans groupe de paquets, un transfert n'a pas été empaqueté, même si ses instances sont déjà enregistrées.
-        return Set.copyOf(jdbc.sql("SELECT DISTINCT i.sop_instance_uid FROM transfer_instance i "
-                        + "JOIN transfer t ON t.id = i.transfer_id WHERE t.study_uid = ? AND t.called_aet = ? "
-                        + "AND t.destination = ? AND t.package_group_id IS NOT NULL")
-                .params(studyInstanceUid, calledAet, destination).query(String.class).list());
+    public List<Transfer> findByStudy(String studyInstanceUid, String calledAet, String destination) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM transfer WHERE study_uid = ? AND called_aet = ? "
+                        + "AND destination = ? ORDER BY created_at DESC")
+                .params(studyInstanceUid, calledAet, destination)
+                .query(JdbcTransferRepository::transfer).list();
     }
 
     private static Transfer transfer(ResultSet rs, int row) throws SQLException {

@@ -10,6 +10,8 @@
 
 - **Box sous Windows : envois et réceptions moins sensibles à l'antivirus**. Quand un autre programme tient un instant un fichier d'état du transport, son remplacement est réessayé (moins d'une seconde) au lieu de mettre le transfert en échec. À déployer : la box seule.
 
+- **Image corrigée renvoyée par le PACS pendant l'envoi de son étude** : elle était supprimée sans être envoyée. Si son contenu a changé, elle part maintenant dans un nouveau transfert, une fois celui en cours terminé ; une image identique n'est pas renvoyée. La relance d'un transfert en échec est refusée si une autre version d'une de ses images est partie depuis : renvoyer l'étude depuis le PACS. Le remplacement de l'ancienne image dépend du PACS destinataire. La base de la box est complétée au premier démarrage. À déployer : la box seule.
+
 - **Image renvoyée par le PACS pendant l'empaquetage de son étude** : elle n'empêche plus l'envoi des nouvelles images de la même étude, qui attendait un redémarrage de la box. À déployer : la box seule.
 
 - **Dépôt STOW-RS, disque plein ou envoi coupé** : quand le disque de la box est plein et qu'aucune image n'est acceptée, la réponse est 503 (à réessayer) au lieu de 409 (refus). Une image coupée en cours d'envoi n'est plus comptée deux fois parmi les refus. À déployer : la box seule.

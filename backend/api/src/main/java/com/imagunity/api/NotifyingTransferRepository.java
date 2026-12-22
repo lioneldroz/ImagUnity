@@ -95,17 +95,17 @@ public final class NotifyingTransferRepository implements TransferRepository {
     }
 
     @Override
-    public void saveInstances(UUID transferId, Set<String> sopInstanceUids) {
-        delegate.saveInstances(transferId, sopInstanceUids);
+    public void saveInstances(UUID transferId, Map<String, String> sha256ByInstance) {
+        delegate.saveInstances(transferId, sha256ByInstance);
     }
 
     @Override
-    public Set<String> instances(UUID transferId) {
+    public Map<String, String> instances(UUID transferId) {
         return delegate.instances(transferId);
     }
 
     @Override
-    public Set<String> packagedInstances(String studyInstanceUid, String calledAet, String destination) {
-        return delegate.packagedInstances(studyInstanceUid, calledAet, destination);
+    public List<Transfer> findByStudy(String studyInstanceUid, String calledAet, String destination) {
+        return delegate.findByStudy(studyInstanceUid, calledAet, destination);
     }
 }

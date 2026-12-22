@@ -111,6 +111,6 @@ class StowWiringTest {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/dicom+json");
         assertThat(response.body()).contains("\"00081199\"").contains("2.25.90.1.1");
-        assertThat(Files.exists(storage.resolve("IU_TO_B/box-b/2.25.90/2.25.90.1/2.25.90.1.1.dcm"))).isTrue();
+        assertThat(storage.resolve("IU_TO_B/box-b/2.25.90/2.25.90.1")).isNotEmptyDirectory();
     }
 }

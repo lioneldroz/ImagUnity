@@ -113,7 +113,7 @@ final class InstanceIntake {
     /**
      * Range l'instance pour chaque partenaire (déplacement vers le premier, copie vers les suivants). En cas d'échec,
      * les copies créées par cette réception sont retirées : rien n'est rattaché, le PACS reçoit un échec et renverra
-     * l'instance. Un fichier qui existait déjà (même instance reçue plus tôt, déjà rattachée) est laissé en place.
+     * l'instance. Une version reçue plus tôt a son propre fichier : elle n'est pas touchée.
      */
     private List<ReceivedInstance> place(String calledAet, List<String> destinations, Path temp, String studyUid,
                                          String seriesUid, String cuid, String iuid, String tsuid) throws IOException {
@@ -123,9 +123,7 @@ final class InstanceIntake {
             Path first = null;
             for (String destination : destinations) {
                 Path target = store.finalPath(calledAet, destination, studyUid, seriesUid, iuid);
-                if (!Files.exists(target)) {
-                    created.add(target); // avant le rangement : il peut échouer une fois le fichier en place
-                }
+                created.add(target); // avant le rangement : il peut échouer une fois le fichier en place
                 if (first == null) {
                     store.commit(temp, target);
                     first = target;

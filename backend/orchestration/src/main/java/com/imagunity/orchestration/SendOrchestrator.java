@@ -1,6 +1,7 @@
 package com.imagunity.orchestration;
 
 import com.imagunity.directory.SealedFiles;
+import com.imagunity.domain.exam.ReceivedFiles;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.domain.peer.Peer;
@@ -16,6 +17,7 @@ import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportPort;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.System.Logger.Level;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
@@ -23,9 +25,14 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
@@ -63,6 +70,10 @@ import java.util.stream.Stream;
  * <p>Un transfert {@code FAILED} empaqueté peut être {@link #retry relancé} : ses paquets, gardés dans le dossier
  * d'envoi, sont de nouveau confiés au transport ({@code FAILED → PACKAGED}), puis annoncés.
  *
+ * <p>Une instance renvoyée par le PACS pendant un transfert qui la contient ne repart que si son contenu a changé, dans
+ * un nouveau transfert, une fois celui en cours terminé. La relance d'un transfert dont une instance est partie depuis
+ * dans une autre version est refusée : elle remettrait l'ancienne chez le destinataire.
+ *
  * <p>Chaque étape est enregistrée avant de passer à la suivante. Au démarrage, {@link #start()}
  * reprend les transferts {@code PACKAGED} (paquets pas encore confiés au transport) et
  * {@code UPLOADED} (annonce pas encore envoyée), et finit de vider le dossier d'envoi des transferts
@@ -86,6 +97,20 @@ public final class SendOrchestrator {
     private final TransferMessages messages;
     private final PeerAuthorization authorization;
     private final PacketEncryption encryption;
+    /**
+     * Versions corrigées en attente de la fin du transfert en cours, par SOP Instance UID ; lues et modifiées par le
+     * seul fil de l'orchestrateur. Leurs fichiers restent dans le dossier de réception : après un redémarrage, l'entrée
+     * DICOM les signale à nouveau.
+     */
+    private final Map<StudyKey, Map<String, ReceivedInstance>> corrections = new HashMap<>();
+
+    /** Étude, reçue sur cette destination DICOM, vers ce partenaire. */
+    private record StudyKey(String studyInstanceUid, String calledAet, String destination) {
+
+        static StudyKey of(ReceivedStudy study) {
+            return new StudyKey(study.studyInstanceUid(), study.calledAet(), study.destination());
+        }
+    }
 
     public SendOrchestrator(TransferRepository transfers, PeerRepository peers, StudyPackager packager,
                             TransportPort transport, Path outboxDir, Executor executor, Clock clock) {
@@ -184,30 +209,49 @@ public final class SendOrchestrator {
 
     // --- Étapes ---
 
-    void handleStudy(ReceivedStudy study) {
-        List<Transfer> active = transfers.findActive(study.studyInstanceUid(), study.calledAet(),
-                study.destination());
-        // Instances déjà empaquetées dans un transfert en cours : restes de réception (arrêt de la box juste après
-        // l'empaquetage), à supprimer. Les autres, par exemple une série arrivée après l'empaquetage de l'étude,
-        // partent dans un nouveau transfert : elles ne sont jamais supprimées sans avoir été envoyées.
+    void handleStudy(ReceivedStudy received) {
+        List<Transfer> active = transfers.findActive(received.studyInstanceUid(), received.calledAet(),
+                received.destination());
+        ReceivedStudy study = withInstances(received, mergeWithWaiting(received));
+        // Dernière version empaquetée de chaque instance, dans les transferts en cours (du plus récent au plus ancien).
         // Un transfert encore RECEIVED n'est pas empaqueté, même si ses instances sont déjà enregistrées (arrêt entre
         // l'enregistrement des instances et le passage à PACKAGED) : ses instances sont à empaqueter, pas à supprimer.
-        Set<String> packaged = new java.util.HashSet<>();
+        Map<String, String> packaged = new HashMap<>();
         active.stream().filter(t -> t.state() != TransferState.RECEIVED)
-                .forEach(t -> packaged.addAll(transfers.instances(t.id())));
-        List<ReceivedInstance> leftovers = study.instances().stream()
-                .filter(i -> packaged.contains(i.sopInstanceUid())).toList();
-        if (!leftovers.isEmpty()) {
-            LOG.log(Level.INFO, "Étude déjà prise en charge par le transfert {0} : {1} instance(s) déjà empaquetée(s) "
-                    + "supprimée(s)", active.getFirst().id(), leftovers.size());
-            releaseIncoming(withInstances(study, leftovers));
-            if (leftovers.size() == study.instances().size()) {
-                return;
+                .forEach(t -> transfers.instances(t.id()).forEach((uid, sha256) -> {
+                    if (!packaged.containsKey(uid)) {
+                        packaged.put(uid, sha256);
+                    }
+                }));
+        // Déjà empaquetées, contenu identique : restes de réception (arrêt de la box juste après l'empaquetage) ou
+        // image renvoyée par le PACS, à supprimer. Contenu différent : version corrigée, gardée jusqu'à la fin du
+        // transfert en cours, pour que l'ancienne version n'arrive pas après elle. Les autres, par exemple une série
+        // arrivée après l'empaquetage de l'étude, partent aussitôt : rien n'est supprimé sans avoir été envoyé.
+        List<ReceivedInstance> identical = new ArrayList<>();
+        List<ReceivedInstance> corrected = new ArrayList<>();
+        List<ReceivedInstance> fresh = new ArrayList<>();
+        for (ReceivedInstance instance : study.instances()) {
+            if (!packaged.containsKey(instance.sopInstanceUid())) {
+                fresh.add(instance);
+            } else if (sameContent(instance, packaged.get(instance.sopInstanceUid()))) {
+                identical.add(instance);
+            } else {
+                corrected.add(instance);
             }
-            study = withInstances(study, study.instances().stream()
-                    .filter(i -> !packaged.contains(i.sopInstanceUid())).toList());
         }
-        study = withoutInstancesTakenMeanwhile(study);
+        if (!corrected.isEmpty()) {
+            Map<String, ReceivedInstance> waiting = corrections.computeIfAbsent(StudyKey.of(study),
+                    k -> new LinkedHashMap<>());
+            corrected.forEach(i -> waiting.put(i.sopInstanceUid(), i));
+            LOG.log(Level.INFO, "Étude pour {0} : {1} instance(s) renvoyée(s) avec un contenu différent, envoyée(s) "
+                    + "à la fin du transfert en cours", study.destination(), corrected.size());
+        }
+        if (!identical.isEmpty()) {
+            LOG.log(Level.INFO, "Étude déjà prise en charge par le transfert {0} : {1} instance(s) identique(s) "
+                    + "supprimée(s)", active.getFirst().id(), identical.size());
+            releaseIncoming(withInstances(study, identical));
+        }
+        study = withoutInstancesTakenMeanwhile(withInstances(study, fresh));
         if (study.instances().isEmpty()) {
             return;
         }
@@ -228,23 +272,91 @@ public final class SendOrchestrator {
     }
 
     /**
-     * Retire les instances dont le fichier a été pris par un transfert précédent : renvoyées par le PACS pendant
-     * l'empaquetage de l'étude, elles ont été rangées sous le même nom, puis supprimées avec les autres. Gardées, elles
-     * feraient échouer l'empaquetage des nouvelles. Un fichier absent sans avoir été empaqueté est une perte : il est
-     * laissé, pour que le transfert échoue et que cela se voie.
+     * Rapproche les instances d'une étude des versions corrigées en attente : seule la plus récente est gardée, le
+     * fichier de l'autre est supprimé.
+     *
+     * @return les instances à prendre en charge
+     */
+    private List<ReceivedInstance> mergeWithWaiting(ReceivedStudy study) {
+        Map<String, ReceivedInstance> waiting = corrections.get(StudyKey.of(study));
+        if (waiting == null) {
+            return study.instances();
+        }
+        List<ReceivedInstance> kept = new ArrayList<>();
+        for (ReceivedInstance instance : study.instances()) {
+            ReceivedInstance other = waiting.get(instance.sopInstanceUid());
+            if (other != null && ReceivedFiles.version(other.file()) > ReceivedFiles.version(instance.file())) {
+                deleteIncoming(withInstances(study, List.of(instance)));
+                continue;
+            }
+            kept.add(instance);
+            waiting.remove(instance.sopInstanceUid());
+            if (other != null && !other.file().equals(instance.file())) {
+                deleteIncoming(withInstances(study, List.of(other)));
+            }
+        }
+        if (waiting.isEmpty()) {
+            corrections.remove(StudyKey.of(study));
+        }
+        return kept;
+    }
+
+    /**
+     * Envoie les versions corrigées qui attendaient la fin de ce transfert. Sur une erreur inattendue (base
+     * indisponible), elles restent en attente ; leurs fichiers seront de toute façon repris au prochain démarrage.
+     */
+    private void sendCorrections(Transfer finished) {
+        StudyKey key = new StudyKey(finished.studyInstanceUid(), finished.calledAet(), finished.destination());
+        if (!corrections.containsKey(key)) {
+            return;
+        }
+        run(() -> {
+            Map<String, ReceivedInstance> waiting = corrections.get(key);
+            if (waiting == null) {
+                return;
+            }
+            List<ReceivedInstance> instances = List.copyOf(waiting.values());
+            try {
+                handleStudy(new ReceivedStudy(key.studyInstanceUid(), key.calledAet(), key.destination(), Set.of(),
+                        instances, clock.instant(), clock.instant()));
+            } catch (RuntimeException e) {
+                Map<String, ReceivedInstance> again = corrections.computeIfAbsent(key, k -> new LinkedHashMap<>());
+                instances.stream().filter(i -> Files.exists(i.file()))
+                        .forEach(i -> again.putIfAbsent(i.sopInstanceUid(), i));
+                throw e;
+            }
+        });
+    }
+
+    /** Vrai si le fichier reçu est celui qui a été empaqueté ; faux dans le doute (empreinte inconnue). */
+    private static boolean sameContent(ReceivedInstance instance, String packagedSha256) {
+        try {
+            return ReceiveOrchestrator.sha256(instance.file()).equals(packagedSha256);
+        } catch (NoSuchFileException e) {
+            return true; // déjà pris en charge : rien à envoyer
+        } catch (IOException e) {
+            throw new UncheckedIOException("Instance reçue illisible : " + instance.file(), e);
+        }
+    }
+
+    /**
+     * Retire les instances sans fichier déjà empaquetées par un transfert précédent, remplacées depuis par une version
+     * plus récente. Gardées, elles feraient échouer l'empaquetage des autres. Un fichier absent sans avoir été
+     * empaqueté est une perte : il est laissé, pour que le transfert échoue et que cela se voie.
      */
     private ReceivedStudy withoutInstancesTakenMeanwhile(ReceivedStudy study) {
         if (study.instances().stream().allMatch(i -> Files.exists(i.file()))) {
             return study;
         }
-        Set<String> packaged = transfers.packagedInstances(study.studyInstanceUid(), study.calledAet(),
-                study.destination());
+        Set<String> packaged = new HashSet<>();
+        transfers.findByStudy(study.studyInstanceUid(), study.calledAet(), study.destination()).stream()
+                .filter(t -> t.packageGroupId() != null)
+                .forEach(t -> packaged.addAll(transfers.instances(t.id()).keySet()));
         List<ReceivedInstance> kept = study.instances().stream()
                 .filter(i -> Files.exists(i.file()) || !packaged.contains(i.sopInstanceUid())).toList();
         if (kept.size() < study.instances().size()) {
-            LOG.log(Level.WARNING, "Étude pour {0} : {1} instance(s) renvoyée(s) pendant l''empaquetage, déjà prise(s) "
-                    + "par un transfert précédent : ignorée(s)", study.destination(),
-                    study.instances().size() - kept.size());
+            LOG.log(Level.WARNING, "Étude pour {0} : {1} instance(s) déjà prise(s) par un transfert précédent : "
+                    + "ignorée(s)", study.destination(), study.instances().size() - kept.size());
         }
         return withInstances(study, kept);
     }
@@ -267,8 +379,9 @@ public final class SendOrchestrator {
                         null, false))
                 .toList();
         transfers.saveParts(transfer.id(), transferParts);
-        transfers.saveInstances(transfer.id(), study.instances().stream().map(ReceivedInstance::sopInstanceUid)
-                .collect(java.util.stream.Collectors.toSet()));
+        Map<String, String> sha256ByInstance = new HashMap<>();
+        parts.forEach(p -> p.manifest().instances().forEach(i -> sha256ByInstance.put(i.sopInstanceUid(), i.sha256())));
+        transfers.saveInstances(transfer.id(), sha256ByInstance);
         Transfer packaged = transfer.packaged(parts.getFirst().manifest().packageGroupId(), parts.size(),
                 clock.instant());
         transfers.update(packaged);
@@ -387,6 +500,10 @@ public final class SendOrchestrator {
                         + " absent du dossier d'envoi : renvoyer l'étude depuis le PACS");
             }
         }
+        if (supersededSince(transfer)) {
+            throw new RetryRefusedException("Des images de ce transfert ont été envoyées depuis dans une autre "
+                    + "version, que la relance remplacerait par l'ancienne : renvoyer l'étude depuis le PACS");
+        }
         if (unacknowledged) {
             transfer = transfer.failed("Accusé du destinataire jamais reçu : relancé", clock.instant());
             transfers.update(transfer);
@@ -397,6 +514,16 @@ public final class SendOrchestrator {
         LOG.log(Level.INFO, "Transfert {0} relancé vers {1}", id, transfer.destination());
         hand(packaged);
         return transfers.find(id).orElseThrow();
+    }
+
+    /** Vrai si un transfert plus récent a empaqueté une autre version (ou une version inconnue) d'une instance. */
+    private boolean supersededSince(Transfer transfer) {
+        Map<String, String> sent = transfers.instances(transfer.id());
+        return transfers.findByStudy(transfer.studyInstanceUid(), transfer.calledAet(), transfer.destination()).stream()
+                .filter(t -> t.packageGroupId() != null && t.createdAt().isAfter(transfer.createdAt()))
+                .flatMap(t -> transfers.instances(t.id()).entrySet().stream())
+                .anyMatch(later -> sent.containsKey(later.getKey())
+                        && (later.getValue() == null || !later.getValue().equals(sent.get(later.getKey()))));
     }
 
     void onTransportEvent(TransportEvent event) {
@@ -451,6 +578,7 @@ public final class SendOrchestrator {
         LOG.log(Level.INFO, "Transfert {0} confirmé par {1} : {2} instance(s) restituée(s)", transfer.id(),
                 transfer.destination(), ack.instances());
         deleteOutbox(transfer);
+        sendCorrections(transfer);
     }
 
     /** Retire des relais les paquets déposés ; un échec n'est que journalisé (ils expireront d'eux-mêmes). */
@@ -532,6 +660,7 @@ public final class SendOrchestrator {
         String reason = sanitize(rawReason);
         transfers.update(transfer.failed(reason, clock.instant()));
         LOG.log(Level.WARNING, "Transfert {0} en échec : {1}", transfer.id(), reason);
+        sendCorrections(transfer);
     }
 
     /**
@@ -550,11 +679,17 @@ public final class SendOrchestrator {
         deleteIncoming(study);
     }
 
-    /** Supprime les instances reçues (désormais dans les paquets), puis les dossiers devenus vides. */
+    /**
+     * Supprime les instances reçues (désormais dans les paquets) et leurs versions plus anciennes, puis les dossiers
+     * devenus vides. Une version plus ancienne a pu rester après un échec d'empaquetage : reprise au démarrage, elle
+     * partirait après la plus récente.
+     */
     private static void deleteIncoming(ReceivedStudy study) {
         Set<Path> seriesDirs = new LinkedHashSet<>();
         Set<Path> studyDirs = new LinkedHashSet<>();
+        Map<String, Long> versions = new HashMap<>();
         for (ReceivedInstance instance : study.instances()) {
+            versions.put(instance.sopInstanceUid(), ReceivedFiles.version(instance.file()));
             try {
                 Files.deleteIfExists(instance.file());
             } catch (IOException e) {
@@ -568,8 +703,9 @@ public final class SendOrchestrator {
                 }
             }
         }
+        seriesDirs.forEach(dir -> deleteOlderVersions(dir, versions));
         // Les séries d'abord : le dossier d'une étude n'est vide qu'une fois toutes ses séries supprimées.
-        List<Path> dirs = new java.util.ArrayList<>(seriesDirs);
+        List<Path> dirs = new ArrayList<>(seriesDirs);
         dirs.addAll(studyDirs);
         for (Path dir : dirs) {
             try {
@@ -579,6 +715,22 @@ public final class SendOrchestrator {
             } catch (IOException e) {
                 LOG.log(Level.DEBUG, "Dossier de réception non supprimé : " + dir, e);
             }
+        }
+    }
+
+    /** Supprime d'une série les fichiers plus anciens que ces versions, par SOP Instance UID. */
+    private static void deleteOlderVersions(Path series, Map<String, Long> versions) {
+        try (Stream<Path> files = Files.list(series)) {
+            for (Path file : files.toList()) {
+                Long version = versions.get(ReceivedFiles.sopInstanceUid(file));
+                if (version != null && ReceivedFiles.version(file) < version) {
+                    Files.deleteIfExists(file);
+                }
+            }
+        } catch (NoSuchFileException e) {
+            // dossier déjà supprimé
+        } catch (IOException | UncheckedIOException e) {
+            LOG.log(Level.WARNING, "Anciennes versions non supprimées : " + series, e);
         }
     }
 }

@@ -3,6 +3,7 @@ package com.imagunity.dicom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.domain.exam.ReceivedFiles;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -92,6 +93,22 @@ class IncomingStoreTest {
             assertThat(r.instance().sopClassUid()).isEqualTo(UID.CTImageStorage);
             assertThat(r.instance().transferSyntaxUid()).isEqualTo(UID.ExplicitVRLittleEndian);
         });
+    }
+
+    @Test
+    void eachReceptionHasItsOwnFileNewerThanThoseOnDisk() throws IOException {
+        Path first = store.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1.1");
+        Path second = store.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1.1");
+        assertThat(ReceivedFiles.version(second)).isGreaterThan(ReceivedFiles.version(first));
+
+        // Horloge reculée depuis la dernière réception : la suivante reste la plus récente.
+        long future = System.currentTimeMillis() + 3_600_000;
+        writePart10(first.resolveSibling(ReceivedFiles.name("2.25.1.1.1", future)), "2.25.1.1.1");
+        IncomingStore restarted = new IncomingStore(root);
+        assertThat(restarted.recover()).singleElement()
+                .satisfies(r -> assertThat(r.instance().sopInstanceUid()).isEqualTo("2.25.1.1.1"));
+        assertThat(ReceivedFiles.version(restarted.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1.1")))
+                .isGreaterThan(future);
     }
 
     @Test
