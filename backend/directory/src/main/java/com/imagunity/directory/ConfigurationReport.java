@@ -1,9 +1,13 @@
 package com.imagunity.directory;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Compte rendu d'une box au service d'annuaire : version de configuration centralisée qu'elle applique, et dernier
@@ -23,12 +27,12 @@ import java.util.UUID;
  *                    centrale en déclare
  * @param answered    identifiant de la dernière demande d'essai traitée ({@link TestRequest}), ou {@code null}
  */
-@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record ConfigurationReport(String type, UUID boxId, long applied,
                                   @JsonInclude(JsonInclude.Include.NON_NULL) Instant appliedAt, long refused,
                                   @JsonInclude(JsonInclude.Include.NON_NULL) String refusal, Instant reportedAt,
-                                  @JsonInclude(JsonInclude.Include.NON_EMPTY) java.util.List<String> protocols,
-                                  @JsonInclude(JsonInclude.Include.NON_EMPTY) java.util.List<NodeCheck> nodes,
+                                  @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> protocols,
+                                  @JsonInclude(JsonInclude.Include.NON_EMPTY) List<NodeCheck> nodes,
                                   @JsonInclude(JsonInclude.Include.NON_NULL) String answered) {
 
     public static final String TYPE = "imagunity.configuration.report";
@@ -40,7 +44,7 @@ public record ConfigurationReport(String type, UUID boxId, long applied,
             refusal = refusal.substring(0, 500);
         }
         protocols = Protocols.of(protocols);
-        nodes = nodes == null ? java.util.List.of() : java.util.List.copyOf(nodes);
+        nodes = nodes == null ? List.of() : List.copyOf(nodes);
         if (answered != null && answered.length() > 64) {
             answered = answered.substring(0, 64);
         }
@@ -48,20 +52,20 @@ public record ConfigurationReport(String type, UUID boxId, long applied,
 
     /** Compte rendu sans demande d'essai traitée. */
     public ConfigurationReport(String type, UUID boxId, long applied, Instant appliedAt, long refused, String refusal,
-                               Instant reportedAt, java.util.List<String> protocols, java.util.List<NodeCheck> nodes) {
+                               Instant reportedAt, List<String> protocols, List<NodeCheck> nodes) {
         this(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols, nodes, null);
     }
 
     /** Compte rendu sans état des appareils. */
     public ConfigurationReport(String type, UUID boxId, long applied, Instant appliedAt, long refused, String refusal,
-                               Instant reportedAt, java.util.List<String> protocols) {
-        this(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols, java.util.List.of(), null);
+                               Instant reportedAt, List<String> protocols) {
+        this(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols, List.of(), null);
     }
 
     /** Compte rendu sans version de protocole annoncée (box antérieure). */
     public ConfigurationReport(String type, UUID boxId, long applied, Instant appliedAt, long refused, String refusal,
                                Instant reportedAt) {
-        this(type, boxId, applied, appliedAt, refused, refusal, reportedAt, java.util.List.of());
+        this(type, boxId, applied, appliedAt, refused, refusal, reportedAt, List.of());
     }
 
     public static ConfigurationReport of(UUID boxId, long applied, Instant appliedAt, long refused, String refusal,
@@ -71,7 +75,7 @@ public record ConfigurationReport(String type, UUID boxId, long applied,
     }
 
     /** Compte rendu avec l'état des appareils du site. */
-    public ConfigurationReport withNodes(java.util.List<NodeCheck> checks) {
+    public ConfigurationReport withNodes(List<NodeCheck> checks) {
         return new ConfigurationReport(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols,
                 checks, answered);
     }
@@ -92,8 +96,8 @@ public record ConfigurationReport(String type, UUID boxId, long applied,
      *
      * @param boxKey clé de signature de cette box, d'après son entrée d'annuaire
      */
-    public static ConfigurationReport verify(SignedDocument document, java.util.function.Function<UUID,
-            java.util.Optional<HybridPublicKey>> boxKey) {
+    public static ConfigurationReport verify(SignedDocument document, Function<UUID,
+            Optional<HybridPublicKey>> boxKey) {
         ConfigurationReport report = Json.read(document.payload(), ConfigurationReport.class,
                 "Compte rendu de configuration");
         if (!TYPE.equals(report.type())) {

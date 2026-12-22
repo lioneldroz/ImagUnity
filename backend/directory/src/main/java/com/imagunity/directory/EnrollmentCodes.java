@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -106,7 +107,7 @@ record EnrollmentCodes(List<Entry> codes) {
         if (days < 1 || days > 365) {
             throw new IllegalArgumentException("Validité du code : de 1 à 365 jours");
         }
-        return new Entry(EnrollmentCode.generate(), n, BoxEntry.groups(groups), now, now.plus(java.time.Duration
+        return new Entry(EnrollmentCode.generate(), n, BoxEntry.groups(groups), now, now.plus(Duration
                 .ofDays(days)));
     }
 

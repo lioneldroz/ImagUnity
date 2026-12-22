@@ -3,14 +3,19 @@ package com.imagunity.directory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -76,9 +81,9 @@ public final class TpmSeal {
                     + "desceller. En production : IMAGUNITY_DIRECTORY_IDENTITY_TPM_PCRS=sha256:0,4,7,8,9 (ou 11 avec un "
                     + "noyau UKI), voir docs/reference/cles-tpm.md";
         }
-        java.util.Set<String> registers = java.util.Set.of(pcrs.replaceFirst("^[a-z0-9]+:", "").split(","))
-                .stream().map(String::strip).collect(java.util.stream.Collectors.toSet());
-        if (registers.stream().noneMatch(java.util.Set.of("4", "8", "9", "11")::contains)) {
+        Set<String> registers = Set.of(pcrs.replaceFirst("^[a-z0-9]+:", "").split(","))
+                .stream().map(String::strip).collect(Collectors.toSet());
+        if (registers.stream().noneMatch(Set.of("4", "8", "9", "11")::contains)) {
             return "Secret TPM lié aux PCR " + pcrs + " sans le chargeur ni le noyau (4, 8, 9 ou 11) : un autre "
                     + "système signé pour le démarrage sécurisé peut produire les mêmes valeurs, voir docs/reference/cles-tpm.md";
         }
@@ -250,8 +255,8 @@ public final class TpmSeal {
         }
     }
 
-    private static java.util.concurrent.CompletableFuture<byte[]> readAsync(InputStream stream) {
-        return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+    private static CompletableFuture<byte[]> readAsync(InputStream stream) {
+        return CompletableFuture.supplyAsync(() -> {
             try {
                 return stream.readAllBytes();
             } catch (IOException e) {
@@ -278,8 +283,8 @@ public final class TpmSeal {
         try (InputStream out = process.getInputStream(); InputStream err = process.getErrorStream()) {
             // Les deux flux sont lus en parallèle (un flux plein bloquerait l'autre) et en tâche de fond : l'attente
             // bornée ci-dessous s'applique ainsi même si la commande ne rend jamais la main (TPM bloqué).
-            java.util.concurrent.CompletableFuture<byte[]> stdout = readAsync(out);
-            java.util.concurrent.CompletableFuture<byte[]> stderr = readAsync(err);
+            CompletableFuture<byte[]> stdout = readAsync(out);
+            CompletableFuture<byte[]> stderr = readAsync(err);
             try {
                 if (!process.waitFor(60, TimeUnit.SECONDS)) {
                     process.destroyForcibly(); // ferme ses flux : les lectures en cours se terminent
@@ -294,10 +299,10 @@ public final class TpmSeal {
             errors = stderr.join();
         }
         if (process.exitValue() != 0) {
-            String message = new String(errors, java.nio.charset.StandardCharsets.UTF_8).strip();
+            String message = new String(errors, StandardCharsets.UTF_8).strip();
             String[] lines = message.split("\n");
             // La ligne qui porte le code du TPM dit la cause ; la dernière n'est souvent que « Unable to run ».
-            String cause = java.util.Arrays.stream(lines).filter(l -> l.contains("tpm:")).findFirst()
+            String cause = Arrays.stream(lines).filter(l -> l.contains("tpm:")).findFirst()
                     .orElse(lines[lines.length - 1]).strip();
             if (message.contains("lockout")) {
                 cause += " (TPM en verrouillage anti-force brute : voir docs/reference/cles-tpm.md)";

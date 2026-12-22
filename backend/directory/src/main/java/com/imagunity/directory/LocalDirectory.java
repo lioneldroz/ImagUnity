@@ -1,7 +1,9 @@
 package com.imagunity.directory;
 
 import java.lang.System.Logger.Level;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -66,7 +68,7 @@ public final class LocalDirectory {
     }
 
     /** Fraîcheur par défaut au-delà de laquelle les échanges avec une organisation s'arrêtent. */
-    public static final java.time.Duration DEFAULT_FRESHNESS_MAX_AGE = java.time.Duration.ofHours(48);
+    public static final Duration DEFAULT_FRESHNESS_MAX_AGE = Duration.ofHours(48);
 
     private final EntryVerifier verifier;
     private final EntryCache cache;
@@ -83,7 +85,7 @@ public final class LocalDirectory {
     private volatile SerialMemory serials;
     private final Map<String, FreshnessProof> freshness = new ConcurrentHashMap<>();
     private final Map<String, SyncStatus> freshnessSyncs = new ConcurrentHashMap<>();
-    private volatile java.time.Duration freshnessMaxAge = DEFAULT_FRESHNESS_MAX_AGE;
+    private volatile Duration freshnessMaxAge = DEFAULT_FRESHNESS_MAX_AGE;
     private volatile String localOrganization;
     private volatile HybridPublicKey localKey;
 
@@ -115,7 +117,7 @@ public final class LocalDirectory {
      * @param maxAge âge maximal d'une preuve, une fois une preuve reçue ; zéro : jamais d'arrêt pour cause d'âge
      */
     public LocalDirectory checkFreshness(String organization, HybridPublicKey organizationKey,
-                                         java.time.Duration maxAge) {
+                                         Duration maxAge) {
         this.localOrganization = organization;
         this.localKey = organizationKey;
         this.freshnessMaxAge = maxAge;
@@ -338,11 +340,11 @@ public final class LocalDirectory {
         }
         freshness.put(owner[0], proof);
         if (save) {
-            cache.save(java.util.UUID.nameUUIDFromBytes(("imagunity-delegation-fraicheur:" + owner[0])
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)), f.delegationContent().serial(), f.delegation(),
+            cache.save(UUID.nameUUIDFromBytes(("imagunity-delegation-fraicheur:" + owner[0])
+                    .getBytes(StandardCharsets.UTF_8)), f.delegationContent().serial(), f.delegation(),
                     clock.instant());
-            cache.save(java.util.UUID.nameUUIDFromBytes(("imagunity-fraicheur:" + owner[0])
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)), proof.issuedAt().getEpochSecond(), f.proof(),
+            cache.save(UUID.nameUUIDFromBytes(("imagunity-fraicheur:" + owner[0])
+                    .getBytes(StandardCharsets.UTF_8)), proof.issuedAt().getEpochSecond(), f.proof(),
                     clock.instant());
         }
         return proof;

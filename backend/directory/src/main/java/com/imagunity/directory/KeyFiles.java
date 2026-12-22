@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -14,6 +15,8 @@ import java.security.PrivateKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Arrays;
 import java.util.Base64;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Fichiers de clés : clé privée hybride (PKCS#8, droits 600, jamais écrasée) et clé publique d'organisation.
@@ -98,10 +101,10 @@ public final class KeyFiles {
     /** Vrai si ce fichier de clés privées (signature ou chiffrement) est chiffré par phrase de passe. */
     public static boolean isProtected(Path file) throws IOException {
         try {
-            tools.jackson.databind.JsonNode protection = Json.MAPPER.readTree(Files.readString(file,
+            JsonNode protection = Json.MAPPER.readTree(Files.readString(file,
                     StandardCharsets.UTF_8)).path("protection");
             return !protection.isMissingNode() && !protection.isNull();
-        } catch (tools.jackson.core.JacksonException e) {
+        } catch (JacksonException e) {
             throw new DirectoryException("Fichier de clé privée illisible : " + e.getOriginalMessage(), e);
         }
     }
@@ -223,7 +226,7 @@ public final class KeyFiles {
      * @throws FileAlreadyExistsException si le fichier existe
      */
     public static void writeNew(Path file, String content) throws IOException {
-        if (Files.exists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             throw new FileAlreadyExistsException(file.toString());
         }
         Path temporary = file.resolveSibling(file.getFileName() + ".nouveau");

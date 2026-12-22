@@ -1,6 +1,8 @@
 package com.imagunity.directory;
 
+import java.io.IOException;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
@@ -43,10 +45,10 @@ record PendingRequest(UUID boxId, EnrollmentSubmission submission, EnrollmentReq
     @FunctionalInterface
     interface PublishedEntries {
         /**
-         * @throws java.io.IOException si l'annuaire ne répond pas
+         * @throws IOException si l'annuaire ne répond pas
          * @throws DirectoryException  si l'entrée publiée n'est pas signée par cette organisation ou est altérée
          */
-        Optional<BoxEntry> of(UUID boxId) throws java.io.IOException;
+        Optional<BoxEntry> of(UUID boxId) throws IOException;
     }
 
     /**
@@ -60,7 +62,7 @@ record PendingRequest(UUID boxId, EnrollmentSubmission submission, EnrollmentReq
      * @return vide si l'élément, illisible, ne désigne même pas une box
      */
     static Optional<PendingRequest> assess(JsonNode item, EnrollmentCodes codes, Instant now,
-                                           PublishedEntries published) throws java.io.IOException {
+                                           PublishedEntries published) throws IOException {
         UUID listed;
         try {
             listed = UUID.fromString(item.path("boxId").asString());
@@ -107,7 +109,7 @@ record PendingRequest(UUID boxId, EnrollmentSubmission submission, EnrollmentReq
                             + "par l'établissement (tirer alors un nouveau code)";
         } else if (!now.isBefore(code.expiresAt())) {
             status = Status.CODE_EXPIRE;
-            detail = "code expiré le " + code.expiresAt().atZone(java.time.ZoneOffset.UTC).toLocalDate()
+            detail = "code expiré le " + code.expiresAt().atZone(ZoneOffset.UTC).toLocalDate()
                     + " : en tirer un autre (code-creer)";
         } else {
             status = Status.CODE_VERIFIE;
@@ -119,7 +121,7 @@ record PendingRequest(UUID boxId, EnrollmentSubmission submission, EnrollmentReq
     /** Refus tenant à l'entrée déjà publiée pour cet identifiant de box ; vide si la box peut être (ré)enrôlée. */
     private static Optional<PendingRequest> identityRefusal(EnrollmentSubmission submission, EnrollmentRequest request,
                                                             EnrollmentCodes.Entry code, PublishedEntries published)
-            throws java.io.IOException {
+            throws IOException {
         Optional<BoxEntry> current;
         try {
             current = published.of(request.boxId());

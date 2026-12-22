@@ -2,6 +2,7 @@ package com.imagunity.directory;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -25,7 +26,7 @@ public record NodeCheck(String node, Instant echoAt, String echoError, Instant r
                         String refusedFrom, Instant echoOkAt) {
 
     /** Intervalle entre deux essais de connexion d'une même destination inchangée. */
-    public static final java.time.Duration ECHO_EVERY = java.time.Duration.ofMinutes(30);
+    public static final Duration ECHO_EVERY = Duration.ofMinutes(30);
 
     public NodeCheck {
         Objects.requireNonNull(node, "node");

@@ -1,7 +1,9 @@
 package com.imagunity.directory;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -19,12 +21,12 @@ import java.util.UUID;
  * @param requestedAt date de la demande
  * @param protocols   versions du protocole que parle la box (absentes : {@code iu1.0}), recopiées dans son entrée
  */
-@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record EnrollmentRequest(String suite, UUID boxId, String displayName, HybridPublicKey.Encoded signingKeys,
                                 @JsonInclude(JsonInclude.Include.NON_NULL)
                                 HybridKemPublicKey.Encoded encryptionKeys,
                                 Map<String, String> transport, Instant requestedAt,
-                                @JsonInclude(JsonInclude.Include.NON_EMPTY) java.util.List<String> protocols) {
+                                @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> protocols) {
 
     public EnrollmentRequest {
         Objects.requireNonNull(boxId, "boxId");
@@ -39,7 +41,7 @@ public record EnrollmentRequest(String suite, UUID boxId, String displayName, Hy
     public EnrollmentRequest(String suite, UUID boxId, String displayName, HybridPublicKey.Encoded signingKeys,
                              HybridKemPublicKey.Encoded encryptionKeys, Map<String, String> transport,
                              Instant requestedAt) {
-        this(suite, boxId, displayName, signingKeys, encryptionKeys, transport, requestedAt, java.util.List.of());
+        this(suite, boxId, displayName, signingKeys, encryptionKeys, transport, requestedAt, List.of());
     }
 
     /** Demande sans clés de chiffrement. */
@@ -67,7 +69,7 @@ public record EnrollmentRequest(String suite, UUID boxId, String displayName, Hy
     /** Demande signée par la box, qui annonce ces versions du protocole (celles de son logiciel par défaut). */
     public static SignedDocument create(HybridKeyPair boxKeys, HybridKemPublicKey encryption, UUID boxId,
                                         String displayName, Map<String, String> transport, Instant now,
-                                        java.util.List<String> protocols) {
+                                        List<String> protocols) {
         EnrollmentRequest request = new EnrollmentRequest(Suite.ID, boxId, displayName,
                 boxKeys.publicKey().encoded(), encryption == null ? null : encryption.encoded(), transport, now,
                 protocols);

@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.GeneralSecurityException;
+import java.security.KeyPair;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
@@ -203,7 +204,7 @@ public final class SealedFiles {
         }
     }
 
-    private static SecretKey decapsulate(String algorithm, java.security.KeyPair pair, String encapsulation)
+    private static SecretKey decapsulate(String algorithm, KeyPair pair, String encapsulation)
             throws GeneralSecurityException {
         byte[] bytes;
         try {

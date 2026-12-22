@@ -1,5 +1,7 @@
 package com.imagunity.directory;
 
+import java.util.Objects;
+
 /**
  * Demande d'enrôlement envoyée par une box au service d'annuaire, en attente de la signature du responsable.
  *
@@ -13,7 +15,7 @@ public record EnrollmentSubmission(SignedDocument request, String code, String p
     public static final int MAX_SIZE = 64 * 1024;
 
     public EnrollmentSubmission {
-        java.util.Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, "request");
         if ((code == null) != (proof == null)) {
             throw new DirectoryException("Demande transmise : code et preuve vont ensemble");
         }

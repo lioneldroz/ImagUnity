@@ -1,10 +1,12 @@
 package com.imagunity.directory;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * Plus haut numéro d'émission vu pour chaque box : une entrée de numéro inférieur est un retour en arrière (un
@@ -36,8 +38,8 @@ public interface SerialMemory {
      */
     default SerialMemory scoped(String partner) {
         SerialMemory base = this;
-        java.util.function.Function<UUID, UUID> key = boxId -> UUID.nameUUIDFromBytes(("imagunity-partenaire:"
-                + partner + ":" + boxId).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Function<UUID, UUID> key = boxId -> UUID.nameUUIDFromBytes(("imagunity-partenaire:"
+                + partner + ":" + boxId).getBytes(StandardCharsets.UTF_8));
         return new SerialMemory() {
             @Override
             public OptionalLong highest(UUID boxId) {

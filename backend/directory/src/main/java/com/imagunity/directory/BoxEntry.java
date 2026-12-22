@@ -1,11 +1,17 @@
 package com.imagunity.directory;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Entrée d'une box dans l'annuaire, signée par le responsable de l'organisation.
@@ -29,27 +35,27 @@ import java.util.UUID;
  * @param protocols        versions du protocole que parle la box ({@link Protocols}) ; absentes de l'entrée signée
  *                         quand elle n'en annonce pas, ce qui vaut {@code iu1.0}
  */
-@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record BoxEntry(String suite, String organization, UUID boxId, String displayName,
                        HybridPublicKey.Encoded signingKeys,
                        @JsonInclude(JsonInclude.Include.NON_NULL) HybridKemPublicKey.Encoded encryptionKeys,
                        Map<String, String> transport, long serial,
                        Instant validFrom, Instant validUntil, boolean revoked, Instant revokedAt,
                        String revocationReason,
-                       @JsonInclude(JsonInclude.Include.NON_EMPTY) java.util.List<String> groups,
-                       @JsonInclude(JsonInclude.Include.NON_EMPTY) java.util.List<String> protocols) {
+                       @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> groups,
+                       @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> protocols) {
 
     /** Nom de groupe : minuscules, chiffres et tirets. */
-    private static final java.util.regex.Pattern GROUP = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
+    private static final Pattern GROUP = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     /** Groupes au plus par box. */
     static final int MAX_GROUPS = 16;
 
     /** Vérifie et ordonne des noms de groupes. */
-    public static java.util.List<String> groups(java.util.Collection<String> groups) {
+    public static List<String> groups(Collection<String> groups) {
         if (groups == null) {
-            return java.util.List.of();
+            return List.of();
         }
-        java.util.TreeSet<String> sorted = new java.util.TreeSet<>();
+        TreeSet<String> sorted = new TreeSet<>();
         for (String group : groups) {
             if (group == null || !GROUP.matcher(group).matches()) {
                 throw new IllegalArgumentException("Nom de groupe invalide « " + group
@@ -62,7 +68,7 @@ public record BoxEntry(String suite, String organization, UUID boxId, String dis
         if (sorted.size() > MAX_GROUPS) {
             throw new IllegalArgumentException("Trop de groupes (" + sorted.size() + ", " + MAX_GROUPS + " au plus)");
         }
-        return java.util.List.copyOf(sorted);
+        return List.copyOf(sorted);
     }
 
     public BoxEntry {
@@ -87,13 +93,13 @@ public record BoxEntry(String suite, String organization, UUID boxId, String dis
     public BoxEntry(String suite, String organization, UUID boxId, String displayName,
                     HybridPublicKey.Encoded signingKeys, HybridKemPublicKey.Encoded encryptionKeys,
                     Map<String, String> transport, long serial, Instant validFrom, Instant validUntil,
-                    boolean revoked, Instant revokedAt, String revocationReason, java.util.List<String> groups) {
+                    boolean revoked, Instant revokedAt, String revocationReason, List<String> groups) {
         this(suite, organization, boxId, displayName, signingKeys, encryptionKeys, transport, serial, validFrom,
-                validUntil, revoked, revokedAt, revocationReason, groups, java.util.List.of());
+                validUntil, revoked, revokedAt, revocationReason, groups, List.of());
     }
 
     /** Versions du protocole parlées par la box : celles annoncées, ou {@code iu1.0}. */
-    public java.util.List<String> announcedProtocols() {
+    public List<String> announcedProtocols() {
         return Protocols.announced(protocols);
     }
 
@@ -103,7 +109,7 @@ public record BoxEntry(String suite, String organization, UUID boxId, String dis
                     Map<String, String> transport, long serial, Instant validFrom, Instant validUntil,
                     boolean revoked, Instant revokedAt, String revocationReason) {
         this(suite, organization, boxId, displayName, signingKeys, encryptionKeys, transport, serial, validFrom,
-                validUntil, revoked, revokedAt, revocationReason, java.util.List.of());
+                validUntil, revoked, revokedAt, revocationReason, List.of());
     }
 
     /** Entrée sans clés de chiffrement. */
@@ -137,12 +143,12 @@ public record BoxEntry(String suite, String organization, UUID boxId, String dis
     }
 
     /** Entrée renouvelée : numéro suivant, valide à partir de {@code from} pour {@code validity}. */
-    BoxEntry renew(Instant from, java.time.Duration validity) {
+    BoxEntry renew(Instant from, Duration validity) {
         return renew(from, validity, protocols);
     }
 
     /** Entrée renouvelée avec ces versions du protocole (celles du dernier compte rendu de la box). */
-    BoxEntry renew(Instant from, java.time.Duration validity, java.util.List<String> versions) {
+    BoxEntry renew(Instant from, Duration validity, List<String> versions) {
         return new BoxEntry(suite, organization, boxId, displayName, signingKeys, encryptionKeys, transport, serial + 1,
                 from, from.plus(validity), false, null, null, groups, versions);
     }

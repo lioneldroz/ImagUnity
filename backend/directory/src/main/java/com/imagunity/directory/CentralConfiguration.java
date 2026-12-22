@@ -1,13 +1,19 @@
 package com.imagunity.directory;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -37,7 +43,7 @@ import java.util.regex.Pattern;
  * @param routing      règles de routage par champ DICOM, ou {@code null} : configuration locale de la box
  * @param dicom        nœuds DICOM du site et routes source → destination, ou {@code null} : configuration locale
  */
-@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record CentralConfiguration(String type, String suite, String organization, Target target, long sequence,
                                    Instant issuedAt,
                                    @JsonInclude(JsonInclude.Include.NON_NULL) String author,
@@ -62,7 +68,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
      * @param source      il peut envoyer à la box
      * @param destination la box peut lui restituer des examens reçus
      */
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Node(String name, String aet, @JsonInclude(JsonInclude.Include.NON_NULL) String host,
                        @JsonInclude(JsonInclude.Include.NON_NULL) Integer port, Boolean source, Boolean destination) {
 
@@ -83,7 +89,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
      * </ul>
      * La première route qui correspond s'applique.
      */
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Route(String name,
                         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> from,
                         @JsonInclude(JsonInclude.Include.NON_NULL) String calledAet,
@@ -109,7 +115,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
      * @param outgoing routes sortantes : d'un nœud source vers des box
      * @param incoming routes entrantes : d'une box émettrice vers des nœuds destinations
      */
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Dicom(@JsonInclude(JsonInclude.Include.NON_NULL) String aet, List<Node> nodes, List<Route> outgoing,
                         List<Route> incoming) {
 
@@ -121,7 +127,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
         }
 
         /** Nœud de ce nom, s'il existe. */
-        public java.util.Optional<Node> node(String name) {
+        public Optional<Node> node(String name) {
             return nodes.stream().filter(n -> n.name().equals(name)).findFirst();
         }
     }
@@ -145,7 +151,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
      * @param boxes  box visées (si {@code all} est faux)
      * @param groups groupes visés (si {@code all} est faux)
      */
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Target(boolean all, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UUID> boxes,
                          @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> groups) {
 
@@ -184,7 +190,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
         }
 
         /** Vrai si la box, membre de ces groupes (d'après son entrée d'annuaire), est visée. */
-        public boolean includes(UUID boxId, java.util.Collection<String> boxGroups) {
+        public boolean includes(UUID boxId, Collection<String> boxGroups) {
             return all || boxes.contains(boxId) || groups.stream().anyMatch(boxGroups::contains);
         }
 
@@ -197,7 +203,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
             if (all) {
                 return "toute l'organisation";
             }
-            List<String> parts = new java.util.ArrayList<>();
+            List<String> parts = new ArrayList<>();
             if (!boxes.isEmpty()) {
                 parts.add(boxes.size() + " box (" + boxes + ")");
             }
@@ -213,7 +219,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
      * locale ({@code and} : tous les champs, {@code or} : un seul suffit). Les mots-clés et les motifs sont vérifiés
      * par la box, qui refuse le document entier si une règle est invalide.
      */
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Rule(String name,
                        @JsonInclude(JsonInclude.Include.NON_NULL) Integer priority,
                        @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, String> and,
@@ -228,7 +234,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
     }
 
     /** Règles de priorité : priorité par défaut (1 à 9) et règles, lues dans l'ordre. */
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Priority(@JsonProperty("default") Integer defaultPriority, List<Rule> rules) {
 
         public Priority {
@@ -237,7 +243,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
     }
 
     /** Règles de routage, lues dans l'ordre : la première qui correspond désigne les partenaires. */
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Routing(List<Rule> rules) {
 
         public Routing {
@@ -314,8 +320,8 @@ public record CentralConfiguration(String type, String suite, String organizatio
                 || dicom.incoming().size() > MAX_DICOM_ITEMS) {
             throw new DirectoryException("Configuration DICOM : " + MAX_DICOM_ITEMS + " nœuds ou routes au plus");
         }
-        java.util.Set<String> names = new java.util.HashSet<>();
-        java.util.Set<String> sourceAets = new java.util.HashSet<>();
+        Set<String> names = new HashSet<>();
+        Set<String> sourceAets = new HashSet<>();
         for (Node node : dicom.nodes()) {
             if (node.name() == null || !NAME.matcher(node.name()).matches()) {
                 throw new DirectoryException("Nœud DICOM : nom invalide « " + node.name() + " »");
@@ -347,7 +353,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
 
     private static void checkRoutes(Dicom dicom, List<Route> routes, boolean outgoing) {
         String what = outgoing ? "Route sortante" : "Route entrante";
-        java.util.Set<String> names = new java.util.HashSet<>();
+        Set<String> names = new HashSet<>();
         for (Route route : routes) {
             if (route.name() == null || !NAME.matcher(route.name()).matches()) {
                 throw new DirectoryException(what + " : nom invalide « " + route.name() + " »");
@@ -394,7 +400,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
     }
 
     private static void checkRules(List<Rule> rules, String what, boolean priority) {
-        java.util.Set<String> names = new java.util.HashSet<>();
+        Set<String> names = new HashSet<>();
         for (Rule rule : rules) {
             if (rule.name() == null || !NAME.matcher(rule.name()).matches()) {
                 throw new DirectoryException("Règle de " + what + " : nom invalide « " + rule.name() + " »");
@@ -448,8 +454,8 @@ public record CentralConfiguration(String type, String suite, String organizatio
      * @param now       instant de la vérification (statut des box)
      * @throws DirectoryException si le document est refusé, avec la raison
      */
-    public void checkPublication(java.util.Collection<CentralConfiguration> published,
-                                 java.util.Collection<BoxEntry> boxes, Instant now) {
+    public void checkPublication(Collection<CentralConfiguration> published,
+                                 Collection<BoxEntry> boxes, Instant now) {
         if (routing != null) {
             throw new DirectoryException("Bloc « routing » retiré : décrire les routes dans la configuration DICOM "
                     + "de chaque box (routes sortantes, avec leurs filtres)");
@@ -460,13 +466,13 @@ public record CentralConfiguration(String type, String suite, String organizatio
         if (dicom != null) {
             return;
         }
-        List<String> cut = new java.util.ArrayList<>();
+        List<String> cut = new ArrayList<>();
         for (BoxEntry box : boxes) {
             if (box.statusAt(now) != BoxEntry.Status.ACTIVE || !target.includes(box.boxId(), box.groups())) {
                 continue;
             }
             published.stream().filter(c -> c.target().includes(box.boxId(), box.groups()))
-                    .max(java.util.Comparator.comparingLong(CentralConfiguration::sequence))
+                    .max(Comparator.comparingLong(CentralConfiguration::sequence))
                     .filter(c -> c.dicom() != null)
                     .ifPresent(c -> cut.add("« " + box.displayName() + " »"));
         }

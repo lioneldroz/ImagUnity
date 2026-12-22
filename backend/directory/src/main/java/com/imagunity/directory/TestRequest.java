@@ -1,5 +1,6 @@
 package com.imagunity.directory;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -17,7 +18,7 @@ import java.util.UUID;
  * @param id           identifiant de la demande, repris dans le compte rendu qui y répond
  * @param requestedAt  date de la demande
  */
-@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record TestRequest(String type, String organization, UUID boxId, String id, Instant requestedAt) {
 
     public static final String TYPE = "imagunity.test.request";

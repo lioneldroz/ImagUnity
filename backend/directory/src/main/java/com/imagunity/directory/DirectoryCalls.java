@@ -6,7 +6,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Base64;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -66,7 +69,7 @@ final class DirectoryCalls {
      * Versions du protocole que la box annonce dans son dernier compte rendu, signé par elle (vérifié avec la clé de
      * son entrée) ; {@code null} sans compte rendu lisible ou sans versions : l'entrée garde alors les siennes.
      */
-    java.util.List<String> reportedProtocols(BoxEntry entry) throws IOException {
+    List<String> reportedProtocols(BoxEntry entry) throws IOException {
         return report(entry).filter(r -> !r.protocols().isEmpty()).map(ConfigurationReport::protocols).orElse(null);
     }
 
@@ -74,17 +77,17 @@ final class DirectoryCalls {
      * Dernier compte rendu de cette box, vérifié avec la clé de son entrée ; vide s'il n'y en a pas, ou s'il est altéré
      * ou signé par une autre box.
      */
-    java.util.Optional<ConfigurationReport> report(BoxEntry entry) throws IOException {
+    Optional<ConfigurationReport> report(BoxEntry entry) throws IOException {
         HttpResponse<String> response = get("/directory/v1/configurations/reports/" + entry.boxId(), true);
         if (response.statusCode() != 200) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         try {
-            return java.util.Optional.of(ConfigurationReport.verify(SignedDocument.fromJson(response.body()),
-                    id -> id.equals(entry.boxId()) ? java.util.Optional.of(entry.signingKey())
-                            : java.util.Optional.empty()));
+            return Optional.of(ConfigurationReport.verify(SignedDocument.fromJson(response.body()),
+                    id -> id.equals(entry.boxId()) ? Optional.of(entry.signingKey())
+                            : Optional.empty()));
         } catch (RuntimeException e) {
-            return java.util.Optional.empty(); // compte rendu altéré ou d'une autre box : ignoré
+            return Optional.empty(); // compte rendu altéré ou d'une autre box : ignoré
         }
     }
 
@@ -93,22 +96,22 @@ final class DirectoryCalls {
      *
      * @throws DirectoryException si l'entrée n'est pas signée par cette organisation, ou si l'annuaire refuse la lecture
      */
-    java.util.Optional<BoxEntry> publishedEntry(UUID boxId, String organization, HybridPublicKey organizationKey)
+    Optional<BoxEntry> publishedEntry(UUID boxId, String organization, HybridPublicKey organizationKey)
             throws IOException {
         HttpResponse<String> current = get("/directory/v1/entries/" + boxId, false);
         if (current.statusCode() == 404) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         if (current.statusCode() != 200) {
             throw new DirectoryException("Lecture de l'entrée de la box " + boxId + " refusée (HTTP "
                     + current.statusCode() + ")");
         }
         BoxEntry entry = new EntryVerifier(organization, organizationKey, SerialMemory.inMemory(),
-                java.time.Clock.systemUTC()).verify(SignedDocument.fromJson(current.body())).entry();
+                Clock.systemUTC()).verify(SignedDocument.fromJson(current.body())).entry();
         if (!entry.boxId().equals(boxId)) {
             throw new DirectoryException("Entrée d'une autre box servie pour " + boxId);
         }
-        return java.util.Optional.of(entry);
+        return Optional.of(entry);
     }
 
     /** Numéro de la prochaine entrée de cette box : 1, ou le suivant de son entrée publiée. */

@@ -1,13 +1,25 @@
 package com.imagunity.directory;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 /**
  * Lecture du service d'annuaire. Lecture réservée : chaque lecture est signée par l'identité du lecteur
@@ -21,27 +33,27 @@ public final class DirectoryClient {
     static final Duration FULL_READ = Duration.ofHours(24);
 
     /** Réponse du service : organisation, entrée courante de chaque box, et curseur s'il a été demandé. */
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record EntriesResponse(String organization, List<SignedDocument> entries, Long cursor) {
     }
 
     /** Réponse de {@code GET /directory/v1/configurations}. */
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record ConfigurationsResponse(String organization, List<SignedDocument> configurations) {
     }
 
     /** Réponse de {@code GET /directory/v1/recognitions}. */
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record RecognitionsResponse(String organization, List<SignedDocument> recognitions) {
     }
 
     private volatile SignedRead reader;
     private volatile String account;
-    private volatile java.util.function.Supplier<java.time.Instant> now = java.time.Instant::now;
+    private volatile Supplier<Instant> now = Instant::now;
     private volatile Long entriesCursor;
-    private volatile java.time.Instant entriesFull = java.time.Instant.MIN;
-    private final java.util.Map<String, Long> partnerCursors = new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.Map<String, java.time.Instant> partnerFull = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile Instant entriesFull = Instant.MIN;
+    private final Map<String, Long> partnerCursors = new ConcurrentHashMap<>();
+    private final Map<String, Instant> partnerFull = new ConcurrentHashMap<>();
 
     private final URI reports;
     private final URI enrollments;
@@ -72,7 +84,7 @@ public final class DirectoryClient {
     }
 
     /** Horloge des lectures signées et des lectures complètes (essais). */
-    DirectoryClient clock(java.util.function.Supplier<java.time.Instant> now) {
+    DirectoryClient clock(Supplier<Instant> now) {
         this.now = now;
         return this;
     }
@@ -90,8 +102,8 @@ public final class DirectoryClient {
         if (r != null) {
             r.headers(pathAndQuery, now.get()).forEach(request::header);
         } else if (account != null) {
-            request.header("Authorization", "Basic " + java.util.Base64.getEncoder().encodeToString(account
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            request.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(account
+                    .getBytes(StandardCharsets.UTF_8)));
         }
         return send(request.build(), what);
     }
@@ -152,16 +164,16 @@ public final class DirectoryClient {
      *
      * @throws DirectoryException si l'annuaire est injoignable ou répond mal
      */
-    public java.util.Optional<SignedDocument> fetchTestRequest(java.util.UUID boxId) {
+    public Optional<SignedDocument> fetchTestRequest(UUID boxId) {
         Reply response = get("/directory/v1/test-requests/" + boxId, "Lecture de la demande d'essai");
         if (response.statusCode() == 404) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         if (response.statusCode() != 200) {
             throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode()
                     + " à la lecture de la demande d'essai");
         }
-        return java.util.Optional.of(SignedDocument.fromJson(response.body()));
+        return Optional.of(SignedDocument.fromJson(response.body()));
     }
 
     /** Plus longue ligne admise dans le flux d'événements. */
@@ -184,7 +196,7 @@ public final class DirectoryClient {
      * @return faux si l'annuaire n'a pas de flux d'événements (antérieur : 404), vrai si le flux s'est terminé
      * @throws DirectoryException si l'annuaire est injoignable, refuse le flux ou le coupe en erreur
      */
-    public boolean listen(java.util.function.BiConsumer<String, String> onEvent) {
+    public boolean listen(BiConsumer<String, String> onEvent) {
         String path = "/directory/v1/events";
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path))
                 .header("Accept", "text/event-stream");
@@ -192,13 +204,13 @@ public final class DirectoryClient {
         if (r != null) {
             r.headers(path, now.get()).forEach(request::header);
         } else if (account != null) {
-            request.header("Authorization", "Basic " + java.util.Base64.getEncoder().encodeToString(account
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            request.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(account
+                    .getBytes(StandardCharsets.UTF_8)));
         }
         try {
-            HttpResponse<java.io.InputStream> response = http.send(request.build(),
+            HttpResponse<InputStream> response = http.send(request.build(),
                     HttpResponse.BodyHandlers.ofInputStream());
-            try (java.io.InputStream in = response.body()) {
+            try (InputStream in = response.body()) {
                 if (response.statusCode() == 404) {
                     return false;
                 }
@@ -206,7 +218,7 @@ public final class DirectoryClient {
                     throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode()
                             + " au flux d'événements");
                 }
-                java.util.concurrent.atomic.AtomicLong last = new java.util.concurrent.atomic.AtomicLong(System.nanoTime());
+                AtomicLong last = new AtomicLong(System.nanoTime());
                 long idle = eventsIdle.toNanos();
                 Thread watchdog = Thread.ofVirtual().name("annuaire-evenements-veille").start(() -> {
                     try {
@@ -234,12 +246,12 @@ public final class DirectoryClient {
     }
 
     /** Lit des événements {@code event:} / {@code data:} séparés par une ligne vide ; les commentaires sont ignorés. */
-    static void readEvents(java.io.InputStream in, java.util.function.BiConsumer<String, String> onEvent)
+    static void readEvents(InputStream in, BiConsumer<String, String> onEvent)
             throws IOException {
         readEvents(in, onEvent, () -> { });
     }
 
-    static void readEvents(java.io.InputStream in, java.util.function.BiConsumer<String, String> onEvent,
+    static void readEvents(InputStream in, BiConsumer<String, String> onEvent,
                            Runnable activity) throws IOException {
         String event = "message";
         StringBuilder data = new StringBuilder();
@@ -256,8 +268,8 @@ public final class DirectoryClient {
                 }
                 continue;
             }
-            String text = new String(line.toString().getBytes(java.nio.charset.StandardCharsets.ISO_8859_1),
-                    java.nio.charset.StandardCharsets.UTF_8);
+            String text = new String(line.toString().getBytes(StandardCharsets.ISO_8859_1),
+                    StandardCharsets.UTF_8);
             line.setLength(0);
             if (text.isEmpty()) {
                 if (!data.isEmpty() || !event.equals("message")) {
@@ -308,7 +320,7 @@ public final class DirectoryClient {
             throw new IllegalArgumentException("Empreinte de partenaire mal formée");
         }
         Long cursor = partnerCursors.get(partner);
-        boolean full = cursor == null || !now.get().isBefore(partnerFull.getOrDefault(partner, java.time.Instant.MIN)
+        boolean full = cursor == null || !now.get().isBefore(partnerFull.getOrDefault(partner, Instant.MIN)
                 .plus(FULL_READ));
         Reply response = get("/directory/v1/partners/" + partner + "/entries?since=" + (full ? 0 : cursor),
                 "Lecture des entrées du partenaire");
@@ -417,13 +429,13 @@ public final class DirectoryClient {
 
     private Reply send(HttpRequest request, String what) {
         try {
-            HttpResponse<java.io.InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
-            try (java.io.InputStream in = response.body()) {
+            HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream in = response.body()) {
                 byte[] body = in.readNBytes(MAX_RESPONSE + 1);
                 if (body.length > MAX_RESPONSE) {
                     throw new DirectoryException(what + " : réponse de l'annuaire trop longue");
                 }
-                return new Reply(response.statusCode(), new String(body, java.nio.charset.StandardCharsets.UTF_8));
+                return new Reply(response.statusCode(), new String(body, StandardCharsets.UTF_8));
             }
         } catch (IOException e) {
             throw new DirectoryException("Annuaire injoignable : " + reason(e), e);
@@ -435,6 +447,6 @@ public final class DirectoryClient {
 
     /** Documents publiés, sans les éléments vides d'une réponse mal formée (écartés comme invalides). */
     private static List<SignedDocument> withoutNulls(List<SignedDocument> documents) {
-        return documents == null ? List.of() : documents.stream().filter(java.util.Objects::nonNull).toList();
+        return documents == null ? List.of() : documents.stream().filter(Objects::nonNull).toList();
     }
 }

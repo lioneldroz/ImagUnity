@@ -3,6 +3,7 @@ package com.imagunity.directory;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
+import tools.jackson.core.JacksonException;
 
 /**
  * Vérification des reconnaissances de partenaires (fédération) : signées par la clé épinglée du responsable, de son
@@ -75,7 +76,7 @@ public final class RecognitionVerifier {
     static String type(SignedDocument document) {
         try {
             return Json.MAPPER.readTree(document.payload()).path("type").asString("");
-        } catch (tools.jackson.core.JacksonException e) {
+        } catch (JacksonException e) {
             return "";
         }
     }

@@ -1,5 +1,7 @@
 package com.imagunity.directory;
 
+import java.awt.Desktop;
+import java.io.Console;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URI;
@@ -10,11 +12,18 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Outil du responsable de l'organisation (et, en attendant son intégration, de l'installateur d'une box).
@@ -74,7 +83,7 @@ public final class DirectoryAdmin {
 
     public static void main(String[] args) {
         JavaRuntimeCheck.warnIfVulnerable();
-        java.io.Console console = System.console();
+        Console console = System.console();
         Prompt prompt = console == null ? label -> null : new Prompt() {
             @Override
             public char[] ask(String label) {
@@ -208,7 +217,7 @@ public final class DirectoryAdmin {
         EnrollmentRequest r = EnrollmentRequest.verify(request);
         long days = Long.parseLong(o.getOrDefault("validite-jours", "90"));
         long serial = Long.parseLong(o.getOrDefault("serie", "1"));
-        java.util.List<String> groups = groupsOption(o);
+        List<String> groups = groupsOption(o);
         SignedDocument entry = organization.enroll(request, clock.instant(), Duration.ofDays(days), serial, groups);
         write(Path.of(require(o, "sortie")), entry);
         out.println("Box « " + r.displayName() + " » (" + r.boxId() + ") enrôlée pour " + days + " jours, n° "
@@ -279,7 +288,7 @@ public final class DirectoryAdmin {
         // Le brouillon vient de l'interface d'administration, qui peut être compromise : le responsable relit le
         // document exact qu'il va signer, pas seulement son résumé.
         out.println("Document exact à signer :");
-        out.println(tools.jackson.databind.json.JsonMapper.builder().build().readTree(draft.toJson())
+        out.println(JsonMapper.builder().build().readTree(draft.toJson())
                 .toPrettyString());
         if (!o.containsKey("confirmer")) {
             String answer = prompt.answer("Signer ce document ? Tapez « oui » pour confirmer");
@@ -314,7 +323,7 @@ public final class DirectoryAdmin {
      */
     private int requestTest(Map<String, String> o) throws IOException {
         Organization organization = organization(o);
-        java.util.UUID box = java.util.UUID.fromString(require(o, "box-id"));
+        UUID box = UUID.fromString(require(o, "box-id"));
         SignedDocument request = organization.signTestRequest(box, clock.instant());
         HttpResponse<String> response = post(o, "/directory/v1/test-requests", request);
         if (response.statusCode() != 201 && response.statusCode() != 200) {
@@ -332,7 +341,7 @@ public final class DirectoryAdmin {
     private int createCode(Map<String, String> o) throws IOException {
         Path file = Path.of(require(o, "codes"));
         String name = require(o, "nom");
-        java.util.List<String> groups = BoxEntry.groups(groupsOption(o));
+        List<String> groups = BoxEntry.groups(groupsOption(o));
         EnrollmentCodes.Entry entry = EnrollmentCodes.create(name, groups,
                 Long.parseLong(o.getOrDefault("validite-jours", "30")), clock.instant());
         EnrollmentCodes.read(file).with(entry).write(file);
@@ -357,13 +366,13 @@ public final class DirectoryAdmin {
             err.println("Lecture des demandes refusée (HTTP " + response.statusCode() + ") : " + response.body());
             return 1;
         }
-        tools.jackson.databind.JsonNode pending = Json.MAPPER.readTree(response.body());
+        JsonNode pending = Json.MAPPER.readTree(response.body());
         DirectoryCalls calls = calls(o);
         PendingRequest.PublishedEntries entries = id -> calls.publishedEntry(id, organization.id(),
                 organization.publicKey());
         int enrolled = 0;
         int skipped = 0;
-        for (tools.jackson.databind.JsonNode item : pending) {
+        for (JsonNode item : pending) {
             Optional<PendingRequest> assessed = PendingRequest.assess(item, codes, clock.instant(), entries);
             if (assessed.isEmpty() || assessed.get().status() == PendingRequest.Status.ILLISIBLE) {
                 err.println("Demande illisible ou mal signée : laissée de côté"
@@ -448,7 +457,7 @@ public final class DirectoryAdmin {
 
     private void browse(URI url) {
         try {
-            java.awt.Desktop.getDesktop().browse(url);
+            Desktop.getDesktop().browse(url);
         } catch (IOException | RuntimeException e) {
             err.println("Navigateur non ouvert (" + e.getClass().getSimpleName() + ") : ouvrir l'adresse à la main");
         }
@@ -461,14 +470,14 @@ public final class DirectoryAdmin {
     }
 
     /** Reconnaissances courantes publiées sur l'annuaire, vérifiées avec la clé publique de l'organisation. */
-    private java.util.List<Published> recognitions(Map<String, String> o) throws IOException {
+    private List<Published> recognitions(Map<String, String> o) throws IOException {
         KeyFiles.OrganizationPublicKey own = KeyFiles.readOrganizationPublic(Path.of(require(o, "cles") + ".pub.json"));
         HttpResponse<String> response = calls(o).read("/directory/v1/recognitions");
         if (response.statusCode() != 200) {
             throw new DirectoryException("Lecture des reconnaissances refusée (HTTP " + response.statusCode() + ")");
         }
-        java.util.List<Published> list = new java.util.ArrayList<>();
-        for (tools.jackson.databind.JsonNode item : Json.MAPPER.readTree(response.body()).path("recognitions")) {
+        List<Published> list = new ArrayList<>();
+        for (JsonNode item : Json.MAPPER.readTree(response.body()).path("recognitions")) {
             SignedDocument document = SignedDocument.fromJson(item.toString());
             try {
                 list.add(new Published(new RecognitionVerifier(own.organization(), own.key(), SerialMemory.inMemory())
@@ -487,7 +496,7 @@ public final class DirectoryAdmin {
     private int recognize(Map<String, String> o) throws IOException {
         KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(Path.of(require(o, "partenaire")));
         Recognition.Partner partner = new Recognition.Partner(key.organization(), key.signingKeys(),
-                require(o, "annuaire-partenaire"), java.util.Arrays.stream(require(o, "relais").split(","))
+                require(o, "annuaire-partenaire"), Arrays.stream(require(o, "relais").split(","))
                 .map(String::strip).filter(r -> !r.isEmpty()).toList());
         Recognition.Scope scope = new Recognition.Scope(scopeOption(o, "groupes-locaux"),
                 scopeOption(o, "groupes-partenaire"));
@@ -523,7 +532,7 @@ public final class DirectoryAdmin {
     }
 
     private int listRecognitions(Map<String, String> o) throws IOException {
-        java.util.List<Published> list = recognitions(o);
+        List<Published> list = recognitions(o);
         if (list.isEmpty()) {
             out.println("Aucune organisation partenaire reconnue");
         }
@@ -650,12 +659,12 @@ public final class DirectoryAdmin {
         return problems == 0 ? 0 : 1;
     }
 
-    private static java.util.List<String> scopeOption(Map<String, String> o, String name) {
-        return o.containsKey(name) ? java.util.Arrays.stream(o.get(name).split(",")).map(String::strip)
-                .filter(g -> !g.isEmpty()).toList() : java.util.List.of();
+    private static List<String> scopeOption(Map<String, String> o, String name) {
+        return o.containsKey(name) ? Arrays.stream(o.get(name).split(",")).map(String::strip)
+                .filter(g -> !g.isEmpty()).toList() : List.of();
     }
 
-    private static String describe(java.util.List<String> groups) {
+    private static String describe(List<String> groups) {
         return groups.isEmpty() ? "aucun" : groups.contains(Recognition.ALL) ? "tous" : String.join(", ", groups);
     }
 
@@ -672,8 +681,8 @@ public final class DirectoryAdmin {
         EntryVerifier verifier = new EntryVerifier(organization.id(), organization.publicKey(),
                 SerialMemory.inMemory(), clock);
         Instant limit = clock.instant().plus(Duration.ofDays(before));
-        java.util.List<SignedDocument> due = new java.util.ArrayList<>();
-        for (tools.jackson.databind.JsonNode item : Json.MAPPER.readTree(response.body()).path("entries")) {
+        List<SignedDocument> due = new ArrayList<>();
+        for (JsonNode item : Json.MAPPER.readTree(response.body()).path("entries")) {
             SignedDocument document = SignedDocument.fromJson(item.toString());
             BoxEntry e;
             try {
@@ -697,7 +706,7 @@ public final class DirectoryAdmin {
         int failures = 0;
         for (SignedDocument document : due) {
             // Versions du protocole : celles du dernier compte rendu de la box (une box mise à jour les annonce ainsi).
-            java.util.List<String> protocols = calls(o).reportedProtocols(Json.read(document.payload(), BoxEntry.class,
+            List<String> protocols = calls(o).reportedProtocols(Json.read(document.payload(), BoxEntry.class,
                     "Entrée de box"));
             HttpResponse<String> published = post(o, "/directory/v1/entries",
                     organization.renew(document, clock.instant(), Duration.ofDays(days), protocols));
@@ -719,13 +728,13 @@ public final class DirectoryAdmin {
         return answer != null && answer.strip().equalsIgnoreCase("oui");
     }
 
-    private static java.util.List<String> groupsOption(Map<String, String> o) {
-        return o.containsKey("groupes") ? java.util.Arrays.stream(o.get("groupes").split(",")).map(String::strip)
-                .filter(g -> !g.isEmpty()).toList() : java.util.List.of();
+    private static List<String> groupsOption(Map<String, String> o) {
+        return o.containsKey("groupes") ? Arrays.stream(o.get("groupes").split(",")).map(String::strip)
+                .filter(g -> !g.isEmpty()).toList() : List.of();
     }
 
     private static String day(Instant instant) {
-        return instant.atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();
+        return instant.atZone(ZoneOffset.UTC).toLocalDate().toString();
     }
 
     private DirectoryCalls calls(Map<String, String> o) {
@@ -826,7 +835,7 @@ public final class DirectoryAdmin {
             return first;
         }
         char[] second = prompt.ask(label + " (confirmation)");
-        if (second == null || !java.util.Arrays.equals(first, second)) {
+        if (second == null || !Arrays.equals(first, second)) {
             throw new IllegalArgumentException("Les deux saisies de la phrase de passe diffèrent");
         }
         return first;
@@ -879,7 +888,7 @@ public final class DirectoryAdmin {
     }
 
     /** Options {@code --nom valeur} et drapeaux sans valeur ({@code --sans-phrase}, {@code --box}). */
-    private static final java.util.Set<String> FLAGS = java.util.Set.of("sans-phrase", "box", "confirmer", "ouvrir");
+    private static final Set<String> FLAGS = Set.of("sans-phrase", "box", "confirmer", "ouvrir");
 
     private static Map<String, String> options(String[] args) {
         Map<String, String> options = new HashMap<>();

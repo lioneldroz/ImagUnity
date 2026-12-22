@@ -2,7 +2,9 @@ package com.imagunity.directory;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Le responsable de l'organisation : signe les entrées de l'annuaire (enrôlement, renouvellement, révocation).
@@ -34,7 +36,7 @@ public final class Organization {
      * @param serial   numéro d'émission (1 au premier enrôlement, puis croissant)
      */
     public SignedDocument enroll(SignedDocument request, Instant now, Duration validity, long serial) {
-        return enroll(request, now, validity, serial, java.util.List.of());
+        return enroll(request, now, validity, serial, List.of());
     }
 
     /**
@@ -44,7 +46,7 @@ public final class Organization {
      * @param groups groupes de la box, fixés par le responsable (la demande de la box n'en contient pas)
      */
     public SignedDocument enroll(SignedDocument request, Instant now, Duration validity, long serial,
-                                 java.util.List<String> groups) {
+                                 List<String> groups) {
         return enroll(request, now, validity, serial, groups, null);
     }
 
@@ -54,7 +56,7 @@ public final class Organization {
      * @param displayName nom de la box dans l'annuaire ({@code null} : celui de la demande)
      */
     public SignedDocument enroll(SignedDocument request, Instant now, Duration validity, long serial,
-                                 java.util.List<String> groups, String displayName) {
+                                 List<String> groups, String displayName) {
         EnrollmentRequest r = EnrollmentRequest.verify(request);
         BoxEntry entry = new BoxEntry(Suite.ID, id, r.boxId(), displayName == null ? r.displayName() : displayName,
                 r.signingKeys(), r.encryptionKeys(), r.transport(),
@@ -78,7 +80,7 @@ public final class Organization {
      *
      * @param protocols versions à annoncer ; {@code null} : celles de l'entrée
      */
-    public SignedDocument renew(SignedDocument entry, Instant now, Duration validity, java.util.List<String> protocols) {
+    public SignedDocument renew(SignedDocument entry, Instant now, Duration validity, List<String> protocols) {
         if (!entry.isSignedBy(publicKey())) {
             throw new DirectoryException("Entrée non signée par cette organisation");
         }
@@ -186,7 +188,7 @@ public final class Organization {
     }
 
     /** Demande d'essai de connexion des appareils DICOM de cette box, signée. */
-    public SignedDocument signTestRequest(java.util.UUID boxId, java.time.Instant now) {
+    public SignedDocument signTestRequest(UUID boxId, Instant now) {
         return TestRequest.create(id, boxId, now).sign(keys);
     }
 

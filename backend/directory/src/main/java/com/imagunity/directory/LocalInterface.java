@@ -2,29 +2,43 @@ package com.imagunity.directory;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -129,11 +143,11 @@ final class LocalInterface implements AutoCloseable {
         this.environmentPassphrase = environmentPassphrase;
         this.accounts = accounts;
         Path publicFile = publicFile(keys);
-        if (java.nio.file.Files.exists(keys) != java.nio.file.Files.exists(publicFile)) {
-            throw new DirectoryException("Clé de l'organisation incomplète : " + (java.nio.file.Files.exists(keys)
+        if (Files.exists(keys) != Files.exists(publicFile)) {
+            throw new DirectoryException("Clé de l'organisation incomplète : " + (Files.exists(keys)
                     ? publicFile : keys) + " manquant (restaurer la sauvegarde des deux fichiers)");
         }
-        this.publicKey = java.nio.file.Files.exists(publicFile) ? KeyFiles.readOrganizationPublic(publicFile) : null;
+        this.publicKey = Files.exists(publicFile) ? KeyFiles.readOrganizationPublic(publicFile) : null;
         byte[] random = new byte[32];
         new SecureRandom().nextBytes(random);
         this.token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
@@ -258,7 +272,7 @@ final class LocalInterface implements AutoCloseable {
                 try {
                     body = bytes.length == 0 ? Json.MAPPER.createObjectNode()
                             : Json.MAPPER.readTree(new String(bytes, StandardCharsets.UTF_8));
-                } catch (tools.jackson.core.JacksonException e) {
+                } catch (JacksonException e) {
                     send(exchange, 400, "application/json", error("Corps JSON illisible"));
                     return;
                 }
@@ -287,7 +301,7 @@ final class LocalInterface implements AutoCloseable {
     }
 
     /** Appels permis avant la création de l'organisation. */
-    private static final java.util.Set<String> BEFORE_CREATION = java.util.Set.of("GET /api/etat",
+    private static final Set<String> BEFORE_CREATION = Set.of("GET /api/etat",
             "GET /api/demarrage", "POST /api/organisation", "POST /api/compte", "POST /api/quitter");
 
     private Object dispatch(String call, JsonNode body) throws IOException {
@@ -300,7 +314,7 @@ final class LocalInterface implements AutoCloseable {
             case "POST /api/organisation" -> createOrganization(body);
             case "POST /api/compte" -> typeAccount(body);
             case "GET /api/cle-publique" -> Map.of("nom", publicFile(keys).getFileName().toString(), "contenu",
-                    java.nio.file.Files.readString(publicFile(keys)));
+                    Files.readString(publicFile(keys)));
             case "POST /api/fraicheur" -> delegateFreshness(body);
             case "POST /api/sauvegarde" -> backup();
             case "GET /api/configurations" -> configurations();
@@ -375,15 +389,15 @@ final class LocalInterface implements AutoCloseable {
      * clair et remplacée chaque mois.
      */
     private List<Path> backupFiles() {
-        return java.util.stream.Stream.of(keys, publicFile(keys), codesFile).map(Path::toAbsolutePath)
-                .filter(java.nio.file.Files::isRegularFile).toList();
+        return Stream.of(keys, publicFile(keys), codesFile).map(Path::toAbsolutePath)
+                .filter(Files::isRegularFile).toList();
     }
 
     private static String sha256(Path file) throws IOException {
         try {
-            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(java.nio.file.Files.readAllBytes(file)));
-        } catch (java.security.NoSuchAlgorithmException e) {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(Files.readAllBytes(file)));
+        } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -393,9 +407,9 @@ final class LocalInterface implements AutoCloseable {
         Map<String, Object> state = new LinkedHashMap<>();
         Map<String, String> recorded = Map.of();
         Path record = backupRecord();
-        if (java.nio.file.Files.isRegularFile(record)) {
+        if (Files.isRegularFile(record)) {
             try {
-                JsonNode r = Json.MAPPER.readTree(java.nio.file.Files.readString(record));
+                JsonNode r = Json.MAPPER.readTree(Files.readString(record));
                 state.put("le", r.path("le").asString(null));
                 Map<String, String> files = new LinkedHashMap<>();
                 r.path("fichiers").properties().forEach(e -> files.put(e.getKey(), e.getValue().asString("")));
@@ -425,22 +439,22 @@ final class LocalInterface implements AutoCloseable {
             throw new Refusal(409, "Aucune organisation sur ce poste : rien à sauvegarder");
         }
         Instant now = clock.instant();
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         Map<String, String> hashes = new LinkedHashMap<>();
-        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(bytes)) {
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
             for (Path file : backupFiles()) {
                 String name = file.getFileName().toString();
                 if (hashes.containsKey(name)) {
                     continue;
                 }
-                java.util.zip.ZipEntry entry = new java.util.zip.ZipEntry(name);
-                entry.setLastModifiedTime(java.nio.file.Files.getLastModifiedTime(file));
+                ZipEntry entry = new ZipEntry(name);
+                entry.setLastModifiedTime(Files.getLastModifiedTime(file));
                 zip.putNextEntry(entry);
-                zip.write(java.nio.file.Files.readAllBytes(file));
+                zip.write(Files.readAllBytes(file));
                 zip.closeEntry();
                 hashes.put(name, sha256(file));
             }
-            zip.putNextEntry(new java.util.zip.ZipEntry("LISEZMOI.txt"));
+            zip.putNextEntry(new ZipEntry("LISEZMOI.txt"));
             zip.write(("Sauvegarde du dossier de l'organisation « " + publicKey.organization() + " » ("
                     + publicKey.key().shortCode() + "), le " + now + ".\n\n"
                     + "organisation.json est la clé privée, chiffrée par la phrase de passe : rangez cette archive sur "
@@ -452,8 +466,8 @@ final class LocalInterface implements AutoCloseable {
         Map<String, Object> record = new LinkedHashMap<>();
         record.put("le", now.toString());
         record.put("fichiers", hashes);
-        java.nio.file.Files.writeString(backupRecord(), Json.MAPPER.writeValueAsString(record));
-        String day = now.atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();
+        Files.writeString(backupRecord(), Json.MAPPER.writeValueAsString(record));
+        String day = now.atZone(ZoneOffset.UTC).toLocalDate().toString();
         out.println("Sauvegarde du dossier de l'organisation remise au navigateur (" + String.join(", ",
                 hashes.keySet()) + ")");
         Map<String, Object> answer = new LinkedHashMap<>();
@@ -496,7 +510,7 @@ final class LocalInterface implements AutoCloseable {
     private static Optional<CentralConfiguration> effective(List<PublishedConfiguration> all, BoxEntry entry) {
         return all.stream().map(PublishedConfiguration::configuration)
                 .filter(c -> c.target().includes(entry.boxId(), entry.groups()))
-                .max(java.util.Comparator.comparingLong(CentralConfiguration::sequence));
+                .max(Comparator.comparingLong(CentralConfiguration::sequence));
     }
 
     /** Version appliquée et dernier refus de chaque box, d'après leurs comptes rendus (compte du responsable). */
@@ -747,7 +761,7 @@ final class LocalInterface implements AutoCloseable {
 
     /** Crée la clé de l'organisation (équivalent de {@code organisation-creer}), si elle n'existe pas encore. */
     private synchronized Map<String, Object> createOrganization(JsonNode body) throws IOException {
-        if (initialized() || java.nio.file.Files.exists(keys)) {
+        if (initialized() || Files.exists(keys)) {
             throw new Refusal(409, "L'organisation existe déjà (" + keys.toAbsolutePath() + ") : une seule clé par "
                     + "organisation ; pour repartir de zéro, déplacer d'abord ses fichiers");
         }
@@ -762,7 +776,7 @@ final class LocalInterface implements AutoCloseable {
             HybridKeyPair pair = HybridKeyPair.generate();
             Path dir = keys.toAbsolutePath().getParent();
             if (dir != null) {
-                java.nio.file.Files.createDirectories(dir);
+                Files.createDirectories(dir);
             }
             KeyFiles.writePrivate(keys, pair, first);
             KeyFiles.writeOrganizationPublic(publicFile(keys), id, pair.publicKey());
@@ -830,9 +844,9 @@ final class LocalInterface implements AutoCloseable {
         Map<String, Object> freshness = new LinkedHashMap<>();
         freshness.put("cle", freshnessKey().toString());
         freshness.put("delegation", delegationFile().toString());
-        if (java.nio.file.Files.exists(delegationFile())) {
+        if (Files.exists(delegationFile())) {
             try {
-                FreshnessDelegation d = Json.read(SignedDocument.fromJson(java.nio.file.Files.readString(
+                FreshnessDelegation d = Json.read(SignedDocument.fromJson(Files.readString(
                         delegationFile())).payload(), FreshnessDelegation.class, "Délégation de fraîcheur");
                 freshness.put("numero", d.serial());
                 freshness.put("jusquAu", d.validUntil().toString());
@@ -849,7 +863,7 @@ final class LocalInterface implements AutoCloseable {
         try {
             return state();
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -860,8 +874,8 @@ final class LocalInterface implements AutoCloseable {
             throw new Refusal(422, "Validité de la délégation : de 1 à 90 jours");
         }
         long serial = 1;
-        if (java.nio.file.Files.exists(delegationFile())) {
-            serial = Json.read(SignedDocument.fromJson(java.nio.file.Files.readString(delegationFile())).payload(),
+        if (Files.exists(delegationFile())) {
+            serial = Json.read(SignedDocument.fromJson(Files.readString(delegationFile())).payload(),
                     FreshnessDelegation.class, "Délégation de fraîcheur").serial() + 1;
         }
         Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
@@ -869,7 +883,7 @@ final class LocalInterface implements AutoCloseable {
         HybridKeyPair key = HybridKeyPair.generate();
         SignedDocument delegation = organization.delegateFreshness(key.publicKey(), clock.instant(),
                 Duration.ofDays(validity), serial);
-        java.nio.file.Files.deleteIfExists(freshnessKey());
+        Files.deleteIfExists(freshnessKey());
         KeyFiles.writePrivate(freshnessKey(), key, null);
         KeyFiles.replace(delegationFile(), delegation.toJson());
         String message = "Clé de fraîcheur n° " + serial + " déléguée pour " + validity + " jours : "
@@ -1064,7 +1078,7 @@ final class LocalInterface implements AutoCloseable {
                     && e.validUntil().isBefore(now.plus(RENEW_BEFORE)));
             list.add(b);
         }
-        list.sort(java.util.Comparator.comparing(b -> ((String) b.get("nom")).toLowerCase(java.util.Locale.ROOT)));
+        list.sort(Comparator.comparing(b -> ((String) b.get("nom")).toLowerCase(Locale.ROOT)));
         return list;
     }
 
@@ -1174,7 +1188,7 @@ final class LocalInterface implements AutoCloseable {
             }
             list.add(m);
         }
-        java.util.Collections.reverse(list);
+        Collections.reverse(list);
         return list;
     }
 
@@ -1186,7 +1200,7 @@ final class LocalInterface implements AutoCloseable {
                 clock.instant());
         EnrollmentCodes.read(codesFile).with(entry).write(codesFile);
         out.println("Code d'enrôlement tiré pour la box « " + entry.name() + " », valable jusqu'au "
-                + entry.expiresAt().atZone(java.time.ZoneOffset.UTC).toLocalDate());
+                + entry.expiresAt().atZone(ZoneOffset.UTC).toLocalDate());
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("message", "Code tiré pour la box « " + entry.name() + " » : à transmettre hors bande à l'installateur");
         m.put("code", entry.code());
@@ -1266,7 +1280,7 @@ final class LocalInterface implements AutoCloseable {
             }
             list.add(m);
         }
-        list.sort(java.util.Comparator.comparing(m -> (String) m.get("organisation")));
+        list.sort(Comparator.comparing(m -> (String) m.get("organisation")));
         return list;
     }
 
