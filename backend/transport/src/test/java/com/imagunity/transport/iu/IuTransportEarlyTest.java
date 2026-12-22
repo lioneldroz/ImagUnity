@@ -104,7 +104,7 @@ class IuTransportEarlyTest {
         IuFileUploader uploader = new IuFileUploader(new IuFileClient(RelayHarness.relayUrl, http, Clock.systemUTC()),
                 RelayHarness.A, RelayHarness.A_KEYS, Clock.systemUTC(), quick);
         IuFileUploader.UploadState state = uploader.prepare(packet, 256 * ChunkLayout.KIB, Duration.ofMinutes(10));
-        FileDescription early = IuFileUploader.description(state, true);
+        FileDescription early = IuFileUploader.description(List.of(state), true);
         assertThat(early.early()).isTrue();
         entries.put(RelayHarness.A, new IuDirectory.Partner(RelayHarness.A, "Site a", true,
                 RelayHarness.A_KEYS.publicKey(), RelayHarness.A_KEM.publicKey(), RelayHarness.relayUrl
@@ -169,7 +169,7 @@ class IuTransportEarlyTest {
         new IuMsgClient(http, Clock.systemUTC()).deposit(QueueAddress.parse(entries.get(RelayHarness.B).address()),
                 RelayHarness.A, RelayHarness.A_KEYS, SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B,
                         Codec.json().writeValueAsString(new IuTransport.Fragment(state.transferId(), 0, 1,
-                                IuFileUploader.description(state, early).toJson())), Instant.now())
+                                IuFileUploader.description(List.of(state), early).toJson())), Instant.now())
                         .seal(RelayHarness.A_KEYS, RelayHarness.B_KEM.publicKey()));
     }
 
@@ -235,7 +235,7 @@ class IuTransportEarlyTest {
         new IuMsgClient(http, Clock.systemUTC()).deposit(QueueAddress.parse(entries.get(RelayHarness.B).address()),
                 RelayHarness.A, RelayHarness.A_KEYS, SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B,
                         Codec.json().writeValueAsString(new IuTransport.Fragment(state.transferId(), 0, 1,
-                                IuFileUploader.description(state, true).toJson())), Instant.now())
+                                IuFileUploader.description(List.of(state), true).toJson())), Instant.now())
                         .seal(RelayHarness.A_KEYS, RelayHarness.B_KEM.publicKey()));
         TransportEvent.FileOffered offered = await(bEvents, TransportEvent.FileOffered.class);
         b.receiveFile(offered.fileId(), dir.resolve("recu-abandon/" + offered.fileName()));

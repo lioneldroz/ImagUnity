@@ -115,7 +115,7 @@ class IuFileTest {
         IuFileUploader.UploadState prepared = uploader.prepare(packet, ChunkLayout.MIB, Duration.ofHours(1));
         assertThat(prepared.complete()).isFalse();
         IuFileUploader.UploadState done = uploader.upload(packet, prepared, checkpoints::add, sent::add);
-        FileDescription description = IuFileUploader.description(done);
+        FileDescription description = IuFileUploader.description(List.of(done), false);
 
         assertThat(done.complete()).isTrue();
         assertThat(checkpoints).hasSize(4);
@@ -155,7 +155,7 @@ class IuFileTest {
         assertThat(done.complete()).isTrue();
 
         // Réception interrompue après un morceau, puis reprise sans le retélécharger.
-        FileDescription description = IuFileUploader.description(done);
+        FileDescription description = IuFileUploader.description(List.of(done), false);
         Path target = dir.resolve("recu.iu1");
         Set<Integer> written = new HashSet<>();
         IuFileDownloader downloader = new IuFileDownloader(http, Clock.systemUTC(), quick);
@@ -199,7 +199,7 @@ class IuFileTest {
         IuFileUploader uploader = uploader();
         IuFileUploader.UploadState done = uploader.upload(packet,
                 uploader.prepare(packet, ChunkLayout.MIB, Duration.ofHours(1)), s -> { }, n -> { });
-        FileDescription genuine = IuFileUploader.description(done);
+        FileDescription genuine = IuFileUploader.description(List.of(done), false);
         List<FileDescription.Chunk> chunks = new ArrayList<>(genuine.chunks());
         chunks.set(0, new FileDescription.Chunk(0, "0".repeat(64), chunks.get(0).replicas()));
         FileDescription altered = new FileDescription("IU1", genuine.transferId(), genuine.mode(), genuine.fileName(),

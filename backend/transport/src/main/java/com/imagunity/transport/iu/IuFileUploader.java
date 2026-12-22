@@ -221,14 +221,12 @@ public final class IuFileUploader {
         return current;
     }
 
-    /** Description à transmettre au destinataire, une fois l'envoi téléversé (dans un message chiffré et signé). */
-    public static FileDescription description(UploadState state) {
-        return description(state, false);
-    }
-
     /**
-     * Description d'un envoi copié sur plusieurs relais : chaque morceau a une réplique par copie, dans l'ordre des
-     * copies (le destinataire essaie la première, puis bascule sur les suivantes).
+     * Description à transmettre au destinataire, dans un message chiffré et signé.
+     *
+     * @param copies l'envoi sur chacun de ses relais, le principal d'abord : chaque morceau a une réplique par copie,
+     *               dans cet ordre (le destinataire essaie la première, puis bascule sur les suivantes)
+     * @param early  annoncée dès la création des morceaux, avant la fin de leur téléversement (§ 6.6)
      */
     public static FileDescription description(List<UploadState> copies, boolean early) {
         UploadState first = copies.getFirst();
@@ -244,20 +242,6 @@ public final class IuFileUploader {
         return new FileDescription("IU1", first.transferId(), early ? FileDescription.EARLY : FileDescription.COMPLETE,
                 first.fileName(), first.chunkSize(), first.chunks().size(), first.size(), first.digest(), chunks,
                 first.expiresAt());
-    }
-
-    /**
-     * Description à transmettre au destinataire (dans un message chiffré et signé).
-     *
-     * @param early annoncée dès la création des morceaux, avant la fin de leur téléversement (§ 6.6)
-     */
-    public static FileDescription description(UploadState state, boolean early) {
-        List<FileDescription.Chunk> chunks = state.chunks().stream().map(c -> new FileDescription.Chunk(c.index(),
-                c.digest(), List.of(new FileDescription.Replica(state.relay(), c.recipientId(), c.retrievalKey()))))
-                .toList();
-        return new FileDescription("IU1", state.transferId(), early ? FileDescription.EARLY : FileDescription.COMPLETE,
-                state.fileName(),
-                state.chunkSize(), state.chunks().size(), state.size(), state.digest(), chunks, state.expiresAt());
     }
 
     /** Retire du relais tous les morceaux de l'envoi (après l'accusé du destinataire, ou abandon). */

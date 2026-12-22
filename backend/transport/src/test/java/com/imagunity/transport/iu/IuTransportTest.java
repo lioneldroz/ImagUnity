@@ -488,9 +488,9 @@ class IuTransportTest {
             chunks.add(new IuFileUploader.ChunkState(i, "%064x".formatted(i), "s".repeat(43), key,
                     "r".repeat(43), key, true));
         }
-        String json = IuFileUploader.description(new IuFileUploader.UploadState("AAAAAAAAAAAAAAAAAAAAAA",
+        String json = IuFileUploader.description(List.of(new IuFileUploader.UploadState("AAAAAAAAAAAAAAAAAAAAAA",
                 "paquet.tar.zst.iu1", RelayHarness.relayUrl.toString(), 4 * 1024 * 1024, 300L * 4 * 1024 * 1024,
-                "0".repeat(64), Instant.now(), chunks)).toJson();
+                "0".repeat(64), Instant.now(), chunks)), false).toJson();
         assertThat(json.length()).isGreaterThan(2 * IuTransport.FRAGMENT);
         String body = Codec.json().writeValueAsString(new IuTransport.Fragment("AAAAAAAAAAAAAAAAAAAAAA", 0, 9,
                 json.substring(0, IuTransport.FRAGMENT)));

@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -113,7 +114,7 @@ public final class IuFileTool {
         }
         long start = System.nanoTime();
         IuFileUploader.UploadState done = uploader.upload(file, state, s -> save(statePath, s), n -> { });
-        Files.writeString(Path.of(require(o, "description")), IuFileUploader.description(done).toJson());
+        Files.writeString(Path.of(require(o, "description")), IuFileUploader.description(List.of(done), false).toJson());
         out.printf("Fichier téléversé (%d octets) en %.1f s ; description écrite%n", done.size(),
                 (System.nanoTime() - start) / 1e9);
         return 0;
