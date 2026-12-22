@@ -33,8 +33,14 @@ final class InMemoryRepositories {
             onSync.run();
         }
 
+        /** Simule une base indisponible à la création d'un transfert. */
+        boolean failCreate;
+
         @Override
         public void create(Transfer t) {
+            if (failCreate) {
+                throw new IllegalStateException("base indisponible");
+            }
             transfers.put(t.id(), t);
         }
 
@@ -60,24 +66,24 @@ final class InMemoryRepositories {
                     .toList();
         }
 
-        public final Map<UUID, Set<String>> instances = new java.util.concurrent.ConcurrentHashMap<>();
+        public final Map<UUID, Map<String, String>> instances = new java.util.concurrent.ConcurrentHashMap<>();
 
         @Override
-        public void saveInstances(UUID transferId, Set<String> sopInstanceUids) {
-            instances.put(transferId, Set.copyOf(sopInstanceUids));
+        public void saveInstances(UUID transferId, Map<String, String> sha256ByInstance) {
+            instances.put(transferId, new java.util.HashMap<>(sha256ByInstance));
         }
 
         @Override
-        public Set<String> instances(UUID transferId) {
-            return instances.getOrDefault(transferId, Set.of());
+        public Map<String, String> instances(UUID transferId) {
+            return instances.getOrDefault(transferId, Map.of());
         }
 
         @Override
-        public Set<String> packagedInstances(String study, String calledAet, String destination) {
+        public List<Transfer> findByStudy(String study, String calledAet, String destination) {
             return transfers.values().stream()
                     .filter(t -> t.studyInstanceUid().equals(study) && t.calledAet().equals(calledAet)
-                            && t.destination().equals(destination) && t.packageGroupId() != null)
-                    .flatMap(t -> instances(t.id()).stream()).collect(java.util.stream.Collectors.toSet());
+                            && t.destination().equals(destination))
+                    .sorted(java.util.Comparator.comparing(Transfer::createdAt).reversed()).toList();
         }
 
         @Override

@@ -1,5 +1,6 @@
 package com.imagunity.dicom;
 
+import com.imagunity.domain.exam.ReceivedFiles;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.io.DicomInputStream;
@@ -27,13 +29,17 @@ import org.dcm4che3.io.DicomInputStream;
  * réception en cours :
  *   &lt;racine&gt;/.tmp/&lt;aléatoire&gt;.part
  * instance reçue :
- *   &lt;racine&gt;/&lt;AET appelé&gt;/&lt;partenaire&gt;/&lt;Study UID&gt;/&lt;Series UID&gt;/&lt;SOP UID&gt;.dcm
+ *   &lt;racine&gt;/&lt;AET appelé&gt;/&lt;partenaire&gt;/&lt;Study UID&gt;/&lt;Series UID&gt;/
+ *       &lt;SOP UID&gt;_&lt;version&gt;.dcm
  * </pre>
  *
  * Cette organisation suffit à reconstituer les études en attente après un redémarrage. Une instance destinée à
  * plusieurs partenaires (routage par règles) y est en un exemplaire par partenaire : chaque transfert supprime les
  * siens. Les instances rangées sans partenaire (versions antérieures) sont encore reconnues, pour être signalées au
  * démarrage, mais ne sont plus reprises ({@link PendingInstances}).
+ *
+ * <p>Chaque réception a son propre fichier ({@link ReceivedFiles}) : une instance renvoyée par le PACS, peut-être
+ * corrigée, ne remplace pas celle qui est en cours d'empaquetage, et n'est pas supprimée avec elle.
  *
  * <p>Une instance rangée est forcée sur le disque, avec les dossiers qui la contiennent, avant que son rangement soit
  * annoncé réussi : le PACS qui reçoit un succès peut l'oublier, elle doit donc survivre à une coupure de courant.
@@ -44,7 +50,6 @@ final class IncomingStore {
 
     private static final System.Logger LOG = System.getLogger(IncomingStore.class.getName());
     private static final String TEMP_DIR = ".tmp";
-    private static final String SUFFIX = ".dcm";
     /** Profondeur d'une instance sous la racine : AET, partenaire, étude, série, fichier. */
     private static final int DEPTH = 5;
     /** Profondeur d'une instance rangée sans partenaire (versions antérieures). */
@@ -66,11 +71,11 @@ final class IncomingStore {
         static Optional<Location> of(Path relative) {
             int depth = relative.getNameCount();
             String fileName = relative.getFileName().toString();
-            if (!fileName.endsWith(SUFFIX) || (depth != DEPTH && depth != LEGACY_DEPTH)
+            if (!fileName.endsWith(ReceivedFiles.SUFFIX) || (depth != DEPTH && depth != LEGACY_DEPTH)
                     || name(relative, 0).equals(TEMP_DIR)) {
                 return Optional.empty();
             }
-            String sopInstanceUid = fileName.substring(0, fileName.length() - SUFFIX.length());
+            String sopInstanceUid = ReceivedFiles.sopInstanceUid(relative);
             return Optional.of(depth == DEPTH
                     ? new Location(name(relative, 0), name(relative, 1), name(relative, 2), name(relative, 3),
                             sopInstanceUid)
@@ -84,6 +89,8 @@ final class IncomingStore {
 
     private final Path root;
     private final DurableFiles.Flusher flusher;
+    /** Dernière version attribuée ou retrouvée sur le disque. */
+    private final AtomicLong lastVersion = new AtomicLong();
 
     IncomingStore(Path root) {
         this(root, DurableFiles::force);
@@ -119,20 +126,27 @@ final class IncomingStore {
         return root.resolve(TEMP_DIR).resolve(UUID.randomUUID() + ".part");
     }
 
-    /** Emplacement définitif ; les UID doivent avoir été validés par {@link com.imagunity.domain.exam.DicomUids}. */
+    /**
+     * Emplacement définitif d'une nouvelle réception, jamais encore utilisé ; les UID doivent avoir été validés par
+     * {@link com.imagunity.domain.exam.DicomUids}.
+     */
     Path finalPath(String calledAet, String destination, String studyUid, String seriesUid, String sopInstanceUid) {
         Path path = root.resolve(calledAet).resolve(destination).resolve(studyUid).resolve(seriesUid)
-                .resolve(sopInstanceUid + SUFFIX).normalize();
+                .resolve(ReceivedFiles.name(sopInstanceUid, nextVersion())).normalize();
         if (!path.startsWith(root)) {
             throw new IllegalArgumentException("Chemin hors du dossier de réception");
         }
         return path;
     }
 
+    /** Version suivante : l'heure, et toujours plus que la précédente, même si l'horloge recule. */
+    private long nextVersion() {
+        return lastVersion.updateAndGet(last -> Math.max(last + 1, System.currentTimeMillis()));
+    }
+
     /** Copie une instance reçue vers l'emplacement d'un autre partenaire (lien physique si possible). */
     void copy(Path source, Path target) throws IOException {
         Files.createDirectories(target.getParent());
-        Files.deleteIfExists(target);
         try {
             Files.createLink(target, source);
         } catch (IOException | UnsupportedOperationException e) {
@@ -143,15 +157,13 @@ final class IncomingStore {
     }
 
     /**
-     * Déplace atomiquement une réception terminée à son emplacement définitif. Une instance déjà présente (même
-     * instance reçue deux fois) est remplacée : avec {@code ATOMIC_MOVE}, Java laisse ce remplacement au système,
-     * et Linux comme Windows remplacent le fichier. Au retour, l'instance est sur le disque.
+     * Déplace atomiquement une réception terminée à son emplacement définitif. Au retour, l'instance est sur le disque.
      */
     void commit(Path temp, Path target) throws IOException {
         // Contenu forcé avant la mise en place : une coupure pourrait sinon laisser un fichier vide sous ce nom.
         flusher.force(temp);
         Files.createDirectories(target.getParent());
-        Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
         forceDirectories(target);
     }
 
@@ -163,7 +175,7 @@ final class IncomingStore {
         DurableFiles.forceDirectories(target.getParent(), root, flusher);
     }
 
-    /** Retrouve les instances reçues mais pas encore prises en charge. */
+    /** Retrouve les instances reçues mais pas encore prises en charge, toutes leurs versions comprises. */
     List<Recovered> recover() throws IOException {
         List<Recovered> recovered = new ArrayList<>();
         Path temp = root.resolve(TEMP_DIR);
@@ -179,6 +191,7 @@ final class IncomingStore {
                 if (attrs.isRegularFile()) {
                     Path relative = root.relativize(file);
                     Location.of(relative).ifPresent(location -> {
+                        lastVersion.accumulateAndGet(ReceivedFiles.version(file), Math::max);
                         try {
                             recovered.add(read(location, file));
                         } catch (IOException | RuntimeException e) {

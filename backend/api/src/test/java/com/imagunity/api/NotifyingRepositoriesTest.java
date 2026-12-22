@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -74,7 +75,9 @@ class NotifyingRepositoriesTest {
 
         assertThat(repository.find(transfer.id())).contains(transfer);
         assertThat(repository.findActive("2.25.1", "IU_TO_B", "box-b")).contains(transfer);
-        assertThat(repository.packagedInstances("2.25.1", "IU_TO_B", "box-b")).isEmpty();
+        assertThat(repository.findByStudy("2.25.1", "IU_TO_B", "box-b")).containsExactly(transfer);
+        repository.saveInstances(transfer.id(), Map.of("2.25.1.1", "b".repeat(64)));
+        assertThat(repository.instances(transfer.id())).containsEntry("2.25.1.1", "b".repeat(64));
         assertThat(repository.findByStates(Set.of(TransferState.RECEIVED))).containsExactly(transfer);
         assertThat(repository.findRecent(5)).containsExactly(transfer);
         assertThat(repository.countByState()).containsEntry(TransferState.RECEIVED, 1L);

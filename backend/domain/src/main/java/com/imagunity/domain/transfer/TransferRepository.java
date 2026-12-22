@@ -42,8 +42,12 @@ public interface TransferRepository {
 
     Optional<TransferPart> findPartByTransportFileId(long transportFileId);
 
-    /** Enregistre les instances (SOP Instance UID) empaquetées dans un transfert. */
-    void saveInstances(UUID transferId, Set<String> sopInstanceUids);
+    /**
+     * Enregistre les instances empaquetées dans un transfert.
+     *
+     * @param sha256ByInstance empreinte du fichier DICOM envoyé, par SOP Instance UID
+     */
+    void saveInstances(UUID transferId, Map<String, String> sha256ByInstance);
 
     /**
      * Force sur le disque tout ce qui a été enregistré : la base peut différer ses écritures, et perdre les dernières à
@@ -51,12 +55,12 @@ public interface TransferRepository {
      */
     void sync();
 
-    /** Instances empaquetées dans un transfert (vide pour un transfert d'une version antérieure). */
-    Set<String> instances(UUID transferId);
-
     /**
-     * Instances déjà empaquetées de cette étude, reçue sur cette destination DICOM, vers ce partenaire, tous transferts
-     * confondus, même terminés.
+     * Instances empaquetées dans un transfert : empreinte du fichier DICOM par SOP Instance UID. Pour un transfert
+     * d'une version antérieure de la box, vide, ou avec des empreintes {@code null} (contenu inconnu).
      */
-    Set<String> packagedInstances(String studyInstanceUid, String calledAet, String destination);
+    Map<String, String> instances(UUID transferId);
+
+    /** Comme {@link #findActive}, transferts terminés compris. */
+    List<Transfer> findByStudy(String studyInstanceUid, String calledAet, String destination);
 }

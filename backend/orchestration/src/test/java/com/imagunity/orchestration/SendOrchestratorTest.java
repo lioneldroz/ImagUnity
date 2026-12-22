@@ -1,7 +1,9 @@
 package com.imagunity.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.domain.exam.ReceivedFiles;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.domain.peer.Peer;
@@ -15,12 +17,18 @@ import com.imagunity.transport.TransportEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -244,7 +252,7 @@ class SendOrchestratorTest {
         ReceivedStudy study = study("box-b", 1, 1);
         Transfer pending = Transfer.received(STUDY, "IU_TO_B", "box-b", 1001, clock.instant());
         transfers.create(pending);
-        transfers.saveInstances(pending.id(), Set.of(study.instances().getFirst().sopInstanceUid()));
+        transfers.saveInstances(pending.id(), Map.of(study.instances().getFirst().sopInstanceUid(), "a".repeat(64)));
 
         orchestrator.handleStudy(study);
 
@@ -280,7 +288,7 @@ class SendOrchestratorTest {
     void seriesArrivingAfterPackagingLeaveInANewTransfer() throws IOException {
         orchestrator.handleStudy(study("box-b", 1, 2));
         Transfer first = transfers.only();
-        assertThat(transfers.instances(first.id())).containsExactlyInAnyOrder(STUDY + ".1.1", STUDY + ".1.2");
+        assertThat(transfers.instances(first.id()).keySet()).containsExactlyInAnyOrder(STUDY + ".1.1", STUDY + ".1.2");
 
         // Le PACS envoie ensuite une seconde série, après l'empaquetage ; une instance de la première est revenue.
         ReceivedStudy later = study("box-b", 2, 2);
@@ -295,7 +303,7 @@ class SendOrchestratorTest {
         Transfer second = transfers.transfers.values().stream().filter(t -> !t.id().equals(first.id()))
                 .findFirst().orElseThrow();
         assertThat(second.state()).isEqualTo(TransferState.ANNOUNCED);
-        assertThat(transfers.instances(second.id())).as("seule la série en retard repart")
+        assertThat(transfers.instances(second.id()).keySet()).as("seule la série en retard repart")
                 .containsExactlyInAnyOrder(STUDY + ".2.1", STUDY + ".2.2");
         assertThat(transport.files).hasSize(2);
         assertThat(lateOnly).allSatisfy(i -> assertThat(i.file()).doesNotExist());
@@ -306,14 +314,14 @@ class SendOrchestratorTest {
         assertThat(transport.files).hasSize(2);
     }
 
-    /** Étude signalée après le renvoi, par le PACS, d'une image dont l'empaquetage a depuis supprimé le fichier. */
+    /** Étude dont le fichier de la première image a été supprimé depuis qu'elle a été signalée. */
     private ReceivedStudy withoutFirstFile(ReceivedStudy study) throws IOException {
         Files.delete(study.instances().getFirst().file());
         return study;
     }
 
     @Test
-    void instanceSentAgainWhileBeingPackagedDoesNotBlockTheNewOnes() throws IOException {
+    void anInstanceTakenByAnEarlierTransferDoesNotBlockTheNewOnes() throws IOException {
         orchestrator.handleStudy(study("box-b", 1, 1));
         Transfer first = transfers.only();
         receive(BOX_B, ack(first, TransferAck.Result.RESTORED, null));
@@ -325,7 +333,8 @@ class SendOrchestratorTest {
         Transfer second = transfers.transfers.values().stream().filter(t -> !t.id().equals(first.id())).findFirst()
                 .orElseThrow();
         assertThat(second.state()).isEqualTo(TransferState.ANNOUNCED);
-        assertThat(transfers.instances(second.id())).as("la nouvelle image seule").containsExactly(STUDY + ".1.2");
+        assertThat(transfers.instances(second.id()).keySet()).as("la nouvelle image seule")
+                .containsExactly(STUDY + ".1.2");
         assertThat(again.instances().getLast().file()).as("prise en charge").doesNotExist();
     }
 
@@ -345,6 +354,175 @@ class SendOrchestratorTest {
 
         assertThat(transfers.only().state()).as("jamais envoyée : perte signalée").isEqualTo(TransferState.FAILED);
         assertThat(transfers.only().errorMessage()).startsWith("Empaquetage impossible");
+    }
+
+    // --- Version corrigée d'une image, renvoyée par le PACS ---
+
+    /** Orchestrateur dont l'horloge avance, pour ordonner les transferts. */
+    private void useTickingClock() {
+        AtomicLong seconds = new AtomicLong();
+        Clock ticking = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return clock.instant().plusSeconds(seconds.incrementAndGet());
+            }
+        };
+        orchestrator = new SendOrchestrator(transfers, peers, new StudyPackager(PackagingConfig.defaults()), transport,
+                dir.resolve("outbox"), Runnable::run, ticking);
+    }
+
+    /** L'image 1 de la série 1, dans cette version. */
+    private ReceivedStudy version(long version, String content) throws IOException {
+        Path series = Files.createDirectories(dir.resolve("incoming/IU_TO_B/" + STUDY + "/" + STUDY + ".1"));
+        String sop = STUDY + ".1.1";
+        Path file = Files.writeString(series.resolve(ReceivedFiles.name(sop, version)), content);
+        return new ReceivedStudy(STUDY, "IU_TO_B", "box-b", Set.of("ORTHANC_A"), List.of(new ReceivedInstance(
+                "1.2.840.10008.5.1.4.1.1.2", sop, STUDY + ".1", "1.2.840.10008.1.2.1", file, content.length())),
+                clock.instant(), clock.instant());
+    }
+
+    private static Path fileOf(ReceivedStudy study) {
+        return study.instances().getFirst().file();
+    }
+
+    private Transfer last() {
+        return transfers.findByStudy(STUDY, "IU_TO_B", "box-b").getFirst();
+    }
+
+    private static String sha256(String content) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content.getBytes()));
+    }
+
+    @Test
+    void aCorrectedInstanceLeavesOnceTheCurrentTransferIsAcknowledged() throws Exception {
+        useTickingClock();
+        orchestrator.handleStudy(version(1, "originale"));
+        Transfer first = transfers.only();
+        ReceivedStudy corrected = version(2, "corrigée");
+
+        orchestrator.handleStudy(corrected);
+
+        assertThat(transfers.transfers).as("attend la fin du transfert en cours").hasSize(1);
+        assertThat(fileOf(corrected)).as("gardée").exists();
+
+        receive(BOX_B, ack(first, TransferAck.Result.RESTORED, null));
+
+        assertThat(transfers.transfers).hasSize(2);
+        assertThat(last().state()).isEqualTo(TransferState.ANNOUNCED);
+        assertThat(transfers.instances(last().id())).containsOnly(Map.entry(STUDY + ".1.1", sha256("corrigée")));
+        assertThat(fileOf(corrected)).doesNotExist();
+    }
+
+    @Test
+    void anIdenticalInstanceSentAgainDuringTheTransferIsNotSentTwice() throws Exception {
+        useTickingClock();
+        orchestrator.handleStudy(version(1, "originale"));
+        ReceivedStudy same = version(2, "originale");
+
+        orchestrator.handleStudy(same);
+        receive(BOX_B, ack(transfers.only(), TransferAck.Result.RESTORED, null));
+
+        assertThat(transfers.transfers).hasSize(1);
+        assertThat(fileOf(same)).doesNotExist();
+    }
+
+    @Test
+    void onlyTheLastCorrectionIsSentAndNoneIfItRestoresTheVersionAlreadySent() throws Exception {
+        useTickingClock();
+        orchestrator.handleStudy(version(1, "v1"));
+        Transfer first = transfers.only();
+        ReceivedStudy second = version(2, "v2");
+        orchestrator.handleStudy(second);
+        ReceivedStudy third = version(3, "v3");
+        orchestrator.handleStudy(third);
+        assertThat(fileOf(second)).as("remplacée par la troisième").doesNotExist();
+        assertThat(fileOf(third)).exists();
+
+        orchestrator.handleStudy(version(4, "v1"));
+        assertThat(fileOf(third)).as("retour à la version déjà envoyée").doesNotExist();
+        receive(BOX_B, ack(first, TransferAck.Result.RESTORED, null));
+
+        assertThat(transfers.transfers).hasSize(1);
+    }
+
+    @Test
+    void anInstanceOfUnknownContentIsSentAgain() throws Exception {
+        useTickingClock();
+        orchestrator.handleStudy(version(1, "originale"));
+        Transfer first = transfers.only();
+        transfers.saveInstances(first.id(), Collections.singletonMap(STUDY + ".1.1", null)); // version antérieure
+
+        orchestrator.handleStudy(version(2, "originale"));
+        receive(BOX_B, ack(first, TransferAck.Result.RESTORED, null));
+
+        assertThat(transfers.transfers).as("dans le doute, envoyée").hasSize(2);
+    }
+
+    @Test
+    void aFailedTransferIsNotRetriedOverItsCorrection() throws Exception {
+        useTickingClock();
+        orchestrator.handleStudy(version(1, "originale"));
+        Transfer first = transfers.only();
+        orchestrator.handleStudy(version(2, "corrigée"));
+
+        receive(BOX_B, ack(first, TransferAck.Result.FAILED, "PACS éteint"));
+
+        Transfer correction = last();
+        assertThat(correction.id()).as("la correction part").isNotEqualTo(first.id());
+        assertThatThrownBy(() -> orchestrator.doRetry(first.id())).isInstanceOf(RetryRefusedException.class)
+                .hasMessageContaining("autre version");
+        orchestrator.onTransportEvent(new TransportEvent.FileFailed(transport.files.getLast().fileId(), "relais"));
+        assertThat(orchestrator.doRetry(correction.id()).state()).as("la correction, elle, se relance")
+                .isEqualTo(TransferState.ANNOUNCED);
+    }
+
+    @Test
+    void aFailedTransferSentAgainUnchangedCanStillBeRetried() throws Exception {
+        useTickingClock();
+        orchestrator.handleStudy(version(1, "originale"));
+        Transfer first = transfers.only();
+        receive(BOX_B, ack(first, TransferAck.Result.FAILED, "PACS éteint"));
+        orchestrator.handleStudy(version(2, "originale"));
+
+        assertThat(orchestrator.doRetry(first.id()).state()).isEqualTo(TransferState.ANNOUNCED);
+    }
+
+    @Test
+    void anOlderVersionLeftOnDiskIsRemovedWhenANewerOneLeaves() throws Exception {
+        ReceivedStudy old = version(1, "originale"); // reste d'un empaquetage en échec
+        ReceivedStudy newer = version(3, "future");
+
+        orchestrator.handleStudy(version(2, "corrigée"));
+
+        assertThat(fileOf(old)).as("ne partira pas au prochain démarrage").doesNotExist();
+        assertThat(fileOf(newer)).as("plus récente : gardée").exists();
+    }
+
+    @Test
+    void aCorrectionStaysWaitingIfTheDatabaseFailsAtTheEndOfTheTransfer() throws Exception {
+        useTickingClock();
+        orchestrator.handleStudy(version(1, "originale"));
+        Transfer first = transfers.only();
+        ReceivedStudy corrected = version(2, "corrigée");
+        orchestrator.handleStudy(corrected);
+        transfers.failCreate = true;
+        receive(BOX_B, ack(first, TransferAck.Result.RESTORED, null));
+        assertThat(fileOf(corrected)).exists();
+        assertThat(transfers.transfers).hasSize(1);
+
+        transfers.failCreate = false;
+        orchestrator.handleStudy(corrected); // redémarrage, ou étude signalée à nouveau
+        assertThat(transfers.transfers).hasSize(2);
     }
 
     @Test

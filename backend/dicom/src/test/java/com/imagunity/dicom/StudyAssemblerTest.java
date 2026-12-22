@@ -2,6 +2,7 @@ package com.imagunity.dicom;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.domain.exam.ReceivedFiles;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import java.io.IOException;
@@ -154,7 +155,7 @@ class StudyAssemblerTest {
 
         // Pendant ce temps : une instance prise en charge (fichier supprimé), une autre reçue de nouveau.
         Files.delete(handled.file());
-        retrying.add("IU_TO_B", "box-b", "STATION_2", "1.1", onDisk("1.1.1.2", 200));
+        retrying.add("IU_TO_B", "box-b", "STATION_2", "1.1", version("1.1.1.2", 1, 200));
         results.getFirst().completeExceptionally(new IllegalStateException("base indisponible"));
         clock.advance(Duration.ofSeconds(30));
         retrying.flushIdle();
@@ -171,13 +172,26 @@ class StudyAssemblerTest {
         assertThat(seen).as("prise en charge réussie : plus de signalement").hasSize(2);
     }
 
+    private ReceivedInstance version(String sop, long version, long size) throws IOException {
+        Path file = Files.writeString(dir.resolve(ReceivedFiles.name(sop, version)), "x");
+        return new ReceivedInstance("1.2.840.10008.5.1.4.1.1.2", sop, "1.1.1", "1.2.840.10008.1.2.1", file, size);
+    }
+
     @Test
-    void anInstanceReceivedSinceIsNotReplacedByTheResumedOne() throws IOException {
-        assembler.add("IU_TO_B", "box-b", "ORTHANC_A", "1.1", onDisk("1.1.1.1", 200));
-        assembler.resume("IU_TO_B", "box-b", "1.1", onDisk("1.1.1.1", 100));
+    void theLastVersionReceivedIsKeptWhateverTheOrder() throws IOException {
+        ReceivedInstance old = version("1.1.1.1", 1, 100);
+        ReceivedInstance last = version("1.1.1.1", 3, 300);
+        assembler.add("IU_TO_B", "box-b", "ORTHANC_A", "1.1", old);
+        assembler.add("IU_TO_B", "box-b", "ORTHANC_A", "1.1", last);
+        ReceivedInstance late = version("1.1.1.1", 2, 200);
+        assembler.add("IU_TO_B", "box-b", "ORTHANC_A", "1.1", late);
+        ReceivedInstance resumed = version("1.1.1.1", 0, 50);
+        assembler.resume("IU_TO_B", "box-b", "1.1", resumed);
         clock.advance(Duration.ofSeconds(30));
         assembler.flushIdle();
 
-        assertThat(completed.getFirst().totalSize()).isEqualTo(200);
+        assertThat(completed.getFirst().instances()).containsExactly(last);
+        assertThat(last.file()).exists();
+        assertThat(List.of(old, late, resumed)).allSatisfy(i -> assertThat(i.file()).doesNotExist());
     }
 }

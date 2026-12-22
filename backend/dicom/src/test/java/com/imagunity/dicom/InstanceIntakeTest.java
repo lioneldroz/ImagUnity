@@ -59,6 +59,17 @@ class InstanceIntakeTest {
         return temp;
     }
 
+    /** Fichiers rangés pour ce partenaire. */
+    private List<Path> stored(String calledAet, String destination) throws IOException {
+        Path series = storage.resolve(calledAet).resolve(destination).resolve(STUDY).resolve(SERIES);
+        if (!Files.exists(series)) {
+            return List.of();
+        }
+        try (var files = Files.list(series)) {
+            return files.sorted().toList();
+        }
+    }
+
     private AcceptedInstance accept(CentralInput central, String calledAet, Path temp,
                                           String expectedStudy) throws DicomServiceException {
         return intake.accept(central, "ORTHANC_A", calledAet, temp, UID.CTImageStorage, SOP,
@@ -73,7 +84,7 @@ class InstanceIntakeTest {
 
         assertThat(accepted.destinations()).containsExactly("box-b");
         assertThat(accepted.studyUid()).isEqualTo(STUDY);
-        assertThat(store.finalPath("IU_TO_B", "box-b", STUDY, SERIES, SOP)).exists();
+        assertThat(stored("IU_TO_B", "box-b")).hasSize(1);
         assertThat(temp).as("fichier temporaire rangé").doesNotExist();
         assertThat(assembler.pendingStudies()).isEqualTo(1);
     }
@@ -87,8 +98,8 @@ class InstanceIntakeTest {
                 received(TestDatasets.ct(STUDY, SERIES, SOP)), null);
 
         assertThat(both.destinations()).as("sans doublon").containsExactly("box-d", "box-e");
-        assertThat(store.finalPath("IU_CENTRAL", "box-d", STUDY, SERIES, SOP)).exists();
-        assertThat(store.finalPath("IU_CENTRAL", "box-e", STUDY, SERIES, SOP)).exists();
+        assertThat(stored("IU_CENTRAL", "box-d")).hasSize(1);
+        assertThat(stored("IU_CENTRAL", "box-e")).hasSize(1);
     }
 
     @Test
@@ -115,7 +126,7 @@ class InstanceIntakeTest {
 
         assertRefused(central(List.of("box-d", "box-e")), "IU_CENTRAL",
                 TestDatasets.ct(STUDY, SERIES, SOP), null, Status.ProcessingFailure, null);
-        assertThat(store.finalPath("IU_CENTRAL", "box-d", STUDY, SERIES, SOP)).doesNotExist();
+        assertThat(stored("IU_CENTRAL", "box-d")).isEmpty();
         assertThat(assembler.pendingStudies()).isZero();
     }
 
@@ -131,8 +142,35 @@ class InstanceIntakeTest {
         intake = new InstanceIntake(failing, assembler);
 
         assertRefused(INPUT, "IU_TO_B", TestDatasets.ct(STUDY, SERIES, SOP), null, Status.ProcessingFailure, null);
-        assertThat(target).doesNotExist();
+        assertThat(stored("IU_TO_B", "box-b")).isEmpty();
         assertThat(assembler.pendingStudies()).isZero();
+    }
+
+    @Test
+    void anInstanceSentAgainKeepsOnlyItsLastVersionWhileItWaits() throws Exception {
+        accept(INPUT, "IU_TO_B", received(TestDatasets.ct(STUDY, SERIES, SOP)), null);
+        Path first = stored("IU_TO_B", "box-b").getFirst();
+
+        accept(INPUT, "IU_TO_B", received(TestDatasets.ct(STUDY, SERIES, SOP)), null);
+
+        assertThat(stored("IU_TO_B", "box-b")).hasSize(1).doesNotContain(first);
+    }
+
+    @Test
+    void aRefusedResendLeavesTheAcceptedVersionInPlace() throws Exception {
+        CentralInput both = central(List.of("box-d", "box-e"));
+        accept(both, "IU_CENTRAL", received(TestDatasets.ct(STUDY, SERIES, SOP)), null);
+        List<Path> before = stored("IU_CENTRAL", "box-d");
+        intake = new InstanceIntake(new IncomingStore(storage, path -> {
+            if (path.toString().contains("box-e")) {
+                throw new IOException("disque en panne");
+            }
+        }), assembler);
+
+        assertRefused(both, "IU_CENTRAL", TestDatasets.ct(STUDY, SERIES, SOP), null, Status.ProcessingFailure, null);
+
+        assertThat(stored("IU_CENTRAL", "box-d")).isEqualTo(before);
+        assertThat(stored("IU_CENTRAL", "box-e")).hasSize(1);
     }
 
     private void assertRefused(CentralInput central, String calledAet, Attributes dataset,

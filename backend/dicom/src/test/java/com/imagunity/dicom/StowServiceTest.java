@@ -196,8 +196,8 @@ class StowServiceTest {
         release.countDown();
         assertThat(deposit.get(5, TimeUnit.SECONDS).sopInstanceUid()).isEqualTo("2.25.86.1.1");
         stopping.get(5, TimeUnit.SECONDS);
-        assertThat(storage.resolve("IU_TO_B/box-b/2.25.86/2.25.86.1/2.25.86.1.1.dcm"))
-                .as("instance sur le disque, reprise au prochain démarrage").exists();
+        assertThat(storage.resolve("IU_TO_B/box-b/2.25.86/2.25.86.1"))
+                .as("instance sur le disque, reprise au prochain démarrage").isNotEmptyDirectory();
     }
 
     @Test
@@ -211,8 +211,8 @@ class StowServiceTest {
                         new ByteArrayInputStream(mri), null))
                 .isInstanceOfSatisfying(RefusedInstanceException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(Status.ProcessingFailure));
-        assertThat(storage.resolve("IU_AUTO/box-b/2.25.87/2.25.87.1/2.25.87.1.1.dcm"))
-                .as("copie de box-b retirée").doesNotExist();
+        assertThat(storage.resolve("IU_AUTO/box-b/2.25.87/2.25.87.1"))
+                .as("copie de box-b retirée").isEmptyDirectory();
         assertThat(studies.poll(1, TimeUnit.SECONDS)).as("rien ne part, pas même vers box-b").isNull();
 
         // Le PACS renvoie l'instance une fois le problème réglé : elle part vers les deux.
