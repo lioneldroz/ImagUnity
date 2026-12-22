@@ -146,6 +146,16 @@ public final class IuTransport implements TransportPort {
     record Fragment(String transferId, int part, int parts, String data) {
     }
 
+    /**
+     * Envoyeurs de morceaux d'un relais, selon la patience voulue.
+     *
+     * @param patient patience habituelle : téléversement, retrait, relais unique
+     * @param quick   patience courte ({@link #PICK_PATIENCE}) : choix des relais d'un envoi
+     * @param once    un seul essai : relais écarté récemment
+     */
+    private record Uploaders(IuFileUploader patient, IuFileUploader quick, IuFileUploader once) {
+    }
+
     private final Settings settings;
     private final UUID boxId;
     private final HybridKeyPair identity;
@@ -157,14 +167,11 @@ public final class IuTransport implements TransportPort {
     private final IuStore store;
     private final IuLink link;
     private final IuMsgClient messages;
-    /** Un envoyeur de morceaux par relais. */
-    private final java.util.Map<URI, IuFileUploader> uploaders = new java.util.LinkedHashMap<>();
+    /** Envoyeurs de morceaux de chaque relais. */
+    private final java.util.Map<URI, Uploaders> uploaders = new java.util.LinkedHashMap<>();
     private final java.util.Map<URI, java.util.concurrent.locks.ReentrantLock> queueLocks = new ConcurrentHashMap<>();
-    /** Mêmes relais, un seul essai : relais écartés récemment. */
-    private final java.util.Map<URI, IuFileUploader> onceUploaders = new java.util.LinkedHashMap<>();
+    /** Relais écartés récemment, et jusqu'à quand. */
     private final java.util.Map<URI, Instant> unreachable = new ConcurrentHashMap<>();
-    /** Mêmes relais, patience courte : choix des relais d'un envoi. */
-    private final java.util.Map<URI, IuFileUploader> quickUploaders = new java.util.LinkedHashMap<>();
     private final IuFileDownloader downloader;
     /** Pour un fichier annoncé tôt : un morceau pas encore téléversé est attendu jusqu'à l'expiration du fichier. */
     private final IuFileDownloader patientDownloader;
@@ -207,15 +214,12 @@ public final class IuTransport implements TransportPort {
         this.messages = new IuMsgClient(http, clock);
         for (URI relay : settings.relays()) {
             IuFileClient client = new IuFileClient(relay, http, clock);
-            uploaders.put(relay, new IuFileUploader(client, boxId, identity, clock, retry));
-            quickUploaders.put(relay, new IuFileUploader(client, boxId, identity, clock,
-                    new Retry(PICK_PATIENCE, retry.maxDelay(), retry.sleeper())));
-            onceUploaders.put(relay, new IuFileUploader(client, boxId, identity, clock,
-                    new Retry(Duration.ZERO, retry.maxDelay(), retry.sleeper())));
+            uploaders.put(relay, new Uploaders(new IuFileUploader(client, boxId, identity, clock, retry),
+                    new IuFileUploader(client, boxId, identity, clock, retry.withPatience(PICK_PATIENCE)),
+                    new IuFileUploader(client, boxId, identity, clock, retry.withPatience(Duration.ZERO))));
         }
         this.downloader = new IuFileDownloader(http, clock, retry);
-        this.patientDownloader = new IuFileDownloader(http, clock,
-                new Retry(settings.ttl(), retry.maxDelay(), retry.sleeper()));
+        this.patientDownloader = new IuFileDownloader(http, clock, retry.withPatience(settings.ttl()));
         this.outbox = new IuOutbox(store, messages, boxId, identity, this::addressesOf, clock,
                 settings.keepState(), id -> !directory.partnerRelays(id).isEmpty());
         // Équitable : les paquets partent dans l'ordre où ils sont confiés (les prioritaires d'abord).
@@ -654,8 +658,8 @@ public final class IuTransport implements TransportPort {
                 break;
             }
             boolean down = unreachable.getOrDefault(relay, Instant.MIN).isAfter(clock.instant());
-            IuFileUploader uploader = !several ? uploaders.get(relay)
-                    : down ? onceUploaders.get(relay) : quickUploaders.get(relay);
+            Uploaders candidates = uploaders.get(relay);
+            IuFileUploader uploader = !several ? candidates.patient() : down ? candidates.once() : candidates.quick();
             try {
                 copies.add(copies.isEmpty() ? uploader.prepare(file, chunkSize, settings.ttl())
                         : uploader.prepareCopy(copies.getFirst()));
@@ -669,7 +673,7 @@ public final class IuTransport implements TransportPort {
             }
         }
         if (copies.isEmpty()) {
-            copies.add(uploaders.get(relays.getFirst()).prepare(file, chunkSize, settings.ttl()));
+            copies.add(uploaders.get(relays.getFirst()).patient().prepare(file, chunkSize, settings.ttl()));
         }
         if (several) {
             LOG.log(Level.INFO, "Envoi copié sur {0} relais", copies.size());
@@ -783,9 +787,9 @@ public final class IuTransport implements TransportPort {
         return outgoing.withAll(alive);
     }
 
-    private java.util.Optional<IuFileUploader> uploaderFor(IuFileUploader.UploadState state) {
+    private Optional<IuFileUploader> uploaderFor(IuFileUploader.UploadState state) {
         URI relay = RelayUrl.normalize(URI.create(state.relay()));
-        return java.util.Optional.ofNullable(uploaders.get(relay));
+        return Optional.ofNullable(uploaders.get(relay)).map(Uploaders::patient);
     }
 
     /** Retire une copie de son relais (au mieux). */

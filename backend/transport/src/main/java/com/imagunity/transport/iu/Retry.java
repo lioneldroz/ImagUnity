@@ -32,6 +32,11 @@ public record Retry(Duration patience, Duration maxDelay, Sleeper sleeper) {
         return new Retry(Duration.ofMinutes(15), Duration.ofSeconds(30), d -> Thread.sleep(d));
     }
 
+    /** Mêmes attentes, autre patience ; zéro : un seul essai. */
+    Retry withPatience(Duration other) {
+        return new Retry(other, maxDelay, sleeper);
+    }
+
     public <T> T run(String what, Call<T> call) {
         Duration waited = Duration.ZERO;
         Backoff backoff = new Backoff(maxDelay);
