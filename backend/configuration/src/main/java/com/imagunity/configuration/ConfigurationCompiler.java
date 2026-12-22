@@ -1,0 +1,56 @@
+package com.imagunity.configuration;
+
+import com.imagunity.directory.CentralConfiguration;
+import com.imagunity.rules.DicomRouting;
+import com.imagunity.rules.RuleSet;
+import java.util.List;
+
+/**
+ * Règles et configuration DICOM d'un document de configuration centrale, compilées. Sert à la box, qui les applique, et
+ * au service d'annuaire, qui les vérifie avant publication : ce qu'il accepte est ce que la box appliquera.
+ */
+public final class ConfigurationCompiler {
+
+    /**
+     * Règles et configuration DICOM compilées d'un document.
+     *
+     * @param dicom {@code null} si le document n'en porte pas
+     */
+    public record Compiled(RuleSet rules, DicomRouting dicom) {
+    }
+
+    private ConfigurationCompiler() {
+    }
+
+    /** @throws IllegalArgumentException au premier élément invalide */
+    public static Compiled compile(CentralConfiguration configuration) {
+        CentralConfiguration.Priority priority = configuration.priority();
+        CentralConfiguration.Routing routing = configuration.routing();
+        return new Compiled(RuleSet.compile(priority == null ? null : priority.defaultPriority(),
+                priority == null ? null : specs(priority.rules()), routing == null ? null : specs(routing.rules())),
+                dicom(configuration.dicom()));
+    }
+
+    /**
+     * Configuration DICOM compilée, ou {@code null} si le document n'en porte pas.
+     *
+     * @throws IllegalArgumentException au premier élément invalide
+     */
+    public static DicomRouting dicom(CentralConfiguration.Dicom dicom) {
+        if (dicom == null) {
+            return null;
+        }
+        return DicomRouting.compile(dicom.aet(), dicom.nodes().stream().map(n -> new DicomRouting.NodeSpec(n.name(),
+                        n.aet(), n.host(), n.port(), n.source(), n.destination())).toList(),
+                routes(dicom.outgoing()), routes(dicom.incoming()));
+    }
+
+    private static List<DicomRouting.RouteSpec> routes(List<CentralConfiguration.Route> routes) {
+        return routes.stream().map(r -> new DicomRouting.RouteSpec(r.name(), r.from(), r.calledAet(), r.and(), r.or(),
+                r.to())).toList();
+    }
+
+    private static List<RuleSet.Spec> specs(List<CentralConfiguration.Rule> rules) {
+        return rules.stream().map(r -> new RuleSet.Spec(r.name(), r.priority(), r.and(), r.or(), r.to())).toList();
+    }
+}

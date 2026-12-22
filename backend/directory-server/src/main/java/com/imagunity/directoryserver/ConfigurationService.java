@@ -1,5 +1,6 @@
 package com.imagunity.directoryserver;
 
+import com.imagunity.configuration.ConfigurationCompiler;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationReport;
@@ -8,7 +9,6 @@ import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
-import com.imagunity.rules.DicomRouting;
 import com.imagunity.rules.RuleSet;
 import java.time.Clock;
 import java.time.Duration;
@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
-import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -94,42 +93,13 @@ public class ConfigurationService {
         return configuration;
     }
 
-    /** Vérifie les conditions DICOM et les partenaires, comme la box le fera. */
-    static RuleSet check(CentralConfiguration configuration) {
+    /** Vérifie les règles et la configuration DICOM en les compilant, comme la box le fera. */
+    private static RuleSet check(CentralConfiguration configuration) {
         try {
-            dicom(configuration.dicom());
-            return rules(configuration);
+            return ConfigurationCompiler.compile(configuration).rules();
         } catch (IllegalArgumentException e) {
             throw new InvalidDocumentException("Règle invalide : " + e.getMessage());
         }
-    }
-
-    static RuleSet rules(CentralConfiguration configuration) {
-        return RuleSet.compile(configuration.priority() == null ? null : configuration.priority().defaultPriority(),
-                configuration.priority() == null ? null : specs(configuration.priority().rules()),
-                configuration.routing() == null ? null : specs(configuration.routing().rules()));
-    }
-
-    /** Configuration DICOM vérifiée comme la box le fera (mots-clés des filtres, nœuds des routes). */
-    static void dicom(CentralConfiguration.Dicom dicom) {
-        if (dicom == null) {
-            return;
-        }
-        compile(dicom);
-    }
-
-    /** Configuration DICOM compilée comme la box le fera. */
-    static DicomRouting compile(CentralConfiguration.Dicom dicom) {
-        Function<List<CentralConfiguration.Route>, List<DicomRouting.RouteSpec>>
-                routes = list -> list.stream().map(r -> new DicomRouting.RouteSpec(r.name(),
-                r.from(), r.calledAet(), r.and(), r.or(), r.to())).toList();
-        return DicomRouting.compile(dicom.aet(), dicom.nodes().stream().map(n ->
-                new DicomRouting.NodeSpec(n.name(), n.aet(), n.host(), n.port(), n.source(),
-                        n.destination())).toList(), routes.apply(dicom.outgoing()), routes.apply(dicom.incoming()));
-    }
-
-    static List<RuleSet.Spec> specs(List<CentralConfiguration.Rule> rules) {
-        return rules.stream().map(r -> new RuleSet.Spec(r.name(), r.priority(), r.and(), r.or(), r.to())).toList();
     }
 
     public List<SignedDocument> documents() {
@@ -269,7 +239,7 @@ public class ConfigurationService {
     public RuleSet.Trial trial(DraftRequest request, Map<String, String> header) {
         CentralConfiguration draft = draft(request);
         try {
-            return rules(draft).trial(RuleSet.dataset(header));
+            return check(draft).trial(RuleSet.dataset(header));
         } catch (IllegalArgumentException e) {
             throw new InvalidDocumentException(e.getMessage());
         }

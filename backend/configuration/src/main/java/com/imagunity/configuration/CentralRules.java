@@ -1,9 +1,5 @@
 package com.imagunity.configuration;
 
-import com.imagunity.rules.DicomRouting;
-import com.imagunity.rules.PrioritySource;
-import com.imagunity.rules.RoutingRule;
-import com.imagunity.rules.RuleSet;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.DirectoryClient;
@@ -12,6 +8,10 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.rules.DicomRouting;
+import com.imagunity.rules.PrioritySource;
+import com.imagunity.rules.RoutingRule;
+import com.imagunity.rules.RuleSet;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -74,10 +74,6 @@ public final class CentralRules implements CentralConfigurationStatus {
 
     /** Version appliquée. */
     record Applied(CentralConfiguration configuration, RuleSet rules, DicomRouting dicom, Instant appliedAt) {
-    }
-
-    /** Règles et configuration DICOM compilées d'un document. */
-    record Compiled(RuleSet rules, DicomRouting dicom) {
     }
 
     /**
@@ -170,11 +166,11 @@ public final class CentralRules implements CentralConfigurationStatus {
                 return;
             }
             CentralConfiguration configuration;
-            Compiled rules;
+            ConfigurationCompiler.Compiled rules;
             try {
                 configuration = CentralConfiguration.verify(SignedDocument.fromJson(stored.document()), organization,
                         organizationKey, clock);
-                rules = compileAll(configuration);
+                rules = ConfigurationCompiler.compile(configuration);
             } catch (RuntimeException e) {
                 unverifiedDocument = stored.document();
                 LOG.warn("Configuration centrale enregistrée invalide ({}) : configuration locale en vigueur jusqu'à "
@@ -231,9 +227,9 @@ public final class CentralRules implements CentralConfigurationStatus {
                 .sorted(Comparator.comparingLong((Candidate c) -> c.configuration().sequence()).reversed()).toList();
         for (Candidate found : candidates) {
             CentralConfiguration candidate = found.configuration();
-            Compiled rules;
+            ConfigurationCompiler.Compiled rules;
             try {
-                rules = compileAll(candidate);
+                rules = ConfigurationCompiler.compile(candidate);
             } catch (IllegalArgumentException e) {
                 if (candidate.sequence() > refused) {
                     refused = candidate.sequence();
@@ -282,36 +278,6 @@ public final class CentralRules implements CentralConfigurationStatus {
             LOG.warn("Document de configuration écarté : {}", e.getMessage());
             return Optional.empty();
         }
-    }
-
-    static RuleSet compile(CentralConfiguration configuration) {
-        return RuleSet.compile(configuration.priority() == null ? null : configuration.priority().defaultPriority(),
-                configuration.priority() == null ? null : specs(configuration.priority().rules()),
-                configuration.routing() == null ? null : specs(configuration.routing().rules()));
-    }
-
-    /** Règles et configuration DICOM d'un document ; {@code IllegalArgumentException} au premier élément invalide. */
-    static Compiled compileAll(CentralConfiguration configuration) {
-        return new Compiled(compile(configuration), dicom(configuration.dicom()));
-    }
-
-    /** Configuration DICOM compilée, ou {@code null} si le document n'en porte pas. */
-    public static DicomRouting dicom(CentralConfiguration.Dicom dicom) {
-        if (dicom == null) {
-            return null;
-        }
-        return DicomRouting.compile(dicom.aet(), dicom.nodes().stream().map(n -> new DicomRouting.NodeSpec(n.name(),
-                        n.aet(), n.host(), n.port(), n.source(), n.destination())).toList(),
-                routes(dicom.outgoing()), routes(dicom.incoming()));
-    }
-
-    private static List<DicomRouting.RouteSpec> routes(List<CentralConfiguration.Route> routes) {
-        return routes.stream().map(r -> new DicomRouting.RouteSpec(r.name(), r.from(), r.calledAet(), r.and(), r.or(),
-                r.to())).toList();
-    }
-
-    private static List<RuleSet.Spec> specs(List<CentralConfiguration.Rule> rules) {
-        return rules.stream().map(r -> new RuleSet.Spec(r.name(), r.priority(), r.and(), r.or(), r.to())).toList();
     }
 
     /** Retient un document vérifié ; @return vrai s'il est nouveau et gardé */

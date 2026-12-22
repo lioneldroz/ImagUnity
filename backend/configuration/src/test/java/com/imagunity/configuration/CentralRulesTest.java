@@ -427,7 +427,7 @@ class CentralRulesTest {
         CentralRules reloaded = rules();
         reloaded.load();
         assertThat(reloaded.dicom()).isPresent();
-        assertThat(CentralRules.dicom(null)).isNull();
+        assertThat(ConfigurationCompiler.dicom(null)).isNull();
         assertThat(CentralRules.describe(com.imagunity.rules.DicomRouting.compile(null, List.of(new com.imagunity
                 .rules.DicomRouting.NodeSpec("pacs", "PACS", "h", null, false, true)), List.of(new com.imagunity
                 .rules.DicomRouting.RouteSpec("r", List.of(), null, Map.of(), Map.of(), List.of(UUID.randomUUID()
