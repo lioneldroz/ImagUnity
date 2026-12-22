@@ -153,6 +153,33 @@ class SendOrchestratorTest {
     }
 
     @Test
+    void diskFailureOfTheTransportFailsTheTransferWhichCanBeRetried() throws IOException {
+        transport.failOnDisk = true;
+        transport.failSendFile = true;
+
+        assertThat(orchestrator.submit(study("box-b", 1, 1))).as("étude prise en charge").isCompleted();
+
+        Transfer failed = transfers.only();
+        assertThat(failed.state()).as("visible en échec, pas bloqué « empaqueté »").isEqualTo(TransferState.FAILED);
+        assertThat(failed.errorMessage()).contains("paquet 1/1").contains("contacts.json");
+
+        transport.failSendFile = false;
+        assertThat(orchestrator.retry(failed.id())).isCompleted();
+        assertThat(transfers.only().state()).isEqualTo(TransferState.ANNOUNCED);
+    }
+
+    @Test
+    void diskFailureOfTheTransportWhileAnnouncingFailsTheTransfer() throws IOException {
+        transport.failOnDisk = true;
+        transport.failSendMessage = true;
+
+        orchestrator.submit(study("box-b", 1, 1));
+
+        assertThat(transfers.only().state()).isEqualTo(TransferState.FAILED);
+        assertThat(transfers.only().errorMessage()).startsWith("Annonce impossible").contains("contacts.json");
+    }
+
+    @Test
     void announcementFailureFails() throws IOException {
         transport.failSendMessage = true;
         orchestrator.handleStudy(study("box-b", 1, 1));
@@ -331,6 +358,24 @@ class SendOrchestratorTest {
     }
 
     @Test
+    void diskFailureOfOneTransferDoesNotStopTheRecoveryOfTheOthers() throws IOException {
+        Path packet = Files.writeString(dir.resolve("p.tar.zst"), "1");
+        for (int i = 1; i <= 2; i++) {
+            Transfer packaged = Transfer.received("2.25." + i, "IU_TO_B", "box-b", 10, clock.instant())
+                    .packaged("g" + i, 1, clock.instant());
+            transfers.create(packaged);
+            transfers.saveParts(packaged.id(), List.of(new TransferPart(packaged.id(), 1, 1, packet, 1,
+                    "a".repeat(64), null, false)));
+        }
+        transport.failOnDisk = true;
+        transport.failSendFile = true;
+
+        orchestrator.recover();
+
+        assertThat(transfers.findByStates(Set.of(TransferState.FAILED))).as("aucun transfert oublié").hasSize(2);
+    }
+
+    @Test
     void recoveryCompletesTransferWhoseUploadsAllFinished() throws IOException {
         Transfer packaged = Transfer.received("2.25.1", "IU_TO_B", "box-b", 10, clock.instant()).packaged("g1", 1,
                 clock.instant());
@@ -445,6 +490,18 @@ class SendOrchestratorTest {
     @Test
     void relayCleanupFailureDoesNotBlockTheAcknowledgement() throws IOException {
         Transfer transfer = announcedTransfer();
+        transport.failDiscard = true;
+
+        receive(BOX_B, ack(transfer, TransferAck.Result.RESTORED, null));
+
+        assertThat(transfers.only().state()).isEqualTo(TransferState.ACKNOWLEDGED);
+        assertThat(outboxOf(transfer)).doesNotExist();
+    }
+
+    @Test
+    void diskFailureDuringRelayCleanupDoesNotBlockTheAcknowledgement() throws IOException {
+        Transfer transfer = announcedTransfer();
+        transport.failOnDisk = true;
         transport.failDiscard = true;
 
         receive(BOX_B, ack(transfer, TransferAck.Result.RESTORED, null));
