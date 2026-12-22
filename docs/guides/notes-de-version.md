@@ -4,6 +4,15 @@
 
 ## Version suivante (en préparation)
 
+- **Transport entre box plus robuste**. À déployer : la box seule ; les états des versions précédentes sont relus tels quels.
+  - Un émetteur arrêté en plein envoi ne bloque plus la réception des autres fichiers.
+  - Un message reçu (annonce, accusé, poignée de main) est gardé sur la box jusqu'à ce qu'il soit traité, y compris après un redémarrage ; il était perdu si la base était indisponible à ce moment.
+  - Un relais muet, ou un proxy qui répond autre chose que le relais, ne bloque plus la box : l'appel est réessayé, puis le transfert passe en échec et peut être relancé.
+  - Un relais qui ne répond pas ne retarde plus les messages destinés aux autres box.
+  - L'état des transferts terminés est nettoyé toutes les heures, et non plus au seul démarrage ; les clés de retrait d'un fichier sont effacées dès qu'il est reçu.
+  - Avec plusieurs relais, l'avancement affiché continue si le premier relais tombe en panne.
+  - L'avancement d'un transfert est noté dans un petit fichier (`<id>.avancement`), au lieu de réécrire tout son état à chaque morceau.
+
 - **Entrée DICOM : reprise plus sûre des études déjà acceptées**. Les instances reçues avant un redémarrage sont reprises dès que la configuration centrale est en vigueur, sans second redémarrage. Une étude dont la prise en charge échoue (base indisponible, par exemple) est présentée de nouveau après le délai d'inactivité (`study-idle-timeout`). Une instance n'est acquittée au PACS qu'une fois forcée sur le disque, pour survivre à une coupure de courant ; la réception peut être un peu plus lente sur un disque lent. De même, les instances reçues ne sont supprimées qu'une fois les paquets d'envoi et leur enregistrement en base forcés sur le disque. À déployer : la box seule.
 
 - **Envoi et réception : plus de transfert bloqué après une erreur de disque**. Si le transport ne peut pas enregistrer son état (disque plein, fichier verrouillé), le transfert passe en échec avec sa cause et se relance depuis la console de l'émetteur ; il restait auparavant « empaqueté » chez l'émetteur, ou en attente chez le destinataire, sans nouvel essai avant un redémarrage de la box. À déployer : la box seule.
