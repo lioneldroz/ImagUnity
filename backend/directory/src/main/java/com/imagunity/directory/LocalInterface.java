@@ -56,7 +56,7 @@ final class LocalInterface implements AutoCloseable {
     /** Entrées actives qui expirent dans ce délai : proposées au renouvellement. */
     static final Duration RENEW_BEFORE = Duration.ofDays(15);
     /** Durée sans usage après laquelle la clé gardée en mémoire est oubliée. */
-    static final Duration KEEP = Duration.ofMinutes(15);
+    static final Duration KEEP = InterfaceSession.KEEP;
     static final int MAX_BODY = 16 * 1024;
     private static final Map<String, String> FILES = Map.of(
             "/", "index.html",
@@ -70,15 +70,11 @@ final class LocalInterface implements AutoCloseable {
     private final long days;
     private final Clock clock;
     private final PrintStream out;
-    private final char[] environmentPassphrase;
     private final Accounts accounts;
-    /** Clé publique de l'organisation ; {@code null} tant qu'elle n'est pas créée (onglet « Démarrage »). */
-    private volatile KeyFiles.OrganizationPublicKey publicKey;
+    private final InterfaceSession session;
     private final HttpServer server;
     private final String token;
     private final CountDownLatch closed = new CountDownLatch(1);
-    private Organization kept;
-    private Instant keptUntil = Instant.MIN;
 
     /**
      * Compte de dépôt sur l'annuaire : fourni au lancement (option {@code --compte} ou variable d'environnement), ou
@@ -139,14 +135,8 @@ final class LocalInterface implements AutoCloseable {
         this.days = days;
         this.clock = clock;
         this.out = out;
-        this.environmentPassphrase = environmentPassphrase;
         this.accounts = accounts;
-        Path publicFile = publicFile(keys);
-        if (Files.exists(keys) != Files.exists(publicFile)) {
-            throw new DirectoryException("Clé de l'organisation incomplète : " + (Files.exists(keys)
-                    ? publicFile : keys) + " manquant (restaurer la sauvegarde des deux fichiers)");
-        }
-        this.publicKey = Files.exists(publicFile) ? KeyFiles.readOrganizationPublic(publicFile) : null;
+        this.session = new InterfaceSession(keys, calls, clock, environmentPassphrase);
         byte[] random = new byte[32];
         new SecureRandom().nextBytes(random);
         this.token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
@@ -190,7 +180,7 @@ final class LocalInterface implements AutoCloseable {
 
     /** Vrai une fois la clé de l'organisation créée ou trouvée. */
     boolean initialized() {
-        return publicKey != null;
+        return session.publicKey() != null;
     }
 
     /** Adresse à ouvrir dans le navigateur de ce poste, jeton compris (dans le fragment). */
@@ -213,7 +203,7 @@ final class LocalInterface implements AutoCloseable {
 
     @Override
     public void close() {
-        forget();
+        session.forget();
         server.stop(0);
         closed.countDown();
     }
@@ -338,7 +328,7 @@ final class LocalInterface implements AutoCloseable {
             case "POST /api/partenaires/renouveler" -> renewRecognition(body);
             case "POST /api/partenaires/revoquer" -> revokeRecognition(body);
             case "POST /api/oublier" -> {
-                forget();
+                session.forget();
                 yield state();
             }
             case "POST /api/quitter" -> Map.of("message", "Interface arrêtée : vous pouvez fermer cette page");
@@ -369,12 +359,12 @@ final class LocalInterface implements AutoCloseable {
         if (!initialized()) {
             return state;
         }
-        state.put("organisation", publicKey.organization());
-        state.put("empreinteOrganisation", publicKey.key().shortCode());
+        state.put("organisation", session.publicKey().organization());
+        state.put("empreinteOrganisation", session.publicKey().key().shortCode());
         state.put("annuaire", calls.directory());
         state.put("validiteJours", days);
         state.put("renouvelerAvantJours", RENEW_BEFORE.toDays());
-        state.put("phrase", phraseState());
+        state.put("phrase", session.phraseState());
         state.put("sauvegarde", backupState());
         return state;
     }
@@ -448,8 +438,8 @@ final class LocalInterface implements AutoCloseable {
                 hashes.put(name, Digests.hex(Files.readAllBytes(file)));
             }
             zip.putNextEntry(new ZipEntry("LISEZMOI.txt"));
-            zip.write(("Sauvegarde du dossier de l'organisation « " + publicKey.organization() + " » ("
-                    + publicKey.key().shortCode() + "), le " + now + ".\n\n"
+            zip.write(("Sauvegarde du dossier de l'organisation « " + session.publicKey().organization() + " » ("
+                    + session.publicKey().key().shortCode() + "), le " + now + ".\n\n"
                     + "organisation.json est la clé privée, chiffrée par la phrase de passe : rangez cette archive sur "
                     + "un support séparé (clé USB au coffre), et la phrase de passe ailleurs.\n"
                     + "Pour restaurer : recopier ces fichiers dans le dossier de l'outil du responsable.\n")
@@ -464,17 +454,13 @@ final class LocalInterface implements AutoCloseable {
         out.println("Sauvegarde du dossier de l'organisation remise au navigateur (" + String.join(", ",
                 hashes.keySet()) + ")");
         Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("nom", "imagunity-sauvegarde-" + publicKey.organization() + "-" + day + ".zip");
+        answer.put("nom", "imagunity-sauvegarde-" + session.publicKey().organization() + "-" + day + ".zip");
         answer.put("contenu", Base64.getEncoder().encodeToString(bytes.toByteArray()));
         answer.put("sauvegarde", backupState());
         return answer;
     }
 
     // --- Configuration des box : nœuds et routes DICOM, signés ici et publiés ---
-
-    private PublishedDirectory directory() {
-        return new PublishedDirectory(calls, publicKey.organization(), publicKey.key(), clock);
-    }
 
     /** Documents d'une sorte que l'annuaire ne connaît peut-être pas encore (404) : aucun, dans ce cas. */
     private static <T> List<T> ifKnown(Reading<List<T>> reading) throws IOException {
@@ -493,7 +479,7 @@ final class LocalInterface implements AutoCloseable {
     }
 
     private List<Published<CentralConfiguration>> publishedConfigurations() throws IOException {
-        return ifKnown(directory()::configurations);
+        return ifKnown(session.directory()::configurations);
     }
 
     /** Document en vigueur pour une box : celui de numéro le plus haut qui la vise (comme la box le choisit). */
@@ -529,13 +515,13 @@ final class LocalInterface implements AutoCloseable {
         Map<String, JsonNode> reports = reports();
         List<Map<String, Object>> boxes = new ArrayList<>();
         List<Map<String, Object>> targets = new ArrayList<>();
-        for (Published<BoxEntry> p : directory().entries().values()) {
+        for (Published<BoxEntry> p : session.directory().entries().values()) {
             BoxEntry e = p.content();
             if (e.statusAt(now) != BoxEntry.Status.ACTIVE) {
                 continue;
             }
             targets.add(Map.of("boxId", e.boxId().toString(), "nom", e.displayName(), "organisation",
-                    publicKey.organization()));
+                    session.publicKey().organization()));
             Map<String, Object> box = new LinkedHashMap<>();
             box.put("boxId", e.boxId().toString());
             box.put("nom", e.displayName());
@@ -565,7 +551,7 @@ final class LocalInterface implements AutoCloseable {
                 continue;
             }
             try {
-                for (Published<BoxEntry> p : directory().entries(rec.partner()).values()) {
+                for (Published<BoxEntry> p : session.directory().entries(rec.partner()).values()) {
                     BoxEntry e = p.content();
                     if (e.statusAt(now) == BoxEntry.Status.ACTIVE) {
                         targets.add(Map.of("boxId", e.boxId().toString(), "nom", e.displayName(), "organisation",
@@ -624,12 +610,11 @@ final class LocalInterface implements AutoCloseable {
      */
     private Map<String, Object> requestTest(JsonNode body) throws IOException {
         UUID boxId = boxId(body);
-        Published<BoxEntry> p = directory().entries().get(boxId);
+        Published<BoxEntry> p = session.directory().entries().get(boxId);
         if (p == null || p.content().statusAt(clock.instant()) != BoxEntry.Status.ACTIVE) {
             throw new Refusal(404, "Box " + boxId + " absente de l'annuaire ou inactive");
         }
-        Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
-                .asBoolean(false));
+        Organization organization = session.signer(body);
         SignedDocument request = organization.signTestRequest(boxId, clock.instant());
         HttpResponse<String> response = calls.post("/directory/v1/test-requests", request);
         if (response.statusCode() == 404) {
@@ -647,7 +632,7 @@ final class LocalInterface implements AutoCloseable {
         answer.put("id", sent.id());
         answer.put("le", sent.requestedAt().toString());
         answer.put("message", message);
-        answer.put("phrase", phraseState());
+        answer.put("phrase", session.phraseState());
         return answer;
     }
 
@@ -695,7 +680,7 @@ final class LocalInterface implements AutoCloseable {
      */
     private Map<String, Object> publishConfiguration(JsonNode body) throws IOException {
         UUID boxId = boxId(body);
-        Published<BoxEntry> p = directory().entries().get(boxId);
+        Published<BoxEntry> p = session.directory().entries().get(boxId);
         if (p == null || p.content().statusAt(clock.instant()) != BoxEntry.Status.ACTIVE) {
             throw new Refusal(404, "Box " + boxId + " absente de l'annuaire ou inactive");
         }
@@ -712,12 +697,11 @@ final class LocalInterface implements AutoCloseable {
         Optional<CentralConfiguration> current = effective(all, p.content());
         long sequence = all.stream().mapToLong(c -> c.content().sequence()).max().orElse(0) + 1;
         String comment = body.path("motif").asString("").strip();
-        CentralConfiguration draft = CentralConfiguration.draft(publicKey.organization(),
+        CentralConfiguration draft = CentralConfiguration.draft(session.publicKey().organization(),
                 CentralConfiguration.Target.of(List.of(boxId)), sequence, clock.instant(), "responsable",
                 comment.isEmpty() ? null : comment, current.map(CentralConfiguration::priority).orElse(null),
                 null, dicom);
-        Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
-                .asBoolean(false));
+        Organization organization = session.signer(body);
         HttpResponse<String> response = calls.post("/directory/v1/configurations", organization
                 .signConfiguration(draft));
         if (!DirectoryCalls.accepted(response)) {
@@ -733,7 +717,7 @@ final class LocalInterface implements AutoCloseable {
         String message = "Configuration n° " + sequence + " de « " + p.content().displayName() + " » signée et "
                 + "publiée : la box l'applique à sa prochaine lecture de l'annuaire";
         out.println(message);
-        return Map.of("message", message, "phrase", phraseState());
+        return session.answer(message);
     }
 
     // --- Démarrage : création de l'organisation, vérifications, clé de fraîcheur ---
@@ -759,7 +743,7 @@ final class LocalInterface implements AutoCloseable {
             }
             KeyFiles.writePrivate(keys, pair, first);
             KeyFiles.writeOrganizationPublic(publicFile(keys), id, pair.publicKey());
-            publicKey = KeyFiles.readOrganizationPublic(publicFile(keys));
+            session.created();
             out.println("Organisation « " + id + " » créée depuis l'interface : " + keys.toAbsolutePath()
                     + " ; empreinte " + pair.publicKey().shortCode());
             Map<String, Object> r = new LinkedHashMap<>();
@@ -809,7 +793,7 @@ final class LocalInterface implements AutoCloseable {
                 JsonNode o = Json.MAPPER.readTree(response.body());
                 directory.put("organisation", o.path("organization").asString(""));
                 directory.put("empreinte", o.path("shortCode").asString(""));
-                directory.put("memeCle", initialized() && publicKey.key().shortCode().equals(o.path("shortCode")
+                directory.put("memeCle", initialized() && session.publicKey().key().shortCode().equals(o.path("shortCode")
                         .asString("")));
                 directory.put("fraicheurPubliee", calls.get("/directory/v1/freshness", false).statusCode() == 200);
             } else {
@@ -857,8 +841,7 @@ final class LocalInterface implements AutoCloseable {
             serial = Json.read(SignedDocument.fromJson(Files.readString(delegationFile())).payload(),
                     FreshnessDelegation.class, "Délégation de fraîcheur").serial() + 1;
         }
-        Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
-                .asBoolean(false));
+        Organization organization = session.signer(body);
         HybridKeyPair key = HybridKeyPair.generate();
         SignedDocument delegation = organization.delegateFreshness(key.publicKey(), clock.instant(),
                 Duration.ofDays(validity), serial);
@@ -869,23 +852,12 @@ final class LocalInterface implements AutoCloseable {
                 + freshnessKey().getFileName() + " et " + delegationFile().getFileName() + " sont à installer sur le "
                 + "service d'annuaire";
         out.println(message + " (" + freshnessKey().getParent() + ")");
-        return Map.of("message", message, "phrase", phraseState());
-    }
-
-    /** {@code inutile} (clé en clair), {@code environnement}, {@code gardee} ou {@code requise}. */
-    private String phraseState() throws IOException {
-        if (!KeyFiles.isProtected(keys)) {
-            return "inutile";
-        }
-        if (environmentPassphrase != null) {
-            return "environnement";
-        }
-        return keptKey().isPresent() ? "gardee" : "requise";
+        return session.answer(message);
     }
 
     /** Entrées publiées des box, vérifiées avec la clé de l'organisation (réutilisation d'un code). */
     private Optional<BoxEntry> publishedEntry(UUID boxId) throws IOException {
-        return calls.publishedEntry(boxId, publicKey.organization(), publicKey.key());
+        return calls.publishedEntry(boxId, session.publicKey().organization(), session.publicKey().key());
     }
 
     private List<Map<String, Object>> pending() throws IOException {
@@ -974,16 +946,11 @@ final class LocalInterface implements AutoCloseable {
             body.path("groupes").forEach(g -> asked.add(g.asString().strip()));
             groups = BoxEntry.groups(asked.stream().filter(g -> !g.isEmpty()).toList());
         }
-        Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
-                .asBoolean(false));
+        Organization organization = session.signer(body);
         long serial = calls.nextSerial(p.boxId());
         SignedDocument entry = organization.enroll(p.submission().request(), clock.instant(), Duration.ofDays(days),
                 serial, groups, name);
-        HttpResponse<String> published = calls.post("/directory/v1/entries", entry);
-        if (!DirectoryCalls.accepted(published)) {
-            throw new Refusal(502, "Publication refusée par l'annuaire (HTTP " + published.statusCode() + ") : "
-                    + published.body());
-        }
+        session.publish("/directory/v1/entries", entry, "Publication");
         if (p.code() != null) {
             EnrollmentCodes codes = EnrollmentCodes.read(codesFile);
             codes.replace(p.code(), p.code().used(p.boxId(), p.keyFingerprint(), clock.instant())).write(codesFile);
@@ -991,7 +958,7 @@ final class LocalInterface implements AutoCloseable {
         String message = "Box « " + name + " » enrôlée et publiée (n° " + serial + ", " + days + " jours"
                 + (groups.isEmpty() ? "" : ", groupes " + String.join(", ", groups)) + ")";
         out.println(message + " : " + p.boxId());
-        return Map.of("message", message, "phrase", phraseState());
+        return session.answer(message);
     }
 
     private Map<String, Object> refuse(JsonNode body) throws IOException {
@@ -1012,7 +979,7 @@ final class LocalInterface implements AutoCloseable {
     private List<Map<String, Object>> boxes() throws IOException {
         Instant now = clock.instant();
         List<Map<String, Object>> list = new ArrayList<>();
-        for (Published<BoxEntry> p : directory().entries().values()) {
+        for (Published<BoxEntry> p : session.directory().entries().values()) {
             BoxEntry e = p.content();
             BoxEntry.Status status = e.statusAt(now);
             Map<String, Object> b = new LinkedHashMap<>();
@@ -1052,7 +1019,7 @@ final class LocalInterface implements AutoCloseable {
     /** Renouvelle les entrées choisies (mêmes clés, adresses et groupes), relues dans l'annuaire à l'instant. */
     private Map<String, Object> renew(JsonNode body) throws IOException {
         List<UUID> ids = boxIds(body);
-        Map<UUID, Published<BoxEntry>> all = directory().entries();
+        Map<UUID, Published<BoxEntry>> all = session.directory().entries();
         for (UUID id : ids) {
             Published<BoxEntry> p = all.get(id);
             if (p == null) {
@@ -1062,8 +1029,7 @@ final class LocalInterface implements AutoCloseable {
                 throw new Refusal(409, "Box « " + p.content().displayName() + " » révoquée : pas de renouvellement");
             }
         }
-        Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
-                .asBoolean(false));
+        Organization organization = session.signer(body);
         List<String> done = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         for (UUID id : ids) {
@@ -1084,7 +1050,7 @@ final class LocalInterface implements AutoCloseable {
         if (done.isEmpty()) {
             throw new Refusal(502, message);
         }
-        return Map.of("message", message, "phrase", phraseState());
+        return session.answer(message);
     }
 
     /** Révoque une box : entrée de numéro suivant, marquée révoquée, avec le motif. */
@@ -1094,7 +1060,7 @@ final class LocalInterface implements AutoCloseable {
         if (reason.isEmpty() || reason.length() > 500) {
             throw new Refusal(422, "Motif de révocation obligatoire (500 caractères au plus)");
         }
-        Published<BoxEntry> p = directory().entries().get(boxId);
+        Published<BoxEntry> p = session.directory().entries().get(boxId);
         if (p == null) {
             throw new Refusal(404, "Box " + boxId + " absente de l'annuaire");
         }
@@ -1104,18 +1070,13 @@ final class LocalInterface implements AutoCloseable {
         if (!p.content().displayName().equals(body.path("confirmation").asString(""))) {
             throw new Refusal(422, "Recopier exactement le nom de la box pour confirmer la révocation");
         }
-        Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
-                .asBoolean(false));
-        HttpResponse<String> response = calls.post("/directory/v1/entries",
-                organization.revoke(p.document(), clock.instant(), reason));
-        if (!DirectoryCalls.accepted(response)) {
-            throw new Refusal(502, "Révocation refusée par l'annuaire (HTTP " + response.statusCode() + ") : "
-                    + response.body());
-        }
+        Organization organization = session.signer(body);
+        session.publish("/directory/v1/entries", organization.revoke(p.document(), clock.instant(), reason),
+                "Révocation");
         String message = "Box « " + p.content().displayName() + " » révoquée : les autres box cessent d'échanger avec "
                 + "elle à leur prochaine lecture de l'annuaire";
         out.println(message + " (" + boxId + ", motif : " + reason + ")");
-        return Map.of("message", message, "phrase", phraseState());
+        return session.answer(message);
     }
 
     // --- Codes d'enrôlement ---
@@ -1181,7 +1142,7 @@ final class LocalInterface implements AutoCloseable {
     // --- Organisations partenaires (fédération) ---
 
     private List<Published<Recognition>> recognitions() throws IOException {
-        return ifKnown(directory()::recognitions);
+        return ifKnown(session.directory()::recognitions);
     }
 
     private Published<Recognition> recognition(JsonNode body) throws IOException {
@@ -1231,7 +1192,7 @@ final class LocalInterface implements AutoCloseable {
     /** Organisation et empreinte de la clé collée, à comparer hors bande avant de signer. */
     private Map<String, Object> partnerKey(JsonNode body) {
         KeyFiles.OrganizationPublicKey key = pastedKey(body);
-        if (key.key().fingerprint().equals(publicKey.key().fingerprint())) {
+        if (key.key().fingerprint().equals(session.publicKey().key().fingerprint())) {
             throw new Refusal(422, "C'est la clé de cette organisation");
         }
         return Map.of("organisation", key.organization(), "empreinteCourte", key.key().shortCode(),
@@ -1264,30 +1225,28 @@ final class LocalInterface implements AutoCloseable {
         }
         Optional<Published<Recognition>> current = recognitions().stream()
                 .filter(r -> r.content().partner().fingerprint().equals(partner.fingerprint())).findFirst();
-        Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
-                .asBoolean(false));
+        Organization organization = session.signer(body);
         SignedDocument document = current.isEmpty()
                 ? organization.recognize(partner, scope, clock.instant(), Duration.ofDays(days))
                 : organization.renewRecognition(current.get().document(), partner, scope, clock.instant(),
                 Duration.ofDays(days));
-        publishRecognition(document);
+        session.publish("/directory/v1/recognitions", document, "Publication");
         String message = "Organisation « " + partner.organization() + " » reconnue (" + days + " jours)"
                 + (scope.empty() ? " ; périmètre vide : aucun échange tant que des groupes ne sont pas désignés" : "")
                 + ". L'échange ne marchera qu'une fois cette organisation reconnue à son tour par le partenaire";
         out.println(message);
-        return Map.of("message", message, "phrase", phraseState());
+        return session.answer(message);
     }
 
     private Map<String, Object> renewRecognition(JsonNode body) throws IOException {
         Published<Recognition> p = recognition(body);
         Recognition r = p.content();
-        Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
-                .asBoolean(false));
-        publishRecognition(organization.renewRecognition(p.document(), r.partner(), r.scope(), clock.instant(),
-                Duration.ofDays(days)));
+        Organization organization = session.signer(body);
+        session.publish("/directory/v1/recognitions", organization.renewRecognition(p.document(), r.partner(), r.scope(), clock.instant(),
+                Duration.ofDays(days)), "Publication");
         String message = "Reconnaissance de « " + r.partner().organization() + " » renouvelée pour " + days + " jours";
         out.println(message);
-        return Map.of("message", message, "phrase", phraseState());
+        return session.answer(message);
     }
 
     private Map<String, Object> revokeRecognition(JsonNode body) throws IOException {
@@ -1303,70 +1262,11 @@ final class LocalInterface implements AutoCloseable {
         if (!r.partner().organization().equals(body.path("confirmation").asString(""))) {
             throw new Refusal(422, "Recopier exactement le nom de l'organisation pour confirmer la révocation");
         }
-        Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
-                .asBoolean(false));
-        publishRecognition(organization.revokeRecognition(p.document(), clock.instant(), reason));
+        Organization organization = session.signer(body);
+        session.publish("/directory/v1/recognitions", organization.revokeRecognition(p.document(), clock.instant(), reason), "Publication");
         String message = "Reconnaissance de « " + r.partner().organization() + " » révoquée : les échanges avec ses "
                 + "box cessent à la prochaine lecture de l'annuaire";
         out.println(message);
-        return Map.of("message", message, "phrase", phraseState());
-    }
-
-    private void publishRecognition(SignedDocument document) throws IOException {
-        HttpResponse<String> response = calls.post("/directory/v1/recognitions", document);
-        if (!DirectoryCalls.accepted(response)) {
-            throw new Refusal(502, "Publication refusée par l'annuaire (HTTP " + response.statusCode() + ") : "
-                    + response.body());
-        }
-    }
-
-    // --- Clé de l'organisation ---
-
-    private Optional<Organization> keptKey() {
-        if (kept != null && clock.instant().isBefore(keptUntil)) {
-            return Optional.of(kept);
-        }
-        kept = null;
-        return Optional.empty();
-    }
-
-    private void forget() {
-        kept = null;
-        keptUntil = Instant.MIN;
-    }
-
-    /** Clé de l'organisation : gardée, ou déchiffrée avec la phrase saisie (ou celle de l'environnement). */
-    private Organization organization(String typed, boolean keep) throws IOException {
-        Optional<Organization> already = keptKey();
-        if (already.isPresent()) {
-            keptUntil = clock.instant().plus(KEEP);
-            return already.get();
-        }
-        HybridKeyPair pair;
-        if (!KeyFiles.isProtected(keys)) {
-            pair = KeyFiles.readPrivate(keys);
-        } else {
-            char[] passphrase = !typed.isEmpty() ? typed.toCharArray()
-                    : environmentPassphrase == null ? null : environmentPassphrase.clone();
-            if (passphrase == null) {
-                throw new Refusal(422, "Phrase de passe de la clé du responsable requise");
-            }
-            try {
-                pair = KeyFiles.readPrivate(keys, passphrase);
-            } catch (DirectoryException e) {
-                throw new Refusal(403, e.getMessage());
-            } finally {
-                Arrays.fill(passphrase, '\0');
-            }
-        }
-        if (!pair.publicKey().fingerprint().equals(publicKey.key().fingerprint())) {
-            throw new Refusal(422, "La clé privée ne correspond pas à la clé publique de l'organisation");
-        }
-        Organization organization = new Organization(publicKey.organization(), pair);
-        if (keep) {
-            kept = organization;
-            keptUntil = clock.instant().plus(KEEP);
-        }
-        return organization;
+        return session.answer(message);
     }
 }
