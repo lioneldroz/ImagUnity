@@ -31,11 +31,6 @@ public final class Chunks {
     /** Taille d'une clé de remplissage. */
     public static final int PADDING_KEY = 32;
 
-    /** Morceau {@code index} du paquet, complété par des zéros jusqu'à la taille de morceau. */
-    public static byte[] read(Path packet, ChunkLayout layout, int index) throws IOException {
-        return read(packet, layout, index, null);
-    }
-
     /**
      * Morceau {@code index} du paquet, complété jusqu'à la taille de morceau.
      *
@@ -79,12 +74,7 @@ public final class Chunks {
         }
     }
 
-    /** Empreintes de tous les morceaux du paquet complétés par des zéros, dans l'ordre. */
-    public static List<String> digests(Path packet, ChunkLayout layout) throws IOException {
-        return digests(packet, layout, null);
-    }
-
-    /** Empreintes de tous les morceaux du paquet, dans l'ordre. */
+    /** Empreintes de tous les morceaux du paquet, dans l'ordre ; {@code paddingKey} comme pour {@link #read}. */
     public static List<String> digests(Path packet, ChunkLayout layout, byte[] paddingKey) throws IOException {
         List<String> digests = new ArrayList<>(layout.chunkCount());
         for (int i = 0; i < layout.chunkCount(); i++) {

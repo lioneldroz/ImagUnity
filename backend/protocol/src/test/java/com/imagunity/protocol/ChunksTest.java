@@ -23,17 +23,17 @@ class ChunksTest {
         new Random(7).nextBytes(packet);
         Path source = Files.write(dir.resolve("paquet.iu1"), packet);
         ChunkLayout layout = ChunkLayout.of(packet.length, ChunkLayout.MIB);
-        List<String> digests = Chunks.digests(source, layout);
+        List<String> digests = Chunks.digests(source, layout, null);
 
         assertThat(layout.chunkCount()).isEqualTo(4);
         assertThat(layout.payload(3)).isEqualTo(12345);
-        byte[] last = Chunks.read(source, layout, 3);
+        byte[] last = Chunks.read(source, layout, 3, null);
         assertThat(last).hasSize(ChunkLayout.MIB);
         assertThat(java.util.Arrays.copyOfRange(last, 12345, last.length)).containsOnly((byte) 0);
 
         Path target = dir.resolve("reassemble.iu1");
         for (int index : new int[] {2, 0, 3, 1}) {
-            Chunks.write(target, layout, index, Chunks.read(source, layout, index), digests.get(index));
+            Chunks.write(target, layout, index, Chunks.read(source, layout, index, null), digests.get(index));
         }
         assertThat(Files.readAllBytes(target)).isEqualTo(packet);
     }
@@ -53,9 +53,9 @@ class ChunksTest {
         byte[] padding = java.util.Arrays.copyOfRange(last, payload, last.length);
         assertThat(padding).as("pas de zéros").isNotEqualTo(new byte[padding.length]);
         assertThat(Chunks.read(source, layout, 0, key)).as("morceau plein : pas de remplissage")
-                .isEqualTo(Chunks.read(source, layout, 0));
+                .isEqualTo(Chunks.read(source, layout, 0, null));
         List<String> digests = Chunks.digests(source, layout, key);
-        assertThat(digests.get(1)).isEqualTo(Digests.hex(last)).isNotEqualTo(Chunks.digests(source, layout).get(1));
+        assertThat(digests.get(1)).isEqualTo(Digests.hex(last)).isNotEqualTo(Chunks.digests(source, layout, null).get(1));
 
         Path target = dir.resolve("aleatoire-recu.iu1");
         for (int i = 0; i < layout.chunkCount(); i++) {
@@ -71,9 +71,9 @@ class ChunksTest {
         new Random(3).nextBytes(packet);
         Path source = Files.write(dir.resolve("paquet.iu1"), packet);
         ChunkLayout layout = ChunkLayout.of(packet.length, 256 * ChunkLayout.KIB);
-        List<String> digests = Chunks.digests(source, layout);
+        List<String> digests = Chunks.digests(source, layout, null);
         Path target = dir.resolve("cible.iu1");
-        byte[] chunk = Chunks.read(source, layout, 1);
+        byte[] chunk = Chunks.read(source, layout, 1, null);
 
         byte[] flipped = chunk.clone();
         flipped[0] ^= 1;
@@ -87,7 +87,7 @@ class ChunksTest {
                 .as("remplissage couvert par l'empreinte").hasMessageContaining("altéré");
 
         Files.write(source, new byte[10]);
-        assertThatThrownBy(() -> Chunks.read(source, layout, 0)).hasMessageContaining("modifié");
+        assertThatThrownBy(() -> Chunks.read(source, layout, 0, null)).hasMessageContaining("modifié");
     }
 
     @Test

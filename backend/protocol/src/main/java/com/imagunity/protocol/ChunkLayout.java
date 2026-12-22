@@ -22,28 +22,29 @@ public record ChunkLayout(long size, int chunkSize, int chunkCount) {
     public static final int MAX_CHUNKS = 100_000;
 
     public ChunkLayout {
-        if (!SIZES.contains(chunkSize)) {
-            throw new ProtocolException("Taille de morceau non admise : " + chunkSize);
-        }
-        if (size < 1) {
-            throw new ProtocolException("Paquet vide");
-        }
-        long expected = (size + chunkSize - 1) / chunkSize;
-        if (expected > MAX_CHUNKS || chunkCount != expected) {
+        long expected = count(size, chunkSize);
+        if (chunkCount != expected) {
             throw new ProtocolException("Nombre de morceaux incohérent : " + chunkCount + " pour " + size + " octets");
         }
     }
 
     /** Découpage d'un paquet de cette taille. */
     public static ChunkLayout of(long size, int chunkSize) {
+        return new ChunkLayout(size, chunkSize, (int) count(size, chunkSize));
+    }
+
+    private static long count(long size, int chunkSize) {
         if (!SIZES.contains(chunkSize)) {
             throw new ProtocolException("Taille de morceau non admise : " + chunkSize);
         }
-        long count = (size + chunkSize - 1) / chunkSize;
+        if (size < 1) {
+            throw new ProtocolException("Paquet vide");
+        }
+        long count = Math.ceilDiv(size, chunkSize);
         if (count > MAX_CHUNKS) {
             throw new ProtocolException("Paquet trop gros pour cette taille de morceau");
         }
-        return new ChunkLayout(size, chunkSize, (int) count);
+        return count;
     }
 
     /** Position du morceau dans le paquet. */

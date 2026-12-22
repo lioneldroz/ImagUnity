@@ -81,7 +81,7 @@ class VectorsTest {
 
         assertThat(layout.chunkCount()).isEqualTo(v.get("chunkCount").asInt());
         List<String> expected = v.get("chunkDigests").valueStream().map(JsonNode::asString).toList();
-        assertThat(Chunks.digests(file, layout)).containsExactlyElementsOf(expected);
+        assertThat(Chunks.digests(file, layout, null)).containsExactlyElementsOf(expected);
         assertThat(Digests.hex(packet)).isEqualTo(v.get("packetDigest").asString());
     }
 
