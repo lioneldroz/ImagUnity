@@ -740,4 +740,22 @@ class ReceiveOrchestratorTest {
         assertThat(transport.downloads).isEmpty();
         assertThat(inbound.transfers).isEmpty();
     }
+
+    @Test
+    void anUnreadableAnnouncementDoesNotStopTheRecoveryOfTheOthers() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        inbound.saveTransfer(new InboundTransfer(UUID.randomUUID(), "box-a", "abîmé", STUDY, 1, "illisible",
+                InboundTransfer.State.ANNOUNCED, null, clock.instant().minusSeconds(9), clock.instant()));
+        inbound.saveTransfer(new InboundTransfer(UUID.randomUUID(), "box-a", "abîmé-2", STUDY, 1, "illisible",
+                InboundTransfer.State.FAILED, "PACS injoignable", clock.instant().minusSeconds(9), clock.instant()));
+        download(offer(parts.getFirst()), parts.getFirst());
+        TransferAnnouncement a = announcement(parts);
+        inbound.saveTransfer(new InboundTransfer(a.transferId(), "box-a", a.packageGroupId(), STUDY, 1,
+                messages.store(a), InboundTransfer.State.ANNOUNCED, null, clock.instant(), clock.instant()));
+
+        orchestrator.recover();
+
+        assertThat(restored).hasSize(1);
+        assertThat(inbound.findTransfer("box-a", a.transferId()).orElseThrow().ackSent()).isTrue();
+    }
 }

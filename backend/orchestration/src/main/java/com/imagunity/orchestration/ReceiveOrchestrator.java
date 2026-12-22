@@ -255,12 +255,22 @@ public final class ReceiveOrchestrator {
         if (!announced.isEmpty()) {
             LOG.log(Level.INFO, "Reprise : {0} transfert(s) reçu(s) en attente", announced.size());
         }
-        announced.forEach(t -> tryComplete(t.peerName(), t.packageGroupId()));
+        announced.forEach(t -> recover(t, () -> tryComplete(t.peerName(), t.packageGroupId())));
         List<InboundTransfer> awaitingAck = inbound.findAwaitingAck();
         if (!awaitingAck.isEmpty()) {
             LOG.log(Level.INFO, "Reprise : {0} accusé(s) à envoyer", awaitingAck.size());
         }
-        awaitingAck.forEach(this::sendAck);
+        awaitingAck.forEach(t -> recover(t, () -> sendAck(t)));
+    }
+
+    /** Reprend un transfert ; une erreur (annonce enregistrée illisible, par exemple) n'arrête pas les suivants. */
+    private static void recover(InboundTransfer transfer, Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException e) {
+            LOG.log(Level.ERROR, "Transfert " + transfer.transferId() + " de " + transfer.peerName()
+                    + " : reprise impossible", e);
+        }
     }
 
     // --- Accusé ---

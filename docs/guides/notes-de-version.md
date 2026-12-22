@@ -6,6 +6,7 @@
 
 - **Échanges entre box : anomalies corrigées**. À déployer : la box seule.
   - Redemander l'appairage d'une box déjà connue ne bloque plus les autres appairages pendant une heure.
+  - Un transfert reçu dont l'enregistrement est illisible n'empêche plus la reprise des autres au démarrage.
 
 - **Transport entre box plus robuste**. À déployer : la box seule ; les états des versions précédentes sont relus tels quels.
   - Un émetteur arrêté en plein envoi ne bloque plus la réception des autres fichiers.
