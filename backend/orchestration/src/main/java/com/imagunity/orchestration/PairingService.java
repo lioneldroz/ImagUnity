@@ -99,15 +99,22 @@ public final class PairingService {
                         .map(pending.expectedBox()::equals).orElse(false));
         Optional<Peer> known = peers.findByTransportPeerId(peerId);
         if (known.isPresent()) {
-            // Déjà connue (contact provisoire) : si c'est la box attendue, elle prend le nom choisi par l'opérateur.
-            if (expected && isProvisional(known.get())) {
+            if (!expected) {
+                return;
+            }
+            if (isProvisional(known.get())) {
+                // Contact provisoire : la box attendue prend le nom choisi par l'opérateur.
                 peers.delete(known.get().name());
                 peers.save(new Peer(pending.name(), peerId, known.get().displayName(), known.get().pairedAt(),
                         known.get().boxId()));
                 LOG.log(Level.INFO, "Partenaire {0} appairé (contact {1} renommé)", pending.name(),
                         known.get().name());
-                pending = null;
+            } else if (pending.expectedBox() == null) {
+                return; // simple reconnexion, peut-être pas de la box visée
+            } else {
+                LOG.log(Level.INFO, "Partenaire {0} déjà appairé : il garde son nom", known.get().name());
             }
+            pending = null;
             return;
         }
         if (!expected) {

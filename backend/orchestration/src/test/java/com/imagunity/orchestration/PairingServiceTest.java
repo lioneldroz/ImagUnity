@@ -164,4 +164,31 @@ class PairingServiceTest {
 
         assertThat(pairing.peers()).isEmpty();
     }
+
+    @Test
+    void pairingAgainAnAlreadyNamedPeerEndsThePairing() {
+        UUID expected = UUID.randomUUID();
+        transport.authenticated.put(5L, expected);
+        pairing.join("box-b", ADDRESS, expected);
+        transport.emit(connected(5, "b"));
+        assertThat(pairing.busy()).isFalse();
+
+        // Pas encore vérifié par la poignée de main : la box n'apparaît pas comme appairée, on redemande.
+        pairing.join("box-b-2", ADDRESS, expected);
+        transport.emit(connected(5, "b"));
+
+        assertThat(pairing.busy()).as("l'appairage d'une autre box n'est pas bloqué").isFalse();
+        assertThat(pairing.peers()).extracting(Peer::name).containsExactly("box-b");
+    }
+
+    @Test
+    void anotherKnownPeerDoesNotEndThePairing() {
+        transport.authenticated.put(5L, UUID.randomUUID());
+        peers.save(new Peer("box-c", 5, "c", clock.now));
+        pairing.join("box-b", ADDRESS, UUID.randomUUID());
+
+        transport.emit(connected(5, "c"));
+
+        assertThat(pairing.busy()).isTrue();
+    }
 }

@@ -4,6 +4,9 @@
 
 ## Version suivante (en préparation)
 
+- **Échanges entre box : anomalies corrigées**. À déployer : la box seule.
+  - Redemander l'appairage d'une box déjà connue ne bloque plus les autres appairages pendant une heure.
+
 - **Transport entre box plus robuste**. À déployer : la box seule ; les états des versions précédentes sont relus tels quels.
   - Un émetteur arrêté en plein envoi ne bloque plus la réception des autres fichiers.
   - Un message reçu (annonce, accusé, poignée de main) est gardé sur la box jusqu'à ce qu'il soit traité, y compris après un redémarrage ; il était perdu si la base était indisponible à ce moment.
