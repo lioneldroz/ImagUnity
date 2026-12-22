@@ -98,7 +98,8 @@ final class PartnerTab {
         try {
             partner = new Recognition.Partner(key.organization(), key.signingKeys(), body.path("annuaire")
                     .asString(""), InterfaceSession.list(body.path("relais")));
-            scope = new Recognition.Scope(InterfaceSession.list(body.path("groupesLocaux")), InterfaceSession.list(body.path("groupesPartenaire")));
+            scope = new Recognition.Scope(InterfaceSession.list(body.path("groupesLocaux")),
+                    InterfaceSession.list(body.path("groupesPartenaire")));
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new Refusal(422, e.getMessage());
         }
