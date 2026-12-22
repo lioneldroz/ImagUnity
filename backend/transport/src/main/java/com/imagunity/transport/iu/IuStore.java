@@ -1,6 +1,7 @@
 package com.imagunity.transport.iu;
 
 import com.imagunity.protocol.Codec;
+import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -253,6 +254,12 @@ final class IuStore {
 
     synchronized Optional<Contact> contact(long peerId) {
         return contacts().contacts().stream().filter(c -> c.peerId() == peerId).findFirst();
+    }
+
+    /** Box de ce contact. */
+    UUID boxOf(PeerId peer) {
+        return contact(peer.value()).map(Contact::boxId)
+                .orElseThrow(() -> new TransportException("Contact IU-T inconnu : " + peer));
     }
 
     /** Contact de cette box, créé s'il n'existe pas ; {@code created} dit lequel. */

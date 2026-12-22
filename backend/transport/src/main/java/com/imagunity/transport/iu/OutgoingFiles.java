@@ -1,0 +1,414 @@
+package com.imagunity.transport.iu;
+
+import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.protocol.ChunkLayout;
+import com.imagunity.protocol.Codec;
+import com.imagunity.transport.PeerId;
+import com.imagunity.transport.TransportEvent;
+import com.imagunity.transport.TransportException;
+import java.io.IOException;
+import java.lang.System.Logger.Level;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Fichiers envoyés : morceaux créés puis téléversés sur un ou plusieurs relais, description annoncée au destinataire,
+ * reprise après un arrêt et retrait des relais. Chaque étape est enregistrée ({@link IuStore.Outgoing}).
+ */
+final class OutgoingFiles {
+
+    private static final System.Logger LOG = System.getLogger(OutgoingFiles.class.getName());
+
+    /** Avec plusieurs relais : patience pour créer les morceaux sur l'un d'eux avant de l'écarter de l'envoi. */
+    static final Duration PICK_PATIENCE = Duration.ofSeconds(5);
+    /** Relais écarté d'un envoi : essayé une seule fois par envoi pendant cette durée. */
+    static final Duration UNREACHABLE_FOR = Duration.ofMinutes(1);
+
+    /**
+     * Envoyeurs de morceaux d'un relais, selon la patience voulue.
+     *
+     * @param patient patience habituelle : téléversement, retrait, relais unique
+     * @param quick   patience courte ({@link #PICK_PATIENCE}) : choix des relais d'un envoi
+     * @param once    un seul essai : relais écarté récemment
+     */
+    private record Uploaders(IuFileUploader patient, IuFileUploader quick, IuFileUploader once) {
+    }
+
+    private final IuTransport.Settings settings;
+    private final IuStore store;
+    private final MessageSealer sealer;
+    private final IuOutbox outbox;
+    private final Transfers transfers;
+    private final Listeners listeners;
+    private final Clock clock;
+    private final IuLink link;
+    /** Envoyeurs de morceaux de chaque relais. */
+    private final Map<URI, Uploaders> uploaders = new LinkedHashMap<>();
+    /** Relais écartés récemment, et jusqu'à quand. */
+    private final Map<URI, Instant> unreachable = new ConcurrentHashMap<>();
+    /** Envois simultanés. */
+    private final Semaphore sending;
+    /** Fichiers envoyés dont le retrait des relais a été demandé, à faire dès la fin de leur envoi. */
+    private final Set<Long> discarding = ConcurrentHashMap.newKeySet();
+    private int fragmentSize = DescriptionFragment.SIZE;
+
+    OutgoingFiles(IuTransport.Settings settings, IuStore store, MessageSealer sealer, IuOutbox outbox,
+                  Transfers transfers, Listeners listeners, UUID boxId, HybridKeyPair identity, HttpClient http,
+                  Clock clock, Retry retry) {
+        this.settings = settings;
+        this.store = store;
+        this.sealer = sealer;
+        this.outbox = outbox;
+        this.transfers = transfers;
+        this.listeners = listeners;
+        this.clock = clock;
+        this.link = new IuLink(settings.stateDir());
+        for (URI relay : settings.relays()) {
+            IuFileClient client = new IuFileClient(relay, http, clock);
+            uploaders.put(relay, new Uploaders(new IuFileUploader(client, boxId, identity, clock, retry),
+                    new IuFileUploader(client, boxId, identity, clock, retry.withPatience(PICK_PATIENCE)),
+                    new IuFileUploader(client, boxId, identity, clock, retry.withPatience(Duration.ZERO))));
+        }
+        // Équitable : les paquets partent dans l'ordre où ils sont confiés (les prioritaires d'abord).
+        this.sending = new Semaphore(settings.parallel(), true);
+    }
+
+    /** Reprend les envois interrompus par l'arrêt de la box. */
+    void resume() {
+        for (IuStore.Outgoing outgoing : store.outgoing()) {
+            if (!outgoing.announced()) {
+                launchUpload(outgoing);
+            }
+        }
+    }
+
+    /** Signale de nouveau les fichiers envoyés ; rend leur nombre. */
+    int catchUp() {
+        List<IuStore.Outgoing> sent = store.outgoing().stream().filter(IuStore.Outgoing::announced).toList();
+        sent.forEach(outgoing -> listeners.emit(
+                new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId())));
+        return sent.size();
+    }
+
+    /** Oublie les envois terminés commencés avant {@code limit}. */
+    void forgetBefore(Instant limit) {
+        for (IuStore.Outgoing outgoing : store.outgoing()) {
+            if (outgoing.announced() && outgoing.createdAt().isBefore(limit)
+                    && !transfers.running(outgoing.fileId())) {
+                store.deleteOutgoing(outgoing.fileId());
+            }
+        }
+    }
+
+    /**
+     * Envoie un fichier à ce contact, en arrière-plan.
+     *
+     * @return l'identifiant du fichier, repris dans les événements
+     */
+    long send(PeerId peer, Path file) {
+        if (!Files.isRegularFile(file)) {
+            throw new TransportException("Fichier à envoyer introuvable : " + file);
+        }
+        UUID to = store.boxOf(peer);
+        sealer.sendable(to);
+        long fileId = store.nextId();
+        IuStore.Outgoing outgoing = new IuStore.Outgoing(fileId, peer.value(), to, file.toAbsolutePath().toString(),
+                null, false, clock.instant());
+        store.save(outgoing);
+        launchUpload(outgoing);
+        return fileId;
+    }
+
+    private void launchUpload(IuStore.Outgoing outgoing) {
+        transfers.launch(outgoing.fileId(), () -> upload(outgoing), () -> discardIfAsked(outgoing.fileId()));
+    }
+
+    private void upload(IuStore.Outgoing start) {
+        IuStore.Outgoing outgoing = start;
+        Path file = Path.of(outgoing.path());
+        try {
+            sending.acquire();
+            // Rendu dès qu'une copie est complète : une copie qui traîne (relais en panne) ne retient pas les envois
+            // suivants.
+            AtomicBoolean held = new AtomicBoolean(true);
+            Runnable release = () -> {
+                if (held.compareAndSet(true, false)) {
+                    sending.release();
+                }
+            };
+            try {
+                long size = Files.size(file);
+                if (outgoing.state() == null) {
+                    int chunkSize = link.chunkSize(size, settings.chunkSize());
+                    LOG.log(Level.INFO, "Envoi IU-T {0} : morceaux de {1} Kio (débit estimé : {2})", outgoing.fileId(),
+                            chunkSize / ChunkLayout.KIB, link.bytesPerSecond().isPresent()
+                                    ? Math.round(link.bytesPerSecond().getAsDouble() / 1024) + " Kio/s" : "inconnu");
+                    outgoing = outgoing.withAll(prepareCopies(file, chunkSize));
+                    store.save(outgoing);
+                }
+                if (settings.early() && !outgoing.described()) {
+                    announceFile(outgoing, true);
+                    outgoing = outgoing.describedNow();
+                    store.save(outgoing);
+                }
+                outgoing = uploadCopies(file, size, outgoing, release);
+                if (!outgoing.described()) {
+                    announceFile(outgoing, false);
+                    listeners.emit(new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
+                }
+                store.save(outgoing.announcedNow());
+            } finally {
+                release.run();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException e) { // quelle que soit la panne, l'orchestrateur doit la connaître
+            if (transfers.closed()) {
+                return; // arrêt de la box : l'envoi reprendra au démarrage
+            }
+            LOG.log(Level.WARNING, "Envoi IU-T {0} en échec : {1}", outgoing.fileId(), e.getMessage());
+            IuStore.Outgoing failed = store.outgoing(outgoing.fileId()).orElse(outgoing);
+            failed.all().forEach(this::deleteCopy);
+            store.deleteOutgoing(outgoing.fileId());
+            listeners.emit(new TransportEvent.FileFailed(outgoing.fileId(), Retry.reason(e)));
+        }
+    }
+
+    /**
+     * Crée les morceaux sur {@link IuTransport.Settings#copies()} relais : le premier qui répond devient le principal
+     * (les morceaux y sont calculés), les autres reçoivent une copie. Avec plusieurs relais, un relais injoignable est
+     * vite écarté ({@link #PICK_PATIENCE}) ; si aucun ne répond, le premier est réessayé avec la patience habituelle.
+     */
+    List<IuFileUploader.UploadState> prepareCopies(Path file, int chunkSize) throws IOException {
+        List<URI> relays = settings.relays();
+        boolean several = relays.size() > 1;
+        List<IuFileUploader.UploadState> copies = new ArrayList<>();
+        for (URI relay : relays) {
+            if (copies.size() >= settings.copies()) {
+                break;
+            }
+            boolean down = unreachable.getOrDefault(relay, Instant.MIN).isAfter(clock.instant());
+            Uploaders candidates = uploaders.get(relay);
+            IuFileUploader uploader = !several ? candidates.patient() : down ? candidates.once() : candidates.quick();
+            try {
+                copies.add(copies.isEmpty() ? uploader.prepare(file, chunkSize, settings.ttl())
+                        : uploader.prepareCopy(copies.getFirst()));
+                unreachable.remove(relay);
+            } catch (TransportException e) { // erreur du relais ; une IOException vient du paquet, elle remonte
+                if (!several) {
+                    throw e;
+                }
+                unreachable.put(relay, clock.instant().plus(UNREACHABLE_FOR));
+                LOG.log(Level.WARNING, "Relais {0} écarté pour cet envoi : {1}", relay, e.getMessage());
+            }
+        }
+        if (copies.isEmpty()) {
+            copies.add(uploaders.get(relays.getFirst()).patient().prepare(file, chunkSize, settings.ttl()));
+        }
+        if (several) {
+            LOG.log(Level.INFO, "Envoi copié sur {0} relais", copies.size());
+        }
+        return copies;
+    }
+
+    /**
+     * Téléverse toutes les copies en parallèle. {@code FileSent} part dès qu'une copie est complète (annonce anticipée),
+     * sinon après toutes ; une copie en échec est retirée de son relais et oubliée, l'envoi n'échoue que si toutes
+     * échouent.
+     */
+    private IuStore.Outgoing uploadCopies(Path file, long size, IuStore.Outgoing outgoing, Runnable firstComplete)
+            throws InterruptedException {
+        List<IuFileUploader.UploadState> initial = outgoing.all();
+        IuFileUploader.UploadState[] current = initial.toArray(new IuFileUploader.UploadState[0]);
+        boolean[] failed = new boolean[current.length];
+        RuntimeException[] lastFailure = new RuntimeException[1];
+        boolean[] sent = {false};
+        long[] reported = {initial.stream().mapToLong(OutgoingFiles::uploadedBytes).max().orElse(0)};
+        IuStore.Outgoing base = outgoing;
+        Object lock = new Object();
+        Runnable save = () -> {
+            List<IuFileUploader.UploadState> alive = new ArrayList<>();
+            for (int i = 0; i < current.length; i++) {
+                if (!failed[i]) {
+                    alive.add(current[i]);
+                }
+            }
+            store.save(base.withAll(alive));
+        };
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < current.length; i++) {
+            int copy = i;
+            IuFileUploader uploader = uploaderFor(current[i]).orElse(null);
+            if (uploader == null) {
+                LOG.log(Level.WARNING, "Relais {0} retiré de la configuration : copie abandonnée", current[i].relay());
+                failed[i] = true;
+                continue;
+            }
+            threads.add(Thread.ofVirtual().name("iu-copie-" + i).start(() -> {
+                long[] last = {uploadedBytes(current[copy]), System.nanoTime()};
+                try {
+                    IuFileUploader.UploadState done = uploader.uploadChunks(file, current[copy], (s, index) -> {
+                        synchronized (lock) {
+                            current[copy] = s;
+                            store.markUploaded(base.fileId(), s.relay(), index);
+                        }
+                    }, bytes -> {
+                        long now = System.nanoTime();
+                        synchronized (lock) {
+                            link.record(bytes - last[0], Duration.ofNanos(now - last[1]), clock.instant());
+                            // Avancement de la copie la plus avancée : il ne recule pas, et continue si une autre échoue.
+                            if (bytes > reported[0]) {
+                                reported[0] = bytes;
+                                listeners.emit(new TransportEvent.FileProgress(base.fileId(),
+                                        TransportEvent.Direction.SENDING, bytes, size));
+                            }
+                        }
+                        last[0] = bytes;
+                        last[1] = now;
+                    });
+                    boolean first;
+                    synchronized (lock) {
+                        current[copy] = done;
+                        save.run();
+                        first = base.described() && !sent[0];
+                        sent[0] = true;
+                    }
+                    firstComplete.run();
+                    if (first) {
+                        listeners.emit(new TransportEvent.FileSent(new PeerId(base.peerId()), base.fileId()));
+                    }
+                } catch (IOException | RuntimeException e) { // sinon la copie, inachevée, passerait pour complète
+                    if (transfers.closed()) {
+                        return;
+                    }
+                    RuntimeException failure = e instanceof RuntimeException r ? r
+                            : new TransportException(e.getMessage(), e);
+                    LOG.log(Level.WARNING, "Copie de l''envoi IU-T {0} sur {1} en échec : {2}", base.fileId(),
+                            current[copy].relay(), e.getMessage());
+                    deleteCopy(current[copy]);
+                    synchronized (lock) {
+                        failed[copy] = true;
+                        lastFailure[0] = failure;
+                        save.run();
+                    }
+                }
+            }));
+        }
+        try {
+            for (Thread thread : threads) {
+                thread.join();
+            }
+        } catch (InterruptedException e) {
+            Threads.stop(threads, Threads.STOP_WAIT); // arrêt de la box : les copies aussi
+            throw e;
+        }
+        if (transfers.closed()) {
+            throw new InterruptedException("arrêt de la box");
+        }
+        List<IuFileUploader.UploadState> alive = new ArrayList<>();
+        for (int i = 0; i < current.length; i++) {
+            if (!failed[i]) {
+                alive.add(current[i]);
+            }
+        }
+        if (alive.isEmpty()) {
+            throw lastFailure[0] != null ? lastFailure[0] : new TransportException("Aucun relais disponible");
+        }
+        return outgoing.withAll(alive);
+    }
+
+    private Optional<IuFileUploader> uploaderFor(IuFileUploader.UploadState state) {
+        URI relay = RelayUrl.normalize(URI.create(state.relay()));
+        return Optional.ofNullable(uploaders.get(relay)).map(Uploaders::patient);
+    }
+
+    /** Retire une copie de son relais (au mieux). */
+    private void deleteCopy(IuFileUploader.UploadState state) {
+        uploaderFor(state).ifPresent(uploader -> uploader.delete(state));
+    }
+
+    /** Octets déjà téléversés d'un envoi (reprise). */
+    private static long uploadedBytes(IuFileUploader.UploadState state) {
+        ChunkLayout layout = new ChunkLayout(state.size(), state.chunkSize(), state.chunks().size());
+        return state.chunks().stream().filter(IuFileUploader.ChunkState::uploaded)
+                .mapToLong(c -> layout.payload(c.index())).sum();
+    }
+
+    /**
+     * Envoie la description au destinataire, en fragments.
+     *
+     * @param early avant la fin du téléversement : en cas d'échec de l'envoi, les morceaux sont retirés du relais et
+     *              le destinataire, qui les attendait, reçoit un refus définitif
+     */
+    private void announceFile(IuStore.Outgoing outgoing, boolean early) {
+        String json = IuFileUploader.description(outgoing.all(), early).toJson();
+        int parts = DescriptionFragment.count(json.length(), fragmentSize);
+        if (parts > DescriptionFragment.MAX_PARTS) {
+            throw new TransportException("Description du fichier trop longue (" + parts + " fragments)");
+        }
+        String transferId = outgoing.state().transferId();
+        for (DescriptionFragment fragment : DescriptionFragment.split(transferId, json, fragmentSize)) {
+            outbox.enqueue(outgoing.boxId(), sealer.seal(outgoing.boxId(), IuTransport.FILE,
+                    Codec.json().writeValueAsString(fragment)));
+        }
+    }
+
+    /** Retire des relais un fichier envoyé, et oublie son état. */
+    void discard(long fileId) {
+        // Retenu même si le fichier est encore en cours d'envoi (une copie lente sur un autre relais, après l'annonce
+        // anticipée) : le retrait est alors fait dès la fin de l'envoi, au lieu d'être oublié.
+        discarding.add(fileId);
+        launchDiscard(fileId);
+    }
+
+    /** Retrait demandé pendant un travail sur ce fichier. */
+    private void discardIfAsked(long fileId) {
+        if (discarding.contains(fileId)) {
+            launchDiscard(fileId);
+        }
+    }
+
+    private void launchDiscard(long fileId) {
+        if (store.outgoing(fileId).isEmpty()) {
+            discarding.remove(fileId);
+            return;
+        }
+        transfers.launch(fileId, () -> {
+            discarding.remove(fileId);
+            store.outgoing(fileId).ifPresent(outgoing -> {
+                outgoing.all().forEach(this::deleteCopy);
+                store.deleteOutgoing(fileId);
+            });
+        }, () -> discardIfAsked(fileId));
+    }
+
+    /** Pour les tests : débit estimé de la liaison. */
+    IuLink link() {
+        return link;
+    }
+
+    /** Pour les tests : fragments plus courts. */
+    void fragmentSize(int size) {
+        this.fragmentSize = size;
+    }
+
+    /** Pour les tests : relais écartés récemment. */
+    Set<URI> setAside() {
+        return Set.copyOf(unreachable.keySet());
+    }
+}

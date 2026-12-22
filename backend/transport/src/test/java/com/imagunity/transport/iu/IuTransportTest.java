@@ -166,7 +166,7 @@ class IuTransportTest {
         assertThat(b.await(TransportEvent.MessageReceived.class).peer()).isEqualTo(peers[1]);
 
         // Fichier de 9 Mo : 3 morceaux, description en plusieurs fragments.
-        a.transport().fragmentSize(300);
+        a.transport().outgoing().fragmentSize(300);
         Path packet = randomFile(dir.resolve("envoi/paquet-1.tar.zst.iu1"), 9_000_000);
         long fileId = a.transport().sendFile(peers[0], packet);
         assertThat(a.await(TransportEvent.FileSent.class).fileId()).isEqualTo(fileId);

@@ -146,14 +146,14 @@ class IuTransportEdgeTest {
             await(bEvents, TransportEvent.PeerConnected.class);
 
             // Description trop longue : envoi en échec, morceaux retirés du relais.
-            a.fragmentSize(1);
+            a.outgoing().fragmentSize(1);
             byte[] large = new byte[30_000_000];
             new Random(2).nextBytes(large);
             long failedId = a.sendFile(toB, Files.write(dir.resolve("gros.tar.zst.iu1"), large));
             assertThat(await(aEvents, TransportEvent.FileFailed.class).fileId()).isEqualTo(failedId);
 
             // Morceaux retirés par l'émetteur avant le téléchargement : la réception échoue.
-            a.fragmentSize(DescriptionFragment.SIZE);
+            a.outgoing().fragmentSize(DescriptionFragment.SIZE);
             byte[] content = new byte[300_000];
             new Random(1).nextBytes(content);
             Path packet = Files.write(dir.resolve("paquet.tar.zst.iu1"), content);

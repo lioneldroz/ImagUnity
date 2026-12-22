@@ -152,12 +152,12 @@ class IuTransportRelaysTest {
     void anUnreadablePacketDoesNotSetTheRelaysAside() throws Exception {
         URI down = URI.create("http://127.0.0.1:1");
         Box a = a(List.of(down, relay()), 0);
-        assertThatThrownBy(() -> a.transport().prepareCopies(dir.resolve("absent"), 256 * 1024))
+        assertThatThrownBy(() -> a.transport().outgoing().prepareCopies(dir.resolve("absent"), 256 * 1024))
                 .isInstanceOf(java.io.IOException.class);
-        assertThat(a.transport().setAside()).as("la cause est locale").isEmpty();
+        assertThat(a.transport().outgoing().setAside()).as("la cause est locale").isEmpty();
 
-        assertThat(a.transport().prepareCopies(randomFile(dir.resolve("present"), 1000), 256 * 1024)).hasSize(1);
-        assertThat(a.transport().setAside()).as("vraie panne").containsExactly(down);
+        assertThat(a.transport().outgoing().prepareCopies(randomFile(dir.resolve("present"), 1000), 256 * 1024)).hasSize(1);
+        assertThat(a.transport().outgoing().setAside()).as("vraie panne").containsExactly(down);
     }
 
     @Test
