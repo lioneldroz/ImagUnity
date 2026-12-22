@@ -42,7 +42,7 @@ Une box de la région A qui écrit à une box de la région B se connecte donc d
 
 1. **Confiance dans les entrées** : la box de B rejette toute entrée signée par le responsable de A (`EntryVerifier`).
 2. **Dépôt sur un relais étranger** : le relais de B authentifie chaque dépôt d'après **son** annuaire. Une box de A n'y figure pas, donc son annonce est refusée (401).
-3. **Morceaux hors des relais connus** : à la réception, `IuTransport.knownReplicas` écarte toute copie hébergée sur un relais que la box n'a pas configuré (« morceau sur un relais hors de l'organisation »). Les morceaux de A, posés sur le relais de A, seraient donc refusés par B.
+3. **Morceaux hors des relais connus** : à la réception, `IncomingFiles.knownReplicas` écarte toute copie hébergée sur un relais que la box n'a pas configuré (« morceau sur un relais hors de l'organisation »). Les morceaux de A, posés sur le relais de A, seraient donc refusés par B.
 4. **Identifiants de box** : tout est indexé par `box_id` seul (caches, messages signés, appairage, autorisations). Si l'on accepte des entrées étrangères sans précaution, une organisation partenaire peut publier une entrée portant l'identifiant d'une de nos box, ou de celle d'un autre partenaire, et **s'y substituer**. C'est le principal risque nouveau de la fédération (§ 5.2).
 
 Aucun de ces verrous ne demande de relier les relais entre eux.

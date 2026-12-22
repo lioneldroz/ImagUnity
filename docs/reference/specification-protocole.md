@@ -574,6 +574,8 @@ Précisions :
 | Relais après les accusés | 0 morceau en base, 0 fichier sur disque, 0 message en attente |
 | Box B réinstallée (nouvelle identité, TPM neuf) : demande d'enrôlement avec l'adresse réservée, enrôlement, appairage depuis la console de A | File créée avec l'identifiant réservé dès l'entrée publiée ; appairage et poignée de main en 1 s ; transfert **100/100** en 12,0 s |
 
+*Organisation du code* : `IuTransport` assemble les rôles et répond au port ; `OutgoingFiles` et `IncomingFiles` suivent un fichier envoyé ou reçu de bout en bout ; `ReceiveQueues` crée et relève les files de la box ; `Inbox` remet les messages reçus à l'orchestrateur ; `IuOutbox` dépose les messages à envoyer ; `IuStore` garde l'état sur disque ; `RelayHttp` porte les échanges HTTP communs aux deux clients.
+
 **Étape 5 — bascule (fait).**
 
 *Campagne de la phase 8 sur IU-T* ([rapport, § 7](../historique/phase8-campagne.md#7-campagne-rejouée-sur-iu-t)), pile sans aucun conteneur SimpleX, box en version signée 0.7.0 :
