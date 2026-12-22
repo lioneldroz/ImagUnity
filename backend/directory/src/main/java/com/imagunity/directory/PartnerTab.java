@@ -106,10 +106,8 @@ final class PartnerTab {
         Optional<Published<Recognition>> current = session.recognitions().stream()
                 .filter(r -> r.content().partner().fingerprint().equals(partner.fingerprint())).findFirst();
         Organization organization = session.signer(body);
-        SignedDocument document = current.isEmpty()
-                ? organization.recognize(partner, scope, clock.instant(), Duration.ofDays(days))
-                : organization.renewRecognition(current.get().document(), partner, scope, clock.instant(),
-                Duration.ofDays(days));
+        SignedDocument document = organization.recognize(current.map(Published::document), partner, scope,
+                clock.instant(), Duration.ofDays(days));
         session.publish("/directory/v1/recognitions", document, "Publication");
         String message = "Organisation « " + partner.organization() + " » reconnue (" + days + " jours)"
                 + (scope.empty() ? " ; périmètre vide : aucun échange tant que des groupes ne sont pas désignés" : "")

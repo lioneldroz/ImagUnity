@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -23,6 +24,18 @@ public final class Organization {
 
     public String id() {
         return id;
+    }
+
+    /**
+     * Organisation de cette clé publique, avec sa clé privée.
+     *
+     * @throws DirectoryException si les deux ne vont pas ensemble
+     */
+    static Organization of(KeyFiles.OrganizationPublicKey publicKey, HybridKeyPair keys) {
+        if (!keys.publicKey().fingerprint().equals(publicKey.key().fingerprint())) {
+            throw new DirectoryException("La clé privée ne correspond pas à la clé publique de l'organisation");
+        }
+        return new Organization(publicKey.organization(), keys);
     }
 
     public HybridPublicKey publicKey() {
@@ -117,6 +130,13 @@ public final class Organization {
                                     Duration validity) {
         requireOther(partner);
         return SignedDocument.sign(Json.write(Recognition.first(id, partner, scope, now, validity)), keys);
+    }
+
+    /** Reconnaît ce partenaire, ou réémet sa reconnaissance courante s'il en a une. */
+    SignedDocument recognize(Optional<SignedDocument> current, Recognition.Partner partner, Recognition.Scope scope,
+                             Instant now, Duration validity) {
+        return current.isEmpty() ? recognize(partner, scope, now, validity)
+                : renewRecognition(current.get(), partner, scope, now, validity);
     }
 
     /**

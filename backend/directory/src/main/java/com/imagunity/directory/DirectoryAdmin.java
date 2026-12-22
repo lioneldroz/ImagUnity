@@ -505,10 +505,8 @@ public final class DirectoryAdmin {
             return 1;
         }
         Organization organization = organization(o);
-        SignedDocument document = current.isEmpty()
-                ? organization.recognize(partner, scope, clock.instant(), Duration.ofDays(days))
-                : organization.renewRecognition(current.get().document(), partner, scope, clock.instant(),
-                Duration.ofDays(days));
+        SignedDocument document = organization.recognize(current.map(Published::document), partner, scope,
+                clock.instant(), Duration.ofDays(days));
         HttpResponse<String> published = post(o, "/directory/v1/recognitions", document);
         if (!DirectoryCalls.accepted(published)) {
             err.println("Publication refusée (HTTP " + published.statusCode() + ") : " + published.body());
@@ -568,26 +566,16 @@ public final class DirectoryAdmin {
      * délégation. Numéro suivant si une délégation existe déjà dans le fichier de sortie.
      */
     private int delegateFreshness(Map<String, String> o) throws IOException {
-        Path keyFile = Path.of(require(o, "sortie-cle"));
-        Path delegationFile = Path.of(require(o, "sortie-delegation"));
+        FreshnessKeyFiles files = new FreshnessKeyFiles(Path.of(require(o, "sortie-cle")),
+                Path.of(require(o, "sortie-delegation")));
         long days = Long.parseLong(o.getOrDefault("validite-jours", "30"));
         if (days < 1 || days > 90) {
             throw new IllegalArgumentException("Validité de la délégation : de 1 à 90 jours");
         }
-        long serial = 1;
-        if (Files.exists(delegationFile)) {
-            serial = Json.read(read(delegationFile).payload(), FreshnessDelegation.class, "Délégation de fraîcheur")
-                    .serial() + 1;
-        }
-        Organization organization = organization(o);
-        HybridKeyPair key = HybridKeyPair.generate();
-        SignedDocument delegation = organization.delegateFreshness(key.publicKey(), clock.instant(),
-                Duration.ofDays(days), serial);
-        Files.deleteIfExists(keyFile);
-        KeyFiles.writePrivate(keyFile, key, null);
-        KeyFiles.replace(delegationFile, delegation.toJson());
+        long serial = files.nextSerial();
+        files.renew(organization(o), serial, clock.instant(), Duration.ofDays(days));
         out.println("Clé de fraîcheur n° " + serial + " déléguée jusqu'au " + day(clock.instant().plus(Duration.ofDays(
-                days))) + " : " + keyFile + " et " + delegationFile);
+                days))) + " : " + files.key() + " et " + files.delegation());
         out.println("À installer sur le service d'annuaire (IMAGUNITY_DIRECTORY_FRESHNESS_KEY et "
                 + "IMAGUNITY_DIRECTORY_FRESHNESS_DELEGATION), puis à renouveler avant la fin de la délégation.");
         return 0;
@@ -741,10 +729,7 @@ public final class DirectoryAdmin {
         Path keys = Path.of(require(o, "cles"));
         KeyFiles.OrganizationPublicKey publicKey = KeyFiles.readOrganizationPublic(Path.of(keys + ".pub.json"));
         HybridKeyPair pair = readKeys(keys, ORGANIZATION_PASSPHRASE, "Phrase de passe de la clé du responsable");
-        if (!pair.publicKey().fingerprint().equals(publicKey.key().fingerprint())) {
-            throw new DirectoryException("La clé privée ne correspond pas à la clé publique de l'organisation");
-        }
-        return new Organization(publicKey.organization(), pair);
+        return Organization.of(publicKey, pair);
     }
 
     private int protect(Map<String, String> o) throws IOException {

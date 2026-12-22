@@ -161,10 +161,7 @@ final class InterfaceSession {
                 Arrays.fill(passphrase, '\0');
             }
         }
-        if (!pair.publicKey().fingerprint().equals(publicKey.key().fingerprint())) {
-            throw new Refusal(422, "La clé privée ne correspond pas à la clé publique de l'organisation");
-        }
-        Organization organization = new Organization(publicKey.organization(), pair);
+        Organization organization = Organization.of(publicKey, pair);
         if (body.path("garder").asBoolean(false)) {
             kept = organization;
             keptUntil = clock.instant().plus(KEEP);

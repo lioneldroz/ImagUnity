@@ -26,7 +26,8 @@ final class StartupTab {
     private final Clock clock;
     private final PrintStream out;
 
-    StartupTab(InterfaceSession session, Path keys, DirectoryCalls calls, LocalInterface.Accounts accounts, BackupTab backup, long days, Clock clock, PrintStream out) {
+    StartupTab(InterfaceSession session, Path keys, DirectoryCalls calls, LocalInterface.Accounts accounts, BackupTab backup,
+               long days, Clock clock, PrintStream out) {
         this.session = session;
         this.keys = keys;
         this.calls = calls;
@@ -35,15 +36,6 @@ final class StartupTab {
         this.days = days;
         this.clock = clock;
         this.out = out;
-    }
-
-    /** Fichiers de la clé de fraîcheur déléguée, rangés à côté de la clé de l'organisation. */
-    private Path freshnessKey() {
-        return keys.toAbsolutePath().resolveSibling("fraicheur.json");
-    }
-
-    private Path delegationFile() {
-        return keys.toAbsolutePath().resolveSibling("delegation.json");
     }
 
     Map<String, Object> state() throws IOException {
@@ -91,7 +83,8 @@ final class StartupTab {
             out.println("Organisation « " + id + " » créée depuis l'interface : " + keys.toAbsolutePath()
                     + " ; empreinte " + pair.publicKey().shortCode());
             Map<String, Object> r = new LinkedHashMap<>();
-            r.put("message", "Organisation « " + id + " » créée. Notez son empreinte et sauvegardez les deux fichiers.");
+            r.put("message", "Organisation « " + id + " » créée. Notez son empreinte et sauvegardez les deux "
+                    + "fichiers.");
             r.put("empreinte", pair.publicKey().shortCode());
             r.put("etat", state());
             return r;
@@ -137,8 +130,8 @@ final class StartupTab {
                 JsonNode o = Json.MAPPER.readTree(response.body());
                 directory.put("organisation", o.path("organization").asString(""));
                 directory.put("empreinte", o.path("shortCode").asString(""));
-                directory.put("memeCle", session.initialized() && session.publicKey().key().shortCode().equals(o.path("shortCode")
-                        .asString("")));
+                directory.put("memeCle", session.initialized() && session.publicKey().key().shortCode()
+                        .equals(o.path("shortCode").asString("")));
                 directory.put("fraicheurPubliee", calls.get("/directory/v1/freshness", false).statusCode() == 200);
             } else {
                 directory.put("detail", "réponse HTTP " + response.statusCode());
@@ -149,12 +142,12 @@ final class StartupTab {
         }
         r.put("annuaire", directory);
         Map<String, Object> freshness = new LinkedHashMap<>();
-        freshness.put("cle", freshnessKey().toString());
-        freshness.put("delegation", delegationFile().toString());
-        if (Files.exists(delegationFile())) {
+        FreshnessKeyFiles files = freshnessFiles();
+        freshness.put("cle", files.key().toString());
+        freshness.put("delegation", files.delegation().toString());
+        if (Files.exists(files.delegation())) {
             try {
-                FreshnessDelegation d = Json.read(SignedDocument.fromJson(Files.readString(
-                        delegationFile())).payload(), FreshnessDelegation.class, "Délégation de fraîcheur");
+                FreshnessDelegation d = files.current();
                 freshness.put("numero", d.serial());
                 freshness.put("jusquAu", d.validUntil().toString());
                 freshness.put("expireBientot", d.validUntil().isBefore(clock.instant().plus(Duration.ofDays(7))));
@@ -174,28 +167,25 @@ final class StartupTab {
         }
     }
 
+    /** Fichiers de la clé de fraîcheur déléguée, rangés à côté de la clé de l'organisation. */
+    private FreshnessKeyFiles freshnessFiles() {
+        Path key = keys.toAbsolutePath();
+        return new FreshnessKeyFiles(key.resolveSibling("fraicheur.json"), key.resolveSibling("delegation.json"));
+    }
+
     /** Délègue (ou renouvelle) la clé de fraîcheur, équivalent de {@code fraicheur-deleguer}. */
     Map<String, Object> delegateFreshness(JsonNode body) throws IOException {
         long validity = body.path("jours").asLong(30);
         if (validity < 1 || validity > 90) {
             throw new Refusal(422, "Validité de la délégation : de 1 à 90 jours");
         }
-        long serial = 1;
-        if (Files.exists(delegationFile())) {
-            serial = Json.read(SignedDocument.fromJson(Files.readString(delegationFile())).payload(),
-                    FreshnessDelegation.class, "Délégation de fraîcheur").serial() + 1;
-        }
-        Organization organization = session.signer(body);
-        HybridKeyPair key = HybridKeyPair.generate();
-        SignedDocument delegation = organization.delegateFreshness(key.publicKey(), clock.instant(),
-                Duration.ofDays(validity), serial);
-        Files.deleteIfExists(freshnessKey());
-        KeyFiles.writePrivate(freshnessKey(), key, null);
-        KeyFiles.replace(delegationFile(), delegation.toJson());
+        FreshnessKeyFiles files = freshnessFiles();
+        long serial = files.nextSerial();
+        files.renew(session.signer(body), serial, clock.instant(), Duration.ofDays(validity));
         String message = "Clé de fraîcheur n° " + serial + " déléguée pour " + validity + " jours : "
-                + freshnessKey().getFileName() + " et " + delegationFile().getFileName() + " sont à installer sur le "
+                + files.key().getFileName() + " et " + files.delegation().getFileName() + " sont à installer sur le "
                 + "service d'annuaire";
-        out.println(message + " (" + freshnessKey().getParent() + ")");
+        out.println(message + " (" + files.key().getParent() + ")");
         return session.answer(message);
     }
 }
