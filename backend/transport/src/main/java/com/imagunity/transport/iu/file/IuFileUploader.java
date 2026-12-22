@@ -109,6 +109,13 @@ public final class IuFileUploader {
                     paddingKey);
         }
 
+        /** Sans les clés : ce texte peut finir dans un journal. */
+        @Override
+        public String toString() {
+            return "UploadState[transferId=" + transferId + ", fileName=" + fileName + ", relay=" + relay
+                    + ", size=" + size + ", chunks=" + chunks + ", paddingKey=***]";
+        }
+
         public String toJson() {
             return Codec.json().writeValueAsString(this);
         }
@@ -131,6 +138,13 @@ public final class IuFileUploader {
      */
     public record ChunkState(int index, String digest, String senderId, String senderKey, String recipientId,
                              String retrievalKey, boolean uploaded) {
+
+        /** Sans les clés privées : ce texte peut finir dans un journal. */
+        @Override
+        public String toString() {
+            return "ChunkState[index=" + index + ", senderId=" + senderId + ", recipientId=" + recipientId
+                    + ", uploaded=" + uploaded + ", clés=***]";
+        }
 
         ChunkState uploadedNow() {
             return new ChunkState(index, digest, senderId, senderKey, recipientId, retrievalKey, true);

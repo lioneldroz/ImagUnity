@@ -86,4 +86,14 @@ class FileDescriptionTest {
         assertThatThrownBy(() -> FileDescription.fromJson("{\"inconnu\":1}")).hasMessageContaining("illisible");
         assertThatThrownBy(() -> FileDescription.fromJson("null")).hasMessageContaining("vide");
     }
+
+    @Test
+    void retrievalKeysAreHiddenFromText() throws Exception {
+        FileDescription.Replica replica = replica("https://relais.example");
+        FileDescription description = new FileDescription("IU1", TRANSFER, FileDescription.COMPLETE, "f.iu1",
+                ChunkLayout.MIB, 1, 10, SHA, List.of(new FileDescription.Chunk(0, SHA, List.of(replica))), EXPIRES);
+
+        assertThat(description.toString()).contains("https://relais.example").doesNotContain(replica.retrievalKey());
+        assertThat(description.toJson()).as("transmise au destinataire").contains(replica.retrievalKey());
+    }
 }

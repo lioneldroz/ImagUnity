@@ -119,6 +119,12 @@ public record FileDescription(String suite, String transferId, String mode, Stri
             return parseKey(retrievalKey);
         }
 
+        /** Sans les clés privées : ce texte peut finir dans un journal. */
+        @Override
+        public String toString() {
+            return "Replica[relay=" + relay + ", recipientId=" + recipientId + ", retrievalKey=***]";
+        }
+
         private static PrivateKey parseKey(String encoded) {
             try {
                 return KeyFactory.getInstance("Ed25519").generatePrivate(

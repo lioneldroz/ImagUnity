@@ -228,4 +228,14 @@ class KeyFilesTest {
                     .hasMessageContaining("LE_REGLAGE").hasMessageContaining("chu-exemple");
         }
     }
+
+    @Test
+    void privateKeysAreHiddenFromText() {
+        for (Object secret : new Object[] {new KeyFiles.PrivateKeyFile("IU1", null, "SECRET", "SECRET", null),
+            new KeyFiles.PrivateParts("SECRET", "SECRET"),
+            new KeyFiles.EncryptionKeyFile("IU1", "chiffrement", null, "SECRET", "SECRET", null),
+            new KeyFiles.EncryptionParts("SECRET", "SECRET")}) {
+            assertThat(secret.toString()).startsWith(secret.getClass().getSimpleName()).doesNotContain("SECRET");
+        }
+    }
 }

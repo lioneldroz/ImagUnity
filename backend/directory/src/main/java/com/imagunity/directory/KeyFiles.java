@@ -31,10 +31,22 @@ public final class KeyFiles {
      */
     record PrivateKeyFile(String suite, HybridPublicKey.Encoded publicKey, String ed25519Private,
                           String mlDsa65Private, KeyProtection.Sealed protection) {
+
+        /** Sans les clés privées : ce texte peut finir dans un journal. */
+        @Override
+        public String toString() {
+            return "PrivateKeyFile[suite=" + suite + ", publicKey=" + publicKey + ", clés=***]";
+        }
     }
 
     /** Parties privées, chiffrées ensemble quand la clé est protégée. */
     record PrivateParts(String ed25519Private, String mlDsa65Private) {
+
+        /** Sans les clés privées : ce texte peut finir dans un journal. */
+        @Override
+        public String toString() {
+            return "PrivateParts[***]";
+        }
     }
 
     /** Usage inscrit dans un fichier de clés de chiffrement. */
@@ -46,10 +58,22 @@ public final class KeyFiles {
      */
     record EncryptionKeyFile(String suite, String usage, HybridKemPublicKey.Encoded publicKey, String x25519Private,
                              String mlKem768Private, KeyProtection.Sealed protection) {
+
+        /** Sans les clés privées : ce texte peut finir dans un journal. */
+        @Override
+        public String toString() {
+            return "EncryptionKeyFile[suite=" + suite + ", publicKey=" + publicKey + ", clés=***]";
+        }
     }
 
     /** Parties privées de chiffrement, chiffrées ensemble quand la clé est protégée. */
     record EncryptionParts(String x25519Private, String mlKem768Private) {
+
+        /** Sans les clés privées : ce texte peut finir dans un journal. */
+        @Override
+        public String toString() {
+            return "EncryptionParts[***]";
+        }
     }
 
     /**

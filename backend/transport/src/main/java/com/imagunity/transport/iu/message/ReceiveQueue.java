@@ -23,6 +23,12 @@ public record ReceiveQueue(String relay, String sendId, String recvId, String qu
         return CapabilityKeys.decode(queueKey);
     }
 
+    /** Sans les secrets : ce texte peut finir dans un journal. */
+    @Override
+    public String toString() {
+        return "ReceiveQueue[relay=" + relay + ", sendId=" + sendId + ", recvId=***, queueKey=***]";
+    }
+
     public String toJson() {
         return Codec.json().writeValueAsString(this);
     }
