@@ -4,6 +4,9 @@
 
 ## Version suivante (en préparation)
 
+- **Annuaire : anomalies corrigées**. À déployer : service d'annuaire, relais, box et poste du responsable.
+  - Une réponse de l'annuaire interrompue à mi-chemin ne bloque plus la synchronisation d'une box ou d'un relais jusqu'à son redémarrage : elle est abandonnée au bout d'une minute, et la lecture est reprise à l'intervalle suivant.
+
 - **Échanges entre box : anomalies corrigées**. À déployer : la box seule.
   - Redemander l'appairage d'une box déjà connue ne bloque plus les autres appairages pendant une heure.
   - Un transfert reçu dont l'enregistrement est illisible n'empêche plus la reprise des autres au démarrage.

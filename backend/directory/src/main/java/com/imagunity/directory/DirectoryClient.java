@@ -3,6 +3,7 @@ package com.imagunity.directory;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -16,7 +17,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
@@ -362,22 +367,60 @@ public final class DirectoryClient {
      */
     static final int MAX_RESPONSE = 32 * 1024 * 1024;
 
+    /** Temps laissé à une réponse complète, en nombre de délais de lecture : ni silence sans fin, ni goutte à goutte. */
+    private static final int WHOLE_RESPONSE = 6;
+
     private Reply send(HttpRequest request, String what) {
+        CompletableFuture<HttpResponse<InputStream>> exchange = http.sendAsync(request,
+                HttpResponse.BodyHandlers.ofInputStream());
+        CompletableFuture<Reply> reply = exchange.thenApplyAsync(r -> read(r, what), Thread::startVirtualThread);
+        Duration limit = timeout.multipliedBy(WHOLE_RESPONSE);
         try {
-            HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
-            try (InputStream in = response.body()) {
-                byte[] body = in.readNBytes(MAX_RESPONSE + 1);
-                if (body.length > MAX_RESPONSE) {
-                    throw new DirectoryException(what + " : réponse de l'annuaire trop longue");
-                }
-                return new Reply(response.statusCode(), new String(body, StandardCharsets.UTF_8));
+            if (Thread.interrupted()) {
+                throw new InterruptedException(); // même si la réponse est déjà là
             }
-        } catch (IOException e) {
-            throw new DirectoryException("Annuaire injoignable : " + reason(e), e);
+            return reply.get(limit.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            exchange.thenAccept(DirectoryClient::abandon);
+            throw new DirectoryException("Annuaire injoignable : réponse interrompue, pas complète après "
+                    + limit.toSeconds() + " s", e);
+        } catch (ExecutionException e) {
+            throw failure(e.getCause());
         } catch (InterruptedException e) {
+            exchange.thenAccept(DirectoryClient::abandon);
             Thread.currentThread().interrupt();
             throw new DirectoryException(what + " interrompu(e)", e);
         }
+    }
+
+    private static Reply read(HttpResponse<InputStream> response, String what) {
+        try (InputStream in = response.body()) {
+            byte[] body = in.readNBytes(MAX_RESPONSE + 1);
+            if (body.length > MAX_RESPONSE) {
+                throw new DirectoryException(what + " : réponse de l'annuaire trop longue");
+            }
+            return new Reply(response.statusCode(), new String(body, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Ferme la réponse, ce qui arrête sa lecture en cours et rend la connexion. */
+    private static void abandon(HttpResponse<InputStream> response) {
+        try {
+            response.body().close();
+        } catch (IOException e) {
+            // déjà fermée
+        }
+    }
+
+    private static RuntimeException failure(Throwable cause) {
+        return switch (cause) {
+            case DirectoryException e -> e;
+            case UncheckedIOException e -> failure(e.getCause());
+            case IOException e -> new DirectoryException("Annuaire injoignable : " + reason(e), e);
+            default -> new DirectoryException("Annuaire injoignable : " + cause.getMessage(), cause);
+        };
     }
 
     /** Documents publiés, sans les éléments vides d'une réponse mal formée (écartés comme invalides). */
