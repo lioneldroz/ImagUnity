@@ -31,7 +31,7 @@ public final class Organization {
      *
      * @throws DirectoryException si les deux ne vont pas ensemble
      */
-    static Organization of(KeyFiles.OrganizationPublicKey publicKey, HybridKeyPair keys) {
+    public static Organization of(KeyFiles.OrganizationPublicKey publicKey, HybridKeyPair keys) {
         if (!keys.publicKey().fingerprint().equals(publicKey.key().fingerprint())) {
             throw new DirectoryException("La clé privée ne correspond pas à la clé publique de l'organisation");
         }
@@ -133,8 +133,8 @@ public final class Organization {
     }
 
     /** Reconnaît ce partenaire, ou réémet sa reconnaissance courante s'il en a une. */
-    SignedDocument recognize(Optional<SignedDocument> current, Recognition.Partner partner, Recognition.Scope scope,
-                             Instant now, Duration validity) {
+    public SignedDocument recognize(Optional<SignedDocument> current, Recognition.Partner partner,
+                                    Recognition.Scope scope, Instant now, Duration validity) {
         return current.isEmpty() ? recognize(partner, scope, now, validity)
                 : renewRecognition(current.get(), partner, scope, now, validity);
     }
@@ -213,7 +213,7 @@ public final class Organization {
     }
 
     /** Identifiant d'organisation : lettres minuscules, chiffres et tirets, 64 caractères au plus. */
-    static String requireValidId(String id) {
+    public static String requireValidId(String id) {
         if (id == null || !id.matches("[a-z0-9][a-z0-9-]{0,63}")) {
             throw new IllegalArgumentException(
                     "Identifiant d'organisation invalide (minuscules, chiffres et tirets, 64 caractères au plus)");

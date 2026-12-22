@@ -1,6 +1,8 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
-import com.imagunity.directory.LocalInterface.Refusal;
+import com.imagunity.directory.Digests;
+import com.imagunity.directory.Json;
+import com.imagunity.directory.admin.LocalInterface.Refusal;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;

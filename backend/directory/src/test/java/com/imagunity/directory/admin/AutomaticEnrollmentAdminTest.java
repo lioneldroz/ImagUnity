@@ -1,7 +1,17 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.directory.BoxEntry;
+import com.imagunity.directory.EnrollmentCode;
+import com.imagunity.directory.EnrollmentRequest;
+import com.imagunity.directory.EnrollmentSubmission;
+import com.imagunity.directory.HybridKemKeyPair;
+import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.Json;
+import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.Organization;
+import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -38,8 +48,8 @@ class AutomaticEnrollmentAdminTest {
     private final ByteArrayOutputStream err = new ByteArrayOutputStream();
     private Instant now = Instant.parse("2026-11-14T10:00:00Z");
     private final Deque<String> typed = new ArrayDeque<>();
-    private Map<String, String> environment = Map.of(DirectoryAdmin.ORGANIZATION_PASSPHRASE, "phrase du responsable",
-            DirectoryAdmin.ACCOUNT_VARIABLE, ACCOUNT);
+    private Map<String, String> environment = Map.of(AdminTool.ORGANIZATION_PASSPHRASE, "phrase du responsable",
+            AdminTool.ACCOUNT_VARIABLE, ACCOUNT);
 
     /** Annuaire simulé : demandes en attente, entrées publiées, statut des dépôts. */
     private HttpServer server;
@@ -98,7 +108,7 @@ class AutomaticEnrollmentAdminTest {
     private int run(String... args) {
         out.reset();
         err.reset();
-        return new DirectoryAdmin(new PrintStream(out, true, StandardCharsets.UTF_8),
+        return new AdminTool(new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8), Clock.fixed(now, ZoneOffset.UTC), environment,
                 label -> typed.isEmpty() ? null : typed.poll().toCharArray()).run(args);
     }
@@ -233,7 +243,7 @@ class AutomaticEnrollmentAdminTest {
         assertThat(run("enroler-attente", "--cles", p("org.json"), "--codes", p("codes.json"), "--annuaire", url))
                 .isEqualTo(1);
         assertThat(run("renouveler", "--cles", p("org.json"), "--annuaire", url)).isEqualTo(1);
-        environment = Map.of(DirectoryAdmin.ORGANIZATION_PASSPHRASE, "phrase du responsable");
+        environment = Map.of(AdminTool.ORGANIZATION_PASSPHRASE, "phrase du responsable");
         assertThat(run("enroler-attente", "--cles", p("org.json"), "--codes", p("codes.json"), "--annuaire", url))
                 .isEqualTo(2);
         assertThat(errors()).contains("Compte de dépôt manquant");

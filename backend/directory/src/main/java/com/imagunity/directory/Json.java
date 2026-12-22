@@ -5,20 +5,20 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Lecture et écriture JSON des pièces de l'annuaire ; un champ inconnu est refusé. */
-final class Json {
+public final class Json {
 
-    static final JsonMapper MAPPER = JsonMapper.builder()
+    public static final JsonMapper MAPPER = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
 
     private Json() {
     }
 
-    static String write(Object value) {
+    public static String write(Object value) {
         return MAPPER.writeValueAsString(value);
     }
 
-    static <T> T read(String text, Class<T> type, String what) {
+    public static <T> T read(String text, Class<T> type, String what) {
         try {
             T value = MAPPER.readValue(text, type);
             if (value == null) {

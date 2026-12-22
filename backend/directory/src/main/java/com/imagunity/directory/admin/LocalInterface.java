@@ -1,5 +1,7 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
+import com.imagunity.directory.DirectoryException;
+import com.imagunity.directory.Json;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

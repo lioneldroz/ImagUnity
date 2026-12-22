@@ -1,8 +1,18 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.directory.BoxEntry;
+import com.imagunity.directory.CentralConfiguration;
+import com.imagunity.directory.ConfigurationReport;
+import com.imagunity.directory.DirectoryException;
+import com.imagunity.directory.EnrollmentRequest;
+import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.Json;
+import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.Organization;
+import com.imagunity.directory.SignedDocument;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -139,9 +149,9 @@ class CentralConfigurationTest {
     void theAdminToolSignsAndPublishesConfigurations() throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
-        Map<String, String> environment = Map.of(DirectoryAdmin.ORGANIZATION_PASSPHRASE, "phrase du responsable",
-                DirectoryAdmin.ACCOUNT_VARIABLE, "responsable:secret");
-        DirectoryAdmin admin = new DirectoryAdmin(new PrintStream(out, true, StandardCharsets.UTF_8),
+        Map<String, String> environment = Map.of(AdminTool.ORGANIZATION_PASSPHRASE, "phrase du responsable",
+                AdminTool.ACCOUNT_VARIABLE, "responsable:secret");
+        AdminTool admin = new AdminTool(new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8), CLOCK, environment);
         String keys = dir.resolve("org.json").toString();
         assertThat(admin.run(new String[] {"organisation-creer", "--organisation", "chu-exemple", "--cles", keys}))
@@ -157,7 +167,7 @@ class CentralConfigurationTest {
                 .as("sans confirmation").isEqualTo(1);
         assertThat(err.toString(StandardCharsets.UTF_8)).contains("abandonnée");
         assertThat(dir.resolve("refus.json")).doesNotExist();
-        DirectoryAdmin confirming = new DirectoryAdmin(new PrintStream(out, true, StandardCharsets.UTF_8),
+        AdminTool confirming = new AdminTool(new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8), CLOCK, environment,
                 label -> label.startsWith("Signer") ? " OUI ".toCharArray() : null);
         assertThat(confirming.run(new String[] {"configuration-signer", "--cles", keys, "--brouillon",
@@ -238,10 +248,10 @@ class CentralConfigurationTest {
     @Test
     void theAdminToolEnrollsIntoGroups() throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        DirectoryAdmin admin = new DirectoryAdmin(new PrintStream(out, true, StandardCharsets.UTF_8),
+        AdminTool admin = new AdminTool(new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8), CLOCK,
-                Map.of(DirectoryAdmin.ORGANIZATION_PASSPHRASE, "phrase du responsable",
-                        DirectoryAdmin.BOX_PASSPHRASE, "phrase de la box de test"));
+                Map.of(AdminTool.ORGANIZATION_PASSPHRASE, "phrase du responsable",
+                        AdminTool.BOX_PASSPHRASE, "phrase de la box de test"));
         String keys = dir.resolve("org.json").toString();
         assertThat(admin.run(new String[] {"organisation-creer", "--organisation", "chu-exemple", "--cles", keys}))
                 .isZero();

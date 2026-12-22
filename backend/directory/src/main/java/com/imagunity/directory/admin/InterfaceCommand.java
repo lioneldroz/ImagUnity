@@ -1,4 +1,4 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
 import java.awt.Desktop;
 import java.io.IOException;
@@ -28,7 +28,7 @@ final class InterfaceCommand extends AdminCommand {
         if (days < 1 || days > 3650 || port < 0 || port > 65535) {
             throw new IllegalArgumentException("Validité (1 à 3650 jours) ou port (0 à 65535) hors limites");
         }
-        char[] phrase = givenPassphrase(DirectoryAdmin.ORGANIZATION_PASSPHRASE);
+        char[] phrase = givenPassphrase(AdminTool.ORGANIZATION_PASSPHRASE);
         try (LocalInterface ui = LocalInterface.start(keys, codes, calls, days, port, clock, out,
                 phrase, accounts)) {
             out.println("Interface du responsable : " + ui.url());

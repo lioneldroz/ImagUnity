@@ -1,5 +1,11 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
+import com.imagunity.directory.BoxEntry;
+import com.imagunity.directory.DirectoryException;
+import com.imagunity.directory.EnrollmentRequest;
+import com.imagunity.directory.EnrollmentSubmission;
+import com.imagunity.directory.HybridPublicKey;
+import com.imagunity.directory.Suite;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.ZoneOffset;

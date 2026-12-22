@@ -1,7 +1,10 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
-import com.imagunity.directory.LocalInterface.Refusal;
-import com.imagunity.directory.PublishedDirectory.Published;
+import com.imagunity.directory.BoxEntry;
+import com.imagunity.directory.HybridPublicKey;
+import com.imagunity.directory.Organization;
+import com.imagunity.directory.admin.LocalInterface.Refusal;
+import com.imagunity.directory.admin.PublishedDirectory.Published;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.http.HttpResponse;

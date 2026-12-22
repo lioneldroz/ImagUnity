@@ -1,7 +1,10 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.directory.EnrollmentRequest;
+import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.KeyFiles;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -32,13 +35,13 @@ class DirectoryAdminTest {
     }
 
     private static final java.util.Map<String, String> PHRASES = java.util.Map.of(
-            DirectoryAdmin.ORGANIZATION_PASSPHRASE, "phrase du responsable", DirectoryAdmin.BOX_PASSPHRASE,
+            AdminTool.ORGANIZATION_PASSPHRASE, "phrase du responsable", AdminTool.BOX_PASSPHRASE,
             "phrase de la box de test");
     private java.util.Map<String, String> environment = PHRASES;
     private java.util.Deque<String> typed = new java.util.ArrayDeque<>();
 
     private int run(String... args) {
-        return new DirectoryAdmin(new PrintStream(out, true, StandardCharsets.UTF_8),
+        return new AdminTool(new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8), Clock.fixed(now, ZoneOffset.UTC), environment,
                 label -> typed.isEmpty() ? null : typed.poll().toCharArray())
                 .run(args);
@@ -166,7 +169,7 @@ class DirectoryAdminTest {
                     .isZero();
             assertThat(output()).contains("Entrée publiée");
             status[0] = 200;
-            environment = with(DirectoryAdmin.ACCOUNT_VARIABLE, "responsable:secret");
+            environment = with(AdminTool.ACCOUNT_VARIABLE, "responsable:secret");
             assertThat(run("publier", "--annuaire", url, "--entree", p("e.json"))).isZero();
             assertThat(output()).contains("déjà publiée");
             status[0] = 409;

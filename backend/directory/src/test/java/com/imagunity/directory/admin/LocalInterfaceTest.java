@@ -1,7 +1,18 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.directory.BoxEntry;
+import com.imagunity.directory.EnrollmentCode;
+import com.imagunity.directory.EnrollmentRequest;
+import com.imagunity.directory.EnrollmentSubmission;
+import com.imagunity.directory.HybridKemKeyPair;
+import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.Json;
+import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.Organization;
+import com.imagunity.directory.Recognition;
+import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -143,8 +154,8 @@ class LocalInterfaceTest {
         directory.stop(0);
     }
 
-    private DirectoryAdmin admin(Map<String, String> environment, ByteArrayOutputStream output) {
-        return new DirectoryAdmin(new PrintStream(output, true, StandardCharsets.UTF_8),
+    private AdminTool admin(Map<String, String> environment, ByteArrayOutputStream output) {
+        return new AdminTool(new PrintStream(output, true, StandardCharsets.UTF_8),
                 new PrintStream(output, true, StandardCharsets.UTF_8), clock, environment, label -> null);
     }
 
@@ -155,7 +166,7 @@ class LocalInterfaceTest {
     /** Clé de l'organisation (protégée sauf {@code clear}) et un code d'enrôlement ; rend le code. */
     private String prepare(boolean clear, String codeName, String... groups) {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        DirectoryAdmin admin = admin(Map.of(DirectoryAdmin.ORGANIZATION_PASSPHRASE, PHRASE), output);
+        AdminTool admin = admin(Map.of(AdminTool.ORGANIZATION_PASSPHRASE, PHRASE), output);
         assertThat(java.nio.file.Files.exists(dir.resolve("org.json")) ? 0 : clear ? admin.run(new String[] {"organisation-creer", "--organisation", "chu-exemple", "--cles",
                 p("org.json"), "--sans-phrase"}) : admin.run(new String[] {"organisation-creer", "--organisation",
                 "chu-exemple", "--cles", p("org.json")})).isZero();
@@ -690,8 +701,8 @@ class LocalInterfaceTest {
         System.setProperty("java.awt.headless", "true");
         prepare(false, "Box d'essai");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        DirectoryAdmin admin = admin(Map.of(DirectoryAdmin.ORGANIZATION_PASSPHRASE, PHRASE,
-                DirectoryAdmin.ACCOUNT_VARIABLE, ACCOUNT), output);
+        AdminTool admin = admin(Map.of(AdminTool.ORGANIZATION_PASSPHRASE, PHRASE,
+                AdminTool.ACCOUNT_VARIABLE, ACCOUNT), output);
         int[] exit = {-1};
         Thread tool = Thread.ofPlatform().start(() -> exit[0] = admin.run(new String[] {"interface", "--cles",
                 p("org.json"), "--codes", p("codes.json"), "--annuaire", directoryUrl, "--ouvrir"}));
@@ -719,7 +730,7 @@ class LocalInterfaceTest {
 
         // Sans compte ni organisation : l'interface démarre quand même, le compte se saisit dans la page.
         ByteArrayOutputStream second = new ByteArrayOutputStream();
-        DirectoryAdmin bare = admin(Map.of(), second);
+        AdminTool bare = admin(Map.of(), second);
         Thread again = Thread.ofPlatform().start(() -> exit[0] = bare.run(new String[] {"interface", "--cles",
                 p("neuve/org.json"), "--codes", p("neuve/codes.json"), "--annuaire", directoryUrl}));
         String url2 = null;

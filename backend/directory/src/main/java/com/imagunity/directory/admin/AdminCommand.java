@@ -1,6 +1,11 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
-import com.imagunity.directory.PublishedDirectory.Published;
+import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.Organization;
+import com.imagunity.directory.Recognition;
+import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.admin.PublishedDirectory.Published;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.http.HttpResponse;
@@ -14,7 +19,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-/** Ce que partagent les commandes de {@link DirectoryAdmin} : options, clés, confirmation, appels à l'annuaire. */
+/** Ce que partagent les commandes de {@link AdminTool} : options, clés, confirmation, appels à l'annuaire. */
 abstract class AdminCommand {
 
     /** Option, compte ou phrase de passe manquants : à corriger sur la ligne de commande. */
@@ -26,7 +31,7 @@ abstract class AdminCommand {
 
     /** D'où une commande est lancée : sorties, horloge, variables d'environnement et saisie au terminal. */
     record Terminal(PrintStream out, PrintStream err, Clock clock, Map<String, String> environment,
-                    DirectoryAdmin.Prompt prompt) {
+                    AdminTool.Prompt prompt) {
     }
 
     final PrintStream out;
@@ -34,7 +39,7 @@ abstract class AdminCommand {
     final Clock clock;
     final Map<String, String> options;
     private final Map<String, String> environment;
-    private final DirectoryAdmin.Prompt prompt;
+    private final AdminTool.Prompt prompt;
 
     AdminCommand(Terminal terminal, Map<String, String> options) {
         this.out = terminal.out();
@@ -60,7 +65,7 @@ abstract class AdminCommand {
 
     /** Compte de dépôt donné, s'il y en a un, sans le vérifier. */
     String givenAccount() {
-        return options.getOrDefault("compte", environment.get(DirectoryAdmin.ACCOUNT_VARIABLE));
+        return options.getOrDefault("compte", environment.get(AdminTool.ACCOUNT_VARIABLE));
     }
 
     /** Annuaire publié, vérifié avec la clé publique de l'organisation. */
@@ -105,7 +110,7 @@ abstract class AdminCommand {
         String account = givenAccount();
         if (account == null || !account.contains(":")) {
             throw new MissingOptionException("Compte de dépôt manquant : --compte utilisateur:mot-de-passe ou "
-                    + DirectoryAdmin.ACCOUNT_VARIABLE);
+                    + AdminTool.ACCOUNT_VARIABLE);
         }
         return account;
     }
@@ -120,7 +125,7 @@ abstract class AdminCommand {
     Organization organization() throws IOException {
         Path keys = Path.of(require("cles"));
         KeyFiles.OrganizationPublicKey publicKey = KeyFiles.readOrganizationPublic(Path.of(keys + ".pub.json"));
-        HybridKeyPair pair = readKeys(keys, DirectoryAdmin.ORGANIZATION_PASSPHRASE,
+        HybridKeyPair pair = readKeys(keys, AdminTool.ORGANIZATION_PASSPHRASE,
                 "Phrase de passe de la clé du responsable");
         return Organization.of(publicKey, pair);
     }

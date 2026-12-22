@@ -1,6 +1,10 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
-import com.imagunity.directory.PublishedDirectory.Published;
+import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.Organization;
+import com.imagunity.directory.Recognition;
+import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.admin.PublishedDirectory.Published;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;

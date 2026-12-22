@@ -1,7 +1,14 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.HybridPublicKey;
+import com.imagunity.directory.Json;
+import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.Organization;
+import com.imagunity.directory.Recognition;
+import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -78,9 +85,9 @@ class FederationAdminTest {
     private int run(String... args) {
         out.reset();
         err.reset();
-        return new DirectoryAdmin(new PrintStream(out, true, StandardCharsets.UTF_8),
+        return new AdminTool(new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8), Clock.fixed(now, ZoneOffset.UTC),
-                Map.of(DirectoryAdmin.ORGANIZATION_PASSPHRASE, PHRASE, DirectoryAdmin.ACCOUNT_VARIABLE,
+                Map.of(AdminTool.ORGANIZATION_PASSPHRASE, PHRASE, AdminTool.ACCOUNT_VARIABLE,
                         "responsable:depot"), label -> typed.isEmpty() ? null : typed.poll().toCharArray()).run(args);
     }
 

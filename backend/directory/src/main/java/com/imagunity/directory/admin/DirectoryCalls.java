@@ -1,5 +1,13 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
+import com.imagunity.directory.BoxEntry;
+import com.imagunity.directory.ConfigurationReport;
+import com.imagunity.directory.DirectoryException;
+import com.imagunity.directory.EntryVerifier;
+import com.imagunity.directory.HybridPublicKey;
+import com.imagunity.directory.Json;
+import com.imagunity.directory.SerialMemory;
+import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;

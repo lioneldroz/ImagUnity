@@ -1,6 +1,12 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
-import com.imagunity.directory.LocalInterface.Refusal;
+import com.imagunity.directory.FreshnessDelegation;
+import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.Json;
+import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.KeyProtection;
+import com.imagunity.directory.Organization;
+import com.imagunity.directory.admin.LocalInterface.Refusal;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;

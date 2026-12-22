@@ -5,7 +5,7 @@ const { test, expect } = require('@playwright/test');
 const { ORIGINE, servir, axe, contraste, ESPACEMENT_10_12, debordements } = require('./outils');
 
 const RACINE = path.resolve(process.env.RESPONSABLE_STATIQUE
-  || path.join(__dirname, '../../backend/directory/src/main/resources/com/imagunity/directory/interface'));
+  || path.join(__dirname, '../../backend/directory/src/main/resources/com/imagunity/directory/admin/interface'));
 
 const MAINTENANT = new Date('2026-11-18T10:00:00Z');
 const jours = (n) => new Date(MAINTENANT.getTime() + n * 86400000).toISOString();

@@ -1,5 +1,12 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
+import com.imagunity.directory.EnrollmentRequest;
+import com.imagunity.directory.HybridKemKeyPair;
+import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.KeyProtection;
+import com.imagunity.directory.Organization;
+import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,7 +25,7 @@ final class KeyCommands extends AdminCommand {
         String organization = Organization.requireValidId(require("organisation"));
         Path keys = Path.of(require("cles"));
         HybridKeyPair pair = HybridKeyPair.generate();
-        char[] passphrase = newPassphrase(DirectoryAdmin.ORGANIZATION_PASSPHRASE,
+        char[] passphrase = newPassphrase(AdminTool.ORGANIZATION_PASSPHRASE,
                 "Phrase de passe de la clé du responsable");
         KeyFiles.writePrivate(keys, pair, passphrase);
         Path publicFile = Path.of(keys + ".pub.json");
@@ -49,10 +56,10 @@ final class KeyCommands extends AdminCommand {
         if (Files.exists(keysFile)) {
             char[] passphrase = null;
             if (KeyFiles.isProtected(keysFile)) {
-                passphrase = passphrase(DirectoryAdmin.BOX_PASSPHRASE, "Phrase de passe de la clé de la box", false);
+                passphrase = passphrase(AdminTool.BOX_PASSPHRASE, "Phrase de passe de la clé de la box", false);
                 if (passphrase == null) {
                     throw new MissingOptionException("Clé protégée : phrase de passe dans "
-                            + DirectoryAdmin.BOX_PASSPHRASE
+                            + AdminTool.BOX_PASSPHRASE
                             + " ou saisie au terminal");
                 }
             } else {
@@ -69,7 +76,7 @@ final class KeyCommands extends AdminCommand {
         } else {
             keys = HybridKeyPair.generate();
             encryption = HybridKemKeyPair.generate();
-            char[] passphrase = newPassphrase(DirectoryAdmin.BOX_PASSPHRASE, "Phrase de passe de la clé de la box");
+            char[] passphrase = newPassphrase(AdminTool.BOX_PASSPHRASE, "Phrase de passe de la clé de la box");
             KeyFiles.writePrivate(keysFile, keys, passphrase);
             KeyFiles.writeEncryptionPrivate(encryptionFile, encryption, passphrase);
             out.println("Identité de la box créée : " + keysFile + " (chiffrement : " + encryptionFile + ")");
@@ -89,11 +96,11 @@ final class KeyCommands extends AdminCommand {
     int protect() throws IOException {
         Path keys = Path.of(require("cles"));
         boolean box = options.containsKey("box");
-        char[] passphrase = passphrase(box ? DirectoryAdmin.BOX_PASSPHRASE : DirectoryAdmin.ORGANIZATION_PASSPHRASE,
+        char[] passphrase = passphrase(box ? AdminTool.BOX_PASSPHRASE : AdminTool.ORGANIZATION_PASSPHRASE,
                 "Nouvelle phrase de passe", true);
         if (passphrase == null) {
-            throw new MissingOptionException("Phrase de passe manquante : " + (box ? DirectoryAdmin.BOX_PASSPHRASE
-                    : DirectoryAdmin.ORGANIZATION_PASSPHRASE) + " ou saisie au terminal");
+            throw new MissingOptionException("Phrase de passe manquante : " + (box ? AdminTool.BOX_PASSPHRASE
+                    : AdminTool.ORGANIZATION_PASSPHRASE) + " ou saisie au terminal");
         }
         KeyFiles.protect(keys, passphrase);
         out.println("Clé protégée par phrase de passe : " + keys);

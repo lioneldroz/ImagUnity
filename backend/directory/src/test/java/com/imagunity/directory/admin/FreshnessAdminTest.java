@@ -1,7 +1,15 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.directory.EnrollmentRequest;
+import com.imagunity.directory.Freshness;
+import com.imagunity.directory.FreshnessProof;
+import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.Organization;
+import com.imagunity.directory.Recognition;
+import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -68,9 +76,9 @@ class FreshnessAdminTest {
     private int run(String... args) {
         out.reset();
         err.reset();
-        return new DirectoryAdmin(new PrintStream(out, true, StandardCharsets.UTF_8),
+        return new AdminTool(new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(err, true, StandardCharsets.UTF_8), Clock.fixed(now, ZoneOffset.UTC),
-                Map.of(DirectoryAdmin.ORGANIZATION_PASSPHRASE, "phrase du responsable"), label -> null).run(args);
+                Map.of(AdminTool.ORGANIZATION_PASSPHRASE, "phrase du responsable"), label -> null).run(args);
     }
 
     private String p(String name) {

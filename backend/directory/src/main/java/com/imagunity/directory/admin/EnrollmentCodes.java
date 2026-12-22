@@ -1,6 +1,10 @@
-package com.imagunity.directory;
+package com.imagunity.directory.admin;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.imagunity.directory.BoxEntry;
+import com.imagunity.directory.EnrollmentCode;
+import com.imagunity.directory.Json;
+import com.imagunity.directory.KeyFiles;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
