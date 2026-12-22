@@ -87,7 +87,7 @@ public class ChunkController {
     }
 
     @PostMapping("/{recipientId}/ack")
-    public ResponseEntity<Void> ack(@PathVariable String recipientId, HttpServletRequest request) throws IOException {
+    public ResponseEntity<Void> ack(@PathVariable String recipientId, HttpServletRequest request) {
         ChunkStore.Recipient recipient = chunks.recipient(recipientId);
         auth.capability(request, Requests.EMPTY, recipientId, recipient.recipientKey());
         chunks.ack(recipient);

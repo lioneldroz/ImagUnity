@@ -1,6 +1,7 @@
 package com.imagunity.relay.chunks;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Codec;
@@ -127,5 +128,26 @@ class ChunkServiceTest {
             start.countDown();
         }
         assertThat(accepted).hasValue(1);
+    }
+
+    @Test
+    void aChunkAcknowledgedDuringAStorageFailureIsPurgedLater() throws Exception {
+        UUID box = UUID.randomUUID();
+        ChunkService.Created created = create(box);
+        ChunkService.Created pending = create(box);
+        for (String senderId : List.of(created.senderId(), pending.senderId())) {
+            contents.commit(null, senderId);
+            store.markUploaded(senderId);
+        }
+        contents.down = true;
+        assertThatCode(() -> chunks.ack(chunks.recipient(created.recipientIds().getFirst())))
+                .as("acquittement enregistré").doesNotThrowAnyException();
+        assertThat(chunks.purge()).as("stockage toujours en panne").isZero();
+
+        contents.down = false;
+        assertThat(chunks.purge()).isEqualTo(1);
+        assertThat(contents.stored).as("l'autre morceau attend toujours son destinataire")
+                .containsExactly(pending.senderId());
+        assertThat(store.bytesOf(box)).isEqualTo(SIZE);
     }
 }

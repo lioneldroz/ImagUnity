@@ -182,11 +182,14 @@ public final class ChunkService {
         return chunk.uploaded() && contents.holds(chunk.senderId(), chunk.size());
     }
 
-    /** Acquitte un retrait ; le morceau est supprimé quand tous ses destinataires l'ont acquitté. */
-    public void ack(ChunkStore.Recipient recipient) throws IOException {
+    /**
+     * Acquitte un retrait ; le morceau est supprimé quand tous ses destinataires l'ont acquitté, par la prochaine purge
+     * si le stockage refuse.
+     */
+    public void ack(ChunkStore.Recipient recipient) {
         store.ack(recipient.recipientId());
         if (store.recipients(recipient.senderId()).stream().allMatch(ChunkStore.Recipient::acked)) {
-            delete(recipient.senderId());
+            deleted(recipient.senderId());
         }
     }
 
@@ -210,20 +213,29 @@ public final class ChunkService {
         }
     }
 
-    /** Supprime les morceaux expirés, et ceux créés mais jamais téléversés à temps. */
+    /** Supprime si possible ; sinon la prochaine purge réessaiera. */
+    private boolean deleted(String senderId) {
+        try {
+            delete(senderId);
+            return true;
+        } catch (IOException e) {
+            LOG.log(Level.WARNING, "Morceau à supprimer gardé jusqu''à la prochaine purge : {0}", e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Supprime les morceaux expirés, ceux créés mais jamais téléversés à temps, et ceux que tous ont acquittés.
+     *
+     * @return morceaux réellement supprimés
+     */
     public int purge() {
         Instant now = clock.instant();
-        List<String> expired = store.expired(now, now.minus(properties.incompleteTtl()));
-        for (String senderId : expired) {
-            try {
-                delete(senderId);
-            } catch (IOException e) {
-                LOG.log(Level.WARNING, "Morceau expiré non supprimé : {0}", e.getMessage());
-            }
+        int purged = (int) store.purgeable(now, now.minus(properties.incompleteTtl())).stream().filter(this::deleted)
+                .count();
+        if (purged > 0) {
+            LOG.log(Level.INFO, "{0} morceau(x) supprimé(s) par la purge", purged);
         }
-        if (!expired.isEmpty()) {
-            LOG.log(Level.INFO, "{0} morceau(x) expiré(s) supprimé(s)", expired.size());
-        }
-        return expired.size();
+        return purged;
     }
 }

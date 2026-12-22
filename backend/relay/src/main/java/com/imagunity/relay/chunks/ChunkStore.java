@@ -114,9 +114,14 @@ public final class ChunkStore {
         return jdbc.sql("SELECT COALESCE(SUM(size), 0) FROM chunk WHERE uploaded = FALSE").query(Long.class).single();
     }
 
-    /** Morceaux expirés, ou créés et jamais téléversés depuis {@code incompleteBefore}. */
-    public List<String> expired(Instant now, Instant incompleteBefore) {
-        return jdbc.sql("SELECT sender_id FROM chunk WHERE expires_at < ? OR (uploaded = FALSE AND created_at < ?)")
+    /**
+     * Morceaux à supprimer : expirés, créés et jamais téléversés depuis {@code incompleteBefore}, ou acquittés par tous
+     * leurs destinataires (stockage en panne, ou relais arrêté, au moment du dernier acquittement).
+     */
+    public List<String> purgeable(Instant now, Instant incompleteBefore) {
+        return jdbc.sql("SELECT sender_id FROM chunk c WHERE expires_at < ? OR (uploaded = FALSE AND created_at < ?) "
+                        + "OR NOT EXISTS (SELECT 1 FROM chunk_recipient r WHERE r.sender_id = c.sender_id "
+                        + "AND r.acked = FALSE)")
                 .params(utc(now), utc(incompleteBefore)).query(String.class).list();
     }
 
