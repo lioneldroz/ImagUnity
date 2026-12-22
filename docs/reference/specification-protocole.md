@@ -507,7 +507,7 @@ Précisions apportées par l'implémentation : la chaîne canonique sépare ses 
 - volume maximal par box (`507`), espace disque minimal ;
 - métadonnées dans PostgreSQL (morceaux, destinataires, annuaire), contenu sur disque.
 
-*Client* (`backend/transport`, paquet `iu`) : `IuFileClient` (une requête signée par opération ; reprise d'un téléchargement interrompu par `Range`), `IuFileUploader` (découpage, création de tous les morceaux, téléversement ; état enregistrable après chaque morceau pour reprendre), `IuFileDownloader` (téléchargement, vérification, écriture à sa place, acquittement ; reprise sans retélécharger les morceaux déjà écrits), `Retry` (nouvelles tentatives sur coupure, relais surchargé ou en panne, morceau pas encore prêt ; pas sur un refus définitif), et un outil d'essai en ligne de commande (`IuFileTool envoyer|recevoir`).
+*Client* (`backend/transport`, paquet `iu.file`) : `IuFileClient` (une requête signée par opération ; reprise d'un téléchargement interrompu par `Range`), `IuFileUploader` (découpage, création de tous les morceaux, téléversement ; état enregistrable après chaque morceau pour reprendre), `IuFileDownloader` (téléchargement, vérification, écriture à sa place, acquittement ; reprise sans retélécharger les morceaux déjà écrits), `Retry` (paquet `iu.relay` : nouvelles tentatives sur coupure, relais surchargé ou en panne, morceau pas encore prêt ; pas sur un refus définitif), et un outil d'essai en ligne de commande (`iu.tool.IuFileTool`, `envoyer` ou `recevoir`).
 
 *Vérifié en réel* (pile Docker, relais sur PostgreSQL, annuaire de la campagne, novembre 2026), avec une box d'essai enrôlée et un fichier synthétique de **2 Go** (512 morceaux de 4 Mio) :
 - **envoi** : le relais est redémarré après 100 morceaux, puis le client est tué après environ 300 ; relancé, il reprend à 370 morceaux sur 512 (état enregistré) et termine ;
@@ -526,7 +526,7 @@ Précisions apportées par l'implémentation : la chaîne canonique sépare ses 
 - renouvellement : nouveaux identifiants, messages en attente conservés, anciens identifiants aussitôt inconnus ;
 - messages expirés purgés avec les morceaux (même durée de séjour par défaut).
 
-*Client* (`backend/transport`, paquet `iu`) : `IuMsgClient` (une requête signée par opération), `QueueAddress` (adresse publiable `<relais>/iu/v1/queues/<sendId>`), `IuMessenger` (signe, chiffre pour le destinataire et dépose, avec nouvelles tentatives), `IuMailbox` (relève en continu sur un fil virtuel ; chaque message est ouvert, sa signature vérifiée d'après l'annuaire, traité, puis acquitté). Règles de la relève :
+*Client* (`backend/transport`, paquet `iu.message`) : `IuMsgClient` (une requête signée par opération), `QueueAddress` (adresse publiable `<relais>/iu/v1/queues/<sendId>`), `IuMessenger` (signe, chiffre pour le destinataire et dépose, avec nouvelles tentatives), `IuMailbox` (relève en continu sur un fil virtuel ; chaque message est ouvert, sa signature vérifiée d'après l'annuaire, traité, puis acquitté). Règles de la relève :
 - message enregistré par la box (dossier `recus/` de l'état du transport) puis acquitté ; il y reste tant que l'orchestrateur ne l'a pas traité : remis chaque minute et au redémarrage, abandonné au bout d'un jour. S'il ne peut pas être enregistré, il reste sur le relais et revient à la relève suivante ;
 - émetteur absent de l'annuaire local (annuaire pas encore à jour) : message laissé sur le relais, sans acquittement ;
 - message illisible, destiné à une autre box ou mal signé : écarté et acquitté, pour ne pas bloquer la file ;
@@ -574,7 +574,7 @@ Précisions :
 | Relais après les accusés | 0 morceau en base, 0 fichier sur disque, 0 message en attente |
 | Box B réinstallée (nouvelle identité, TPM neuf) : demande d'enrôlement avec l'adresse réservée, enrôlement, appairage depuis la console de A | File créée avec l'identifiant réservé dès l'entrée publiée ; appairage et poignée de main en 1 s ; transfert **100/100** en 12,0 s |
 
-*Organisation du code* : `IuTransport` assemble les rôles et répond au port ; `OutgoingFiles` et `IncomingFiles` suivent un fichier envoyé ou reçu de bout en bout ; `ReceiveQueues` crée et relève les files de la box ; `Inbox` remet les messages reçus à l'orchestrateur ; `IuOutbox` dépose les messages à envoyer ; `IuStore` garde l'état sur disque ; `RelayHttp` porte les échanges HTTP communs aux deux clients.
+*Organisation du code* : `IuTransport` assemble les rôles et répond au port ; `OutgoingFiles` et `IncomingFiles` suivent un fichier envoyé ou reçu de bout en bout ; `ReceiveQueues` crée et relève les files de la box ; `Inbox` remet les messages reçus à l'orchestrateur ; `IuOutbox` dépose les messages à envoyer ; `IuStore` garde l'état sur disque ; `RelayHttp` porte les échanges HTTP communs aux deux clients. Les deux protocoles sont dans `iu.file` et `iu.message`, indépendants l'un de l'autre et posés sur `iu.relay` (accès HTTP au relais) ; aucun de ces trois paquets ne dépend de `iu`, qui les assemble. `iu.tool` est l'outil d'essai.
 
 **Étape 5 — bascule (fait).**
 
