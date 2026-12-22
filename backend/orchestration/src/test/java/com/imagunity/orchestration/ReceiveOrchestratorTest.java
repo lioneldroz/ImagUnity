@@ -634,9 +634,9 @@ class ReceiveOrchestratorTest {
 
     @Test
     void longReasonsAreTruncated() {
-        assertThat(ReceiveOrchestrator.truncate(null, 5)).isNull();
-        assertThat(ReceiveOrchestrator.truncate("abc", 5)).isEqualTo("abc");
-        assertThat(ReceiveOrchestrator.truncate("abcdefgh", 5)).isEqualTo("abcde");
+        assertThat(Reasons.truncate(null)).isNull();
+        assertThat(Reasons.truncate("abc")).isEqualTo("abc");
+        assertThat(Reasons.truncate("a".repeat(TransferAck.MAX_REASON + 3))).hasSize(TransferAck.MAX_REASON);
     }
 
     // --- Relance par l'émetteur ---

@@ -571,7 +571,7 @@ public final class SendOrchestrator {
         }
         discardFromRelays(transfer);
         if (ack.result() != TransferAck.Result.RESTORED) {
-            fail(transfer, "Échec chez le destinataire : " + sanitize(ack.reason()));
+            fail(transfer, "Échec chez le destinataire : " + Reasons.clean(ack.reason()));
             return;
         }
         transfers.update(transfer.moveTo(TransferState.ACKNOWLEDGED, clock.instant()));
@@ -594,15 +594,6 @@ public final class SendOrchestrator {
                         part.count(), transfer.id(), e.getMessage());
             }
         }
-    }
-
-    /** Cause d'échec venue du partenaire : bornée et sans caractère de contrôle avant d'être enregistrée. */
-    static String sanitize(String reason) {
-        if (reason == null || reason.isBlank()) {
-            return "cause non précisée";
-        }
-        String clean = reason.replaceAll("\\p{Cntrl}", " ").strip();
-        return clean.length() <= TransferAck.MAX_REASON ? clean : clean.substring(0, TransferAck.MAX_REASON);
     }
 
     void recover() {
@@ -643,7 +634,7 @@ public final class SendOrchestrator {
     private void fail(Transfer transfer, String rawReason) {
         // Motif venu souvent du relais ou d'une exception : sans caractère de contrôle, longueur bornée (la colonne
         // error_message en limite la taille ; trop long, l'enregistrement échouerait et le transfert resterait bloqué).
-        String reason = sanitize(rawReason);
+        String reason = Reasons.clean(rawReason);
         transfers.update(transfer.failed(reason, clock.instant()));
         LOG.log(Level.WARNING, "Transfert {0} en échec : {1}", transfer.id(), reason);
         sendCorrections(transfer);

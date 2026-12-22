@@ -269,7 +269,7 @@ public final class ReceiveOrchestrator {
 
     private void fileFailed(InboundFile file, String rawReason) {
         // Motif venu du relais ou du pair : sans caractère de contrôle (journaux), longueur bornée (base).
-        String reason = SendOrchestrator.sanitize(rawReason);
+        String reason = Reasons.clean(rawReason);
         inbound.saveFile(file.with(InboundFile.State.FAILED, clock.instant()));
         if (file.file() != null) {
             LocalFiles.delete(file.file()); // téléchargement partiel : ne pas encombrer le disque
@@ -501,7 +501,7 @@ public final class ReceiveOrchestrator {
         TransferAck ack = new TransferAck(transfer.transferId(), transfer.packageGroupId(),
                 restored ? TransferAck.Result.RESTORED : TransferAck.Result.FAILED, transfer.restoredInstances(),
                 TransferMessages.partsDigest(a.packageGroupId(), a.parts()),
-                restored ? null : truncate(transfer.errorMessage(), TransferAck.MAX_REASON));
+                restored ? null : Reasons.truncate(transfer.errorMessage()));
         try {
             transport.sendMessage(new PeerId(peer.get().transportPeerId()), messages.encode(ack));
         } catch (RuntimeException e) { // quelle que soit la panne : la reprise des autres transferts doit continuer
@@ -512,13 +512,6 @@ public final class ReceiveOrchestrator {
         inbound.saveTransfer(transfer.acknowledged(clock.instant()));
         LOG.log(Level.INFO, "Accusé {0} du transfert {1} envoyé à {2}", ack.result(), transfer.transferId(),
                 transfer.peerName());
-    }
-
-    static String truncate(String text, int max) {
-        if (text == null) {
-            return null;
-        }
-        return text.length() <= max ? text : text.substring(0, max);
     }
 
     // --- Outils ---

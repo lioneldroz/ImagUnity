@@ -830,10 +830,10 @@ class SendOrchestratorTest {
 
     @Test
     void reasonFromPartnerIsSanitized() {
-        assertThat(SendOrchestrator.sanitize(null)).isEqualTo("cause non précisée");
-        assertThat(SendOrchestrator.sanitize("  ")).isEqualTo("cause non précisée");
-        assertThat(SendOrchestrator.sanitize("a\u0007b\r\n")).isEqualTo("a b");
-        assertThat(SendOrchestrator.sanitize("x".repeat(600))).hasSize(TransferAck.MAX_REASON);
+        assertThat(Reasons.clean(null)).isEqualTo("cause non précisée");
+        assertThat(Reasons.clean("  ")).isEqualTo("cause non précisée");
+        assertThat(Reasons.clean("a\u0007b\r\n")).isEqualTo("a b");
+        assertThat(Reasons.clean("x".repeat(600))).hasSize(TransferAck.MAX_REASON);
     }
 
     // --- Relance ---
