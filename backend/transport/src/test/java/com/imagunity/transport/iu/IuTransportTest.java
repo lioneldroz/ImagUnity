@@ -463,6 +463,30 @@ class IuTransportTest {
     }
 
     @Test
+    void finishedTransfersAreAlsoForgottenWhileTheBoxKeepsRunning() throws Exception {
+        IuTransport transport = new IuTransport(new IuTransport.Settings(RelayHarness.relayUrl, dir.resolve("longtemps"),
+                Duration.ofHours(1), 1, Duration.ofDays(8)), RelayHarness.A, RelayHarness.A_KEYS, RelayHarness.A_KEM,
+                directory, http, Clock.systemUTC(), quick);
+        opened.add(transport);
+        transport.cleanupEvery(Duration.ofMillis(50));
+        transport.start();
+        // Terminés après le démarrage : ils n'attendent pas le redémarrage suivant.
+        Instant old = Instant.now().minus(Duration.ofDays(30));
+        IuStore store = transport.store();
+        store.save(new IuStore.Incoming(1, 1, RelayHarness.A, "t", null, null, null, List.of(),
+                IuStore.Status.RECEIVED, old));
+        store.save(new IuStore.Incoming(2, 1, RelayHarness.A, "u", null, null, null, List.of(),
+                IuStore.Status.DOWNLOADING, old));
+        store.save(new IuStore.Outgoing(3, 1, RelayHarness.A, "x", null, true, old));
+        for (int i = 0; i < 250 && store.incoming().size() + store.outgoing().size() > 1; i++) {
+            Thread.sleep(20);
+        }
+        assertThat(store.incoming()).as("réception en cours gardée").extracting(IuStore.Incoming::fileId)
+                .containsExactly(2L);
+        assertThat(store.outgoing()).isEmpty();
+    }
+
+    @Test
     void anUnreachableRelayIsRetriedAndAFailedSendIsReported() throws Exception {
         Box b = b(true);
         // Relais injoignable : la file n'est pas créée, la relève est réessayée en arrière-plan sans bloquer.

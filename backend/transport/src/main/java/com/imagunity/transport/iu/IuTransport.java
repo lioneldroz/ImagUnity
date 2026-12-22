@@ -74,6 +74,8 @@ public final class IuTransport implements TransportPort {
     static final Duration PICK_PATIENCE = Duration.ofSeconds(5);
     /** Relais écarté d'un envoi : essayé une seule fois par envoi pendant cette durée. */
     static final Duration UNREACHABLE_FOR = Duration.ofMinutes(1);
+    /** Intervalle entre deux nettoyages de l'état des transferts terminés. */
+    static final Duration CLEANUP_EVERY = Duration.ofHours(1);
 
     /**
      * Réglages.
@@ -183,6 +185,7 @@ public final class IuTransport implements TransportPort {
     private volatile boolean started;
     private volatile boolean closed;
     private int fragmentSize = FRAGMENT;
+    private Duration cleanupEvery = CLEANUP_EVERY;
 
     public IuTransport(Settings settings, UUID boxId, HybridKeyPair identity, HybridKemKeyPair keys,
                        IuDirectory directory, HttpClient http, Clock clock, Retry retry) {
@@ -225,6 +228,7 @@ public final class IuTransport implements TransportPort {
         }
         started = true;
         forgetOld();
+        starters.add(repeat("iu-nettoyage", cleanupEvery, this::forgetOld));
         outbox.start();
         for (URI relay : settings.relays()) {
             starters.add(Thread.ofVirtual().name("iu-démarrage").start(() -> startMailbox(relay)));
@@ -1021,16 +1025,37 @@ public final class IuTransport implements TransportPort {
         thread.start();
     }
 
-    /** Oublie l'état des transferts terminés ou échoués depuis longtemps (morceaux expirés sur le relais). */
+    /** Répète une tâche de fond jusqu'à la fermeture ; un échec est journalisé, la tâche est reprise au tour suivant. */
+    private Thread repeat(String name, Duration every, Runnable task) {
+        return Thread.ofVirtual().name(name).start(() -> {
+            while (!closed) {
+                try {
+                    Thread.sleep(every);
+                    task.run();
+                } catch (InterruptedException e) {
+                    return;
+                } catch (RuntimeException e) {
+                    LOG.log(Level.WARNING, "Tâche de fond " + name + " en échec, reprise au tour suivant", e);
+                }
+            }
+        });
+    }
+
+    /**
+     * Oublie l'état des transferts terminés ou échoués depuis longtemps (morceaux expirés sur le relais), au démarrage
+     * puis toutes les {@link #CLEANUP_EVERY}. Un transfert en cours n'est jamais oublié.
+     */
     private void forgetOld() {
         Instant limit = clock.instant().minus(settings.keepState());
         for (IuStore.Incoming incoming : store.incoming()) {
-            if (incoming.createdAt().isBefore(limit) && incoming.status() != IuStore.Status.DOWNLOADING) {
+            if (incoming.createdAt().isBefore(limit) && incoming.status() != IuStore.Status.DOWNLOADING
+                    && !running.contains(incoming.fileId())) {
                 store.deleteIncoming(incoming.fileId());
             }
         }
         for (IuStore.Outgoing outgoing : store.outgoing()) {
-            if (outgoing.announced() && outgoing.createdAt().isBefore(limit)) {
+            if (outgoing.announced() && outgoing.createdAt().isBefore(limit)
+                    && !running.contains(outgoing.fileId())) {
                 store.deleteOutgoing(outgoing.fileId());
             }
         }
@@ -1039,6 +1064,11 @@ public final class IuTransport implements TransportPort {
     /** Pour les tests : fragments plus courts. */
     void fragmentSize(int size) {
         this.fragmentSize = size;
+    }
+
+    /** Pour les tests : nettoyages plus rapprochés (avant {@link #start()}). */
+    void cleanupEvery(Duration every) {
+        this.cleanupEvery = every;
     }
 
     /** Pour les tests : envois et réceptions en cours. */
