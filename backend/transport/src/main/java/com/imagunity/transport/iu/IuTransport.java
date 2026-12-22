@@ -180,14 +180,14 @@ public final class IuTransport implements TransportPort {
     private final IuFileDownloader patientDownloader;
     private final IuOutbox outbox;
     private final Listeners listeners = new Listeners();
-    private final Semaphore transfers;
+    /** Envois simultanés. */
+    private final Semaphore sending;
     /**
      * Réceptions simultanées : séparées des envois, un pair qui fait attendre ne bloque pas les envois de la box. Il ne
      * bloque pas non plus les autres réceptions : la sienne rend sa place tant que les morceaux n'arrivent pas.
      */
     private final Places receptions;
-    private final Set<Thread> workers = ConcurrentHashMap.newKeySet();
-    private final Set<Long> running = ConcurrentHashMap.newKeySet();
+    private final Transfers transfers = new Transfers();
     /** Messages reçus en cours de traitement par les écouteurs. */
     private final Set<Long> delivering = ConcurrentHashMap.newKeySet();
     /** Fichiers envoyés dont le retrait des relais a été demandé, à faire dès la fin de leur envoi. */
@@ -226,7 +226,7 @@ public final class IuTransport implements TransportPort {
         this.outbox = new IuOutbox(store, messages, boxId, identity, this::addressesOf, clock,
                 settings.keepState(), id -> !directory.partnerRelays(id).isEmpty());
         // Équitable : les paquets partent dans l'ordre où ils sont confiés (les prioritaires d'abord).
-        this.transfers = new Semaphore(settings.parallel(), true);
+        this.sending = new Semaphore(settings.parallel(), true);
         this.receptions = new Places(settings.parallel());
     }
 
@@ -250,12 +250,12 @@ public final class IuTransport implements TransportPort {
         }
         for (IuStore.Outgoing outgoing : store.outgoing()) {
             if (!outgoing.announced()) {
-                launch(outgoing.fileId(), () -> upload(outgoing));
+                launchUpload(outgoing);
             }
         }
         for (IuStore.Incoming incoming : store.incoming()) {
             if (incoming.status() == IuStore.Status.DOWNLOADING) {
-                launch(incoming.fileId(), () -> download(incoming));
+                transfers.launch(incoming.fileId(), () -> download(incoming));
             }
         }
     }
@@ -593,21 +593,25 @@ public final class IuTransport implements TransportPort {
         IuStore.Outgoing outgoing = new IuStore.Outgoing(fileId, peer.value(), to, file.toAbsolutePath().toString(),
                 null, false, clock.instant());
         store.save(outgoing);
-        launch(fileId, () -> upload(outgoing));
+        launchUpload(outgoing);
         return fileId;
+    }
+
+    private void launchUpload(IuStore.Outgoing outgoing) {
+        transfers.launch(outgoing.fileId(), () -> upload(outgoing), () -> discardIfAsked(outgoing.fileId()));
     }
 
     private void upload(IuStore.Outgoing start) {
         IuStore.Outgoing outgoing = start;
         Path file = Path.of(outgoing.path());
         try {
-            transfers.acquire();
+            sending.acquire();
             // Rendu dès qu'une copie est complète : une copie qui traîne (relais en panne) ne retient pas les envois
             // suivants.
             AtomicBoolean held = new AtomicBoolean(true);
             Runnable release = () -> {
                 if (held.compareAndSet(true, false)) {
-                    transfers.release();
+                    sending.release();
                 }
             };
             try {
@@ -841,18 +845,25 @@ public final class IuTransport implements TransportPort {
         launchDiscard(fileId);
     }
 
+    /** Retrait demandé pendant un travail sur ce fichier. */
+    private void discardIfAsked(long fileId) {
+        if (discarding.contains(fileId)) {
+            launchDiscard(fileId);
+        }
+    }
+
     private void launchDiscard(long fileId) {
         if (store.outgoing(fileId).isEmpty()) {
             discarding.remove(fileId);
             return;
         }
-        launch(fileId, () -> {
+        transfers.launch(fileId, () -> {
             discarding.remove(fileId);
             store.outgoing(fileId).ifPresent(outgoing -> {
                 outgoing.all().forEach(this::deleteCopy);
                 store.deleteOutgoing(fileId);
             });
-        });
+        }, () -> discardIfAsked(fileId));
     }
 
     // --- Réception de fichiers ---
@@ -969,14 +980,14 @@ public final class IuTransport implements TransportPort {
             return;
         }
         boolean sameTarget = target.toAbsolutePath().toString().equals(incoming.target());
-        if (sameTarget && incoming.status() == IuStore.Status.DOWNLOADING && running.contains(fileId)) {
+        if (sameTarget && incoming.status() == IuStore.Status.DOWNLOADING && transfers.running(fileId)) {
             return; // déjà en cours : son état, qui avance, n'est pas réécrit
         }
         IuStore.Incoming downloading = new IuStore.Incoming(fileId, incoming.peerId(), incoming.boxId(),
                 incoming.transferId(), null, incoming.description(), target.toAbsolutePath().toString(),
                 sameTarget ? incoming.done() : List.of(), IuStore.Status.DOWNLOADING, incoming.createdAt());
         store.save(downloading);
-        launch(fileId, () -> download(downloading));
+        transfers.launch(fileId, () -> download(downloading));
     }
 
     private void download(IuStore.Incoming start) {
@@ -1054,27 +1065,6 @@ public final class IuTransport implements TransportPort {
 
     // --- Fils et nettoyage ---
 
-    private void launch(long fileId, Runnable work) {
-        if (closed || !running.add(fileId)) {
-            return;
-        }
-        Thread thread = Thread.ofVirtual().name("iu-transfert-" + fileId).unstarted(() -> {
-            try {
-                work.run();
-            } catch (RuntimeException e) {
-                LOG.log(Level.ERROR, "Transfert IU-T " + fileId + " interrompu", e);
-            } finally {
-                running.remove(fileId);
-                workers.remove(Thread.currentThread());
-                if (discarding.contains(fileId) && !closed) {
-                    launchDiscard(fileId); // retrait demandé pendant l'envoi
-                }
-            }
-        });
-        workers.add(thread);
-        thread.start();
-    }
-
     /** Répète une tâche de fond jusqu'à la fermeture ; un échec est journalisé, la tâche est reprise au tour suivant. */
     private Thread repeat(String name, Duration every, Runnable task) {
         return Thread.ofVirtual().name(name).start(() -> {
@@ -1099,13 +1089,13 @@ public final class IuTransport implements TransportPort {
         Instant limit = clock.instant().minus(settings.keepState());
         for (IuStore.Incoming incoming : store.incoming()) {
             if (incoming.createdAt().isBefore(limit) && incoming.status() != IuStore.Status.DOWNLOADING
-                    && !running.contains(incoming.fileId())) {
+                    && !transfers.running(incoming.fileId())) {
                 store.deleteIncoming(incoming.fileId());
             }
         }
         for (IuStore.Outgoing outgoing : store.outgoing()) {
             if (outgoing.announced() && outgoing.createdAt().isBefore(limit)
-                    && !running.contains(outgoing.fileId())) {
+                    && !transfers.running(outgoing.fileId())) {
                 store.deleteOutgoing(outgoing.fileId());
             }
         }
@@ -1133,7 +1123,7 @@ public final class IuTransport implements TransportPort {
 
     /** Pour les tests : envois et réceptions en cours. */
     boolean busy() {
-        return !running.isEmpty();
+        return transfers.busy();
     }
 
     IuStore store() {
@@ -1147,10 +1137,11 @@ public final class IuTransport implements TransportPort {
     @Override
     public void close() {
         closed = true;
+        transfers.closing();
         // Chaque fil est attendu : une fois fermé, le transport n'écrit plus dans son dossier d'état.
         outbox.close();
         Threads.stop(starters, Threads.STOP_WAIT); // avant les relèves : plus aucune ne s'ajoute ensuite
         mailboxes.forEach(IuMailbox::close);
-        Threads.stop(List.copyOf(workers), Threads.STOP_WAIT);
+        transfers.stop();
     }
 }
