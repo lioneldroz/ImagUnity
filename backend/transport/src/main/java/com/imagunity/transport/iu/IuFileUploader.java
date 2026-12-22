@@ -120,7 +120,9 @@ public final class IuFileUploader {
         ChunkLayout layout = ChunkLayout.of(Files.size(packet), chunkSize);
         byte[] padding = new byte[Chunks.PADDING_KEY];
         random.nextBytes(padding);
+        // Paquet lu en entier avant de créer quoi que ce soit : illisible, il ne laisse pas de morceau sur le relais.
         List<String> digests = Chunks.digests(packet, layout, padding);
+        String packetDigest = java.util.HexFormat.of().formatHex(sha(packet));
         List<ChunkState> chunks = new ArrayList<>();
         List<PrivateKey> senderKeys = new ArrayList<>();
         try {
@@ -142,7 +144,7 @@ public final class IuFileUploader {
         byte[] id = new byte[16];
         random.nextBytes(id);
         return new UploadState(Codec.base64Url(id), packet.getFileName().toString(), client.relay().toString(),
-                chunkSize, layout.size(), java.util.HexFormat.of().formatHex(sha(packet)), clock.instant().plus(ttl),
+                chunkSize, layout.size(), packetDigest, clock.instant().plus(ttl),
                 chunks, Codec.base64Url(padding));
     }
 
