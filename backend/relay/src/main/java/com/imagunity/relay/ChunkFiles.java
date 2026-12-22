@@ -9,8 +9,14 @@ import java.nio.file.StandardCopyOption;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
+import java.util.OptionalLong;
 import java.util.UUID;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
 
 /**
  * Contenu des morceaux sur disque : {@code <dossier>/<2 premiers caractères>/<senderId>}. Un téléversement est écrit
@@ -24,14 +30,14 @@ public final class ChunkFiles implements ChunkContents {
     public ChunkFiles(Path root) throws IOException {
         this.root = root.toAbsolutePath().normalize();
         Files.createDirectories(this.root.resolve(".tmp"));
-        purgeTemporary(java.time.Instant.now().minus(STALE_TEMPORARY));
+        purgeTemporary(Instant.now().minus(STALE_TEMPORARY));
     }
 
     /** Âge au-delà duquel un fichier temporaire est un reste d'arrêt brutal (aucun téléversement ne dure autant). */
-    static final java.time.Duration STALE_TEMPORARY = java.time.Duration.ofHours(6);
+    static final Duration STALE_TEMPORARY = Duration.ofHours(6);
 
     /** Supprime les fichiers temporaires laissés par un arrêt brutal ; @return leur nombre */
-    int purgeTemporary(java.time.Instant before) throws IOException {
+    int purgeTemporary(Instant before) throws IOException {
         int purged = 0;
         try (var temps = Files.list(root.resolve(".tmp"))) {
             for (Path temp : temps.toList()) {
@@ -70,7 +76,7 @@ public final class ChunkFiles implements ChunkContents {
             size = in.transferTo(new LimitedOutputStream(out, limit + 1));
         } catch (TooLarge e) {
             Files.deleteIfExists(temp);
-            throw new RelayException(org.springframework.http.HttpStatus.CONTENT_TOO_LARGE, e.getMessage());
+            throw new RelayException(HttpStatus.CONTENT_TOO_LARGE, e.getMessage());
         } catch (IOException | RuntimeException e) {
             Files.deleteIfExists(temp);
             throw e;
@@ -91,13 +97,13 @@ public final class ChunkFiles implements ChunkContents {
     }
 
     @Override
-    public org.springframework.core.io.Resource open(String senderId, long size) {
-        return new org.springframework.core.io.FileSystemResource(path(senderId));
+    public Resource open(String senderId, long size) {
+        return new FileSystemResource(path(senderId));
     }
 
     @Override
-    public java.util.OptionalLong usableSpace() throws IOException {
-        return java.util.OptionalLong.of(Files.getFileStore(root).getUsableSpace());
+    public OptionalLong usableSpace() throws IOException {
+        return OptionalLong.of(Files.getFileStore(root).getUsableSpace());
     }
 
     static MessageDigest sha256() {

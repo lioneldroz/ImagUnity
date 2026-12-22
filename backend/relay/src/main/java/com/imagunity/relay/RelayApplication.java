@@ -1,5 +1,6 @@
 package com.imagunity.relay;
 
+import com.imagunity.directory.JavaRuntimeCheck;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
@@ -17,6 +18,6 @@ public class RelayApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(RelayApplication.class, args);
-        com.imagunity.directory.JavaRuntimeCheck.warnIfVulnerable();
+        JavaRuntimeCheck.warnIfVulnerable();
     }
 }

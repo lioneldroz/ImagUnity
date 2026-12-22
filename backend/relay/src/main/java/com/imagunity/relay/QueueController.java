@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -104,7 +105,7 @@ public class QueueController {
     ResponseEntity<ProblemDetail> refused(RelayException e) {
         ResponseEntity.BodyBuilder response = ResponseEntity.status(e.status());
         if (e.retryAfter() > 0) {
-            response.header(org.springframework.http.HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfter()));
+            response.header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfter()));
         }
         return response.body(ProblemDetail.forStatusAndDetail(e.status(), e.getMessage()));
     }

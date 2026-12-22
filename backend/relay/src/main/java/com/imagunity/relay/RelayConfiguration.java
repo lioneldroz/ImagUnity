@@ -4,18 +4,24 @@ import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
-import com.imagunity.protocol.ReplayGuard;
+import com.imagunity.directory.Recognition;
+import com.imagunity.directory.RecognitionVerifier;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -59,12 +65,12 @@ class RelayConfiguration {
 
     @Bean
     LocalDirectory localDirectory(KeyFiles.OrganizationPublicKey key, RelayDirectoryStore store, Clock clock,
-            @org.springframework.beans.factory.annotation.Value("${imagunity.relay.directory.freshness-max-age:48h}")
+            @Value("${imagunity.relay.directory.freshness-max-age:48h}")
             Duration freshnessMaxAge) {
         // Fédération : les box des organisations reconnues par le responsable peuvent déposer des messages dans les
         // files des box locales couvertes par l'accord (et rien d'autre).
         return new LocalDirectory(new EntryVerifier(key.organization(), key.key(), store, clock), store, clock)
-                .federate(new com.imagunity.directory.RecognitionVerifier(key.organization(), key.key(), store), store)
+                .federate(new RecognitionVerifier(key.organization(), key.key(), store), store)
                 .checkFreshness(key.organization(), key.key(), freshnessMaxAge);
     }
 
@@ -88,7 +94,7 @@ class RelayConfiguration {
         LOG.log(Level.DEBUG, "Annuaire lu : {0} entrée(s) retenue(s)", status.accepted());
         if (directory.federated()) {
             directory.synchronizeRecognitions(client::fetchRecognitions);
-            for (com.imagunity.directory.Recognition r : directory.activeRecognitions()) {
+            for (Recognition r : directory.activeRecognitions()) {
                 String partner = r.partner().fingerprint();
                 directory.synchronizePartnerFreshness(partner, () -> client.fetchPartnerFreshness(partner));
                 directory.synchronizePartner(partner, () -> client.fetchPartnerEntries(partner));
@@ -165,7 +171,7 @@ class RelayConfiguration {
 
     /** Contenu des morceaux : le disque de {@link ChunkFiles}, ou un stockage S3 partagé par les instances. */
     @Bean
-    @org.springframework.context.annotation.Primary
+    @Primary
     ChunkContents chunkContents(ChunkFiles files, RelayProperties properties) throws IOException {
         RelayProperties.Storage storage = properties.storage();
         if (!storage.s3()) {
@@ -182,7 +188,7 @@ class RelayConfiguration {
         S3ChunkContents s3 = new S3ChunkContents(S3ChunkContents.client(storage.endpoint(), storage.region(),
                 storage.accessKey(), storage.secretKey(), storage.pathStyle()), storage.bucket(), storage.prefix());
         try {
-            s3.ensureBucket(storage.startupPatience(), java.time.Duration.ofSeconds(2));
+            s3.ensureBucket(storage.startupPatience(), Duration.ofSeconds(2));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Démarrage interrompu", e);
@@ -202,14 +208,14 @@ class RelayConfiguration {
     }
 
     /** Clés d'adresse IU-T d'une entrée d'annuaire : {@code iu}, {@code iu-2}… (une par relais de la box). */
-    static final java.util.regex.Pattern IU_ADDRESS = java.util.regex.Pattern.compile("iu(?:-([2-9]|[1-9][0-9]))?");
+    static final Pattern IU_ADDRESS = Pattern.compile("iu(?:-([2-9]|[1-9][0-9]))?");
 
     @Bean
     QueueService queueService(QueueStore store, RelayProperties properties, Clock clock, LocalDirectory directory) {
         return new QueueService(store, properties, clock,
                 box -> directory.entry(box).map(e -> e.transport().entrySet().stream()
-                        .filter(t -> IU_ADDRESS.matcher(t.getKey()).matches()).map(java.util.Map.Entry::getValue)
-                        .toList()).orElse(java.util.List.of()));
+                        .filter(t -> IU_ADDRESS.matcher(t.getKey()).matches()).map(Map.Entry::getValue)
+                        .toList()).orElse(List.of()));
     }
 
     @Bean
@@ -224,7 +230,7 @@ class RelayConfiguration {
     static final class Purge {
 
         static final String LEASE = "purge";
-        static final java.time.Duration LEASE_FOR = java.time.Duration.ofMinutes(3);
+        static final Duration LEASE_FOR = Duration.ofMinutes(3);
 
         private final ChunkService chunks;
         private final QueueService queues;

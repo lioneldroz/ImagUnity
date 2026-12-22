@@ -3,9 +3,11 @@ package com.imagunity.relay;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.protocol.SignedRequest;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
@@ -107,10 +110,10 @@ class StatelessRelayTest {
         Organization organization = new Organization("chu-exemple", RelayFixture.ORG_KEYS);
         Instant now = Instant.now();
         UUID box = RelayFixture.ACTIVE;
-        SignedDocument v1 = organization.enroll(com.imagunity.directory.EnrollmentRequest.create(
-                RelayFixture.ACTIVE_KEYS, box, "Site", java.util.Map.of(), now), now, Duration.ofDays(1), 1);
-        SignedDocument v2 = organization.enroll(com.imagunity.directory.EnrollmentRequest.create(
-                RelayFixture.ACTIVE_KEYS, box, "Site", java.util.Map.of(), now), now, Duration.ofDays(1), 2);
+        SignedDocument v1 = organization.enroll(EnrollmentRequest.create(
+                RelayFixture.ACTIVE_KEYS, box, "Site", Map.of(), now), now, Duration.ofDays(1), 1);
+        SignedDocument v2 = organization.enroll(EnrollmentRequest.create(
+                RelayFixture.ACTIVE_KEYS, box, "Site", Map.of(), now), now, Duration.ofDays(1), 2);
         one.save(box, 2, v2, now);
         two.save(box, 1, v1, now);
         assertThat(one.entries()).singleElement().satisfies(d -> assertThat(d.toJson()).isEqualTo(v2.toJson()));
@@ -130,7 +133,7 @@ class StatelessRelayTest {
             s3.ensureBucket(); // déjà là
             ChunkFiles files = new ChunkFiles(dir.resolve("tmp"));
             byte[] content = "contenu chiffré synthétique".getBytes(StandardCharsets.UTF_8);
-            ChunkFiles.Received received = files.receive(new java.io.ByteArrayInputStream(content), 1000);
+            ChunkFiles.Received received = files.receive(new ByteArrayInputStream(content), 1000);
             s3.commit(received, "expediteur-1");
             assertThat(service.objects).containsKey("imagunity-relais/morceaux/expediteur-1");
             var resource = s3.open("expediteur-1", content.length);

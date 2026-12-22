@@ -5,15 +5,16 @@ import com.imagunity.protocol.Codec;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -80,7 +81,7 @@ public final class ChunkService {
         if (store.bytesOf(boxId) + request.size() > properties.quotaPerBox().toBytes()) {
             throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Volume maximal déposé par cette box atteint");
         }
-        java.util.OptionalLong free = files.usableSpace();
+        OptionalLong free = files.usableSpace();
         if (free.isPresent() && free.getAsLong() - request.size() < properties.minFreeSpace().toBytes()) {
             throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Espace disque du relais insuffisant");
         }
@@ -140,7 +141,7 @@ public final class ChunkService {
      *
      * @throws RelayException 425 si le morceau n'est toujours pas téléversé
      */
-    public org.springframework.core.io.Resource download(ChunkStore.Recipient recipient, Duration wait)
+    public Resource download(ChunkStore.Recipient recipient, Duration wait)
             throws InterruptedException, IOException {
         Duration bounded = wait.compareTo(properties.maxWait()) > 0 ? properties.maxWait() : wait;
         Instant deadline = clock.instant().plus(bounded);

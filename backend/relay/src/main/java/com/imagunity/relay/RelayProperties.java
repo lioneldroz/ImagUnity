@@ -1,9 +1,12 @@
 package com.imagunity.relay;
 
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
 
@@ -43,8 +46,8 @@ public record RelayProperties(
             return instanceId.strip();
         }
         try {
-            return java.net.InetAddress.getLocalHost().getHostName();
-        } catch (java.net.UnknownHostException e) {
+            return InetAddress.getLocalHost().getHostName();
+        } catch (UnknownHostException e) {
             return "relais-" + ProcessHandle.current().pid();
         }
     }
@@ -66,7 +69,7 @@ public record RelayProperties(
     public record Storage(@DefaultValue("disk") String type, URI endpoint, @DefaultValue("us-east-1") String region,
                           @DefaultValue("imagunity-relais") String bucket, @DefaultValue("morceaux/") String prefix,
                           String accessKey, String secretKey, @DefaultValue("true") boolean pathStyle,
-                          @DefaultValue("2m") java.time.Duration startupPatience) {
+                          @DefaultValue("2m") Duration startupPatience) {
 
         public boolean s3() {
             return "s3".equalsIgnoreCase(type);
@@ -89,7 +92,7 @@ public record RelayProperties(
     public record Directory(URI url, Path organizationKey, String organizationCode,
                             @DefaultValue("5m") Duration syncInterval, String account) {
 
-        @org.springframework.boot.context.properties.bind.ConstructorBinding
+        @ConstructorBinding
         public Directory {
         }
 

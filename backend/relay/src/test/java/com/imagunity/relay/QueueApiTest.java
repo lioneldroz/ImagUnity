@@ -16,11 +16,16 @@ import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.time.Instant;
 import java.util.UUID;
+import javax.sql.DataSource;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -50,14 +55,14 @@ class QueueApiTest {
     @Autowired
     private QueueService queues;
     @Autowired
-    private javax.sql.DataSource dataSource;
+    private DataSource dataSource;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private KeyPair queueKey;
 
     @BeforeEach
     void setUp() throws Exception {
-        var jdbc = org.springframework.jdbc.core.simple.JdbcClient.create(dataSource);
+        var jdbc = JdbcClient.create(dataSource);
         jdbc.sql("DELETE FROM queue_message").update();
         jdbc.sql("DELETE FROM queue").update();
         for (int i = 0; i < 100 && directory.entry(RelayFixture.ACTIVE).isEmpty(); i++) {
@@ -207,9 +212,9 @@ class QueueApiTest {
         assertThat(send(deposit("/iu/v1/queues", RelayFixture.ACTIVE, RelayFixture.ACTIVE_KEYS,
                 ("{\"x\":\"" + "a".repeat(QueueController.MAX_CREATE) + "\"}").getBytes(StandardCharsets.UTF_8),
                 "application/json")).statusCode()).isEqualTo(413);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> queues.create(RelayFixture.ACTIVE,
+        Assertions.assertThatThrownBy(() -> queues.create(RelayFixture.ACTIVE,
                 new QueueService.CreateRequest("IU1", "AAAA"))).hasMessageContaining("Clé publique");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> queues.create(RelayFixture.ACTIVE, null))
+        Assertions.assertThatThrownBy(() -> queues.create(RelayFixture.ACTIVE, null))
                 .hasMessageContaining("Suite");
     }
 
@@ -242,7 +247,7 @@ class QueueApiTest {
         JsonNode ids = createQueue();
         QueueStore.Queue queue = queues.byRecvId(ids.get("recvId").asString());
         QueueService.Ids rotated = queues.rotate(queue);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> queues.rotate(queue))
+        Assertions.assertThatThrownBy(() -> queues.rotate(queue))
                 .as("deuxième renouvellement de la même file").hasMessageContaining("File inconnue");
         QueueStore.Queue current = queues.byRecvId(rotated.recvId());
 
@@ -251,7 +256,7 @@ class QueueApiTest {
         for (int i = 0; i < QueueService.MAX_PENDING_PER_SENDER; i++) {
             queues.deposit(current, flooder, envelope);
         }
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> queues.deposit(current, flooder, envelope))
+        Assertions.assertThatThrownBy(() -> queues.deposit(current, flooder, envelope))
                 .isInstanceOf(RelayException.class).hasMessageContaining("Trop de messages");
         assertThat(queues.deposit(current, RelayFixture.ACTIVE, envelope).messageId())
                 .as("les autres box déposent encore").isNotBlank();
@@ -260,19 +265,19 @@ class QueueApiTest {
     @Test
     void aDepositIntoAQueueRenewedMeanwhileIsUnknownNotAServerError() {
         QueueStore store = new QueueStore(dataSource);
-        java.time.Instant now = java.time.Instant.now();
+        Instant now = Instant.now();
         String recvId = "r".repeat(43);
         store.create(new QueueStore.Queue(recvId, "s".repeat(43), UUID.randomUUID(), "cle", now));
         store.deposit(recvId, "m".repeat(22), UUID.randomUUID(), new byte[] {1}, now, now.plusSeconds(60));
 
         // File renouvelée (ancien identifiant supprimé) entre la lecture de l'adresse et le dépôt : 404, pas 500.
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.deposit("x".repeat(43), "n".repeat(22),
+        Assertions.assertThatThrownBy(() -> store.deposit("x".repeat(43), "n".repeat(22),
                         UUID.randomUUID(), new byte[] {1}, now, now.plusSeconds(60)))
                 .isInstanceOfSatisfying(RelayException.class,
-                        e -> assertThat(e.status()).isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND));
+                        e -> assertThat(e.status()).isEqualTo(HttpStatus.NOT_FOUND));
         // Autre violation, file toujours là (même identifiant de message) : non masquée.
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.deposit(recvId, "m".repeat(22),
+        Assertions.assertThatThrownBy(() -> store.deposit(recvId, "m".repeat(22),
                         UUID.randomUUID(), new byte[] {1}, now, now.plusSeconds(60)))
-                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

@@ -7,11 +7,15 @@ import com.imagunity.directory.LocalDirectory;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.SignedRequest;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
@@ -20,11 +24,15 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import javax.sql.DataSource;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -63,7 +71,7 @@ class ChunkApiTest {
     @Autowired
     private ChunkFiles files;
     @Autowired
-    private javax.sql.DataSource dataSource;
+    private DataSource dataSource;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private final byte[] content = new byte[SIZE];
@@ -72,7 +80,7 @@ class ChunkApiTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        var jdbc = org.springframework.jdbc.core.simple.JdbcClient.create(dataSource);
+        var jdbc = JdbcClient.create(dataSource);
         jdbc.sql("DELETE FROM chunk_recipient").update();
         jdbc.sql("DELETE FROM chunk").update();
         for (int i = 0; i < 100 && directory.entry(RelayFixture.ACTIVE).isEmpty(); i++) {
@@ -261,7 +269,7 @@ class ChunkApiTest {
 
     @Test
     void anOversizedCreationOrAnUnsignedRequestLeavesNothingBehind() throws Exception {
-        var jdbc = org.springframework.jdbc.core.simple.JdbcClient.create(dataSource);
+        var jdbc = JdbcClient.create(dataSource);
         String huge = "{\"x\":\"" + "a".repeat(ChunkController.MAX_CREATE) + "\"}";
         assertThat(send(deposit(RelayFixture.ACTIVE, RelayFixture.ACTIVE_KEYS, huge)).statusCode()).isEqualTo(413);
 
@@ -279,9 +287,9 @@ class ChunkApiTest {
         String senderId = create(3600).get("senderId").asString();
         ChunkStore.Chunk chunk = chunks.chunk(senderId);
         chunks.delete(senderId); // l'émetteur (ou la purge) supprime pendant le téléversement
-        ChunkFiles.Received received = files.receive(new java.io.ByteArrayInputStream(content), SIZE);
+        ChunkFiles.Received received = files.receive(new ByteArrayInputStream(content), SIZE);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> chunks.upload(chunk, received))
+        Assertions.assertThatThrownBy(() -> chunks.upload(chunk, received))
                 .isInstanceOf(RelayException.class).hasMessageContaining("inconnu");
         assertThat(files.path(senderId)).doesNotExist();
         assertThat(received.temp()).doesNotExist();
@@ -289,17 +297,17 @@ class ChunkApiTest {
 
     @Test
     void stalePartialUploadsArePurged() throws Exception {
-        java.nio.file.Path temp = files.root().resolve(".tmp").resolve("reste.part");
-        java.nio.file.Files.write(temp, new byte[] {1});
-        java.nio.file.Path recent = files.root().resolve(".tmp").resolve("en-cours.part");
-        java.nio.file.Files.write(recent, new byte[] {1});
-        java.nio.file.Files.setLastModifiedTime(temp, java.nio.file.attribute.FileTime.from(
+        Path temp = files.root().resolve(".tmp").resolve("reste.part");
+        Files.write(temp, new byte[] {1});
+        Path recent = files.root().resolve(".tmp").resolve("en-cours.part");
+        Files.write(recent, new byte[] {1});
+        Files.setLastModifiedTime(temp, FileTime.from(
                 Instant.now().minus(ChunkFiles.STALE_TEMPORARY).minusSeconds(60)));
 
         assertThat(files.purgeTemporary(Instant.now().minus(ChunkFiles.STALE_TEMPORARY))).isEqualTo(1);
         assertThat(temp).doesNotExist();
         assertThat(recent).exists();
-        java.nio.file.Files.delete(recent);
+        Files.delete(recent);
     }
 
     @Test
@@ -313,8 +321,8 @@ class ChunkApiTest {
         List<ChunkStore.Recipient> recipients = List.of(new ChunkStore.Recipient("double", "orphelin", "cle", false),
                 new ChunkStore.Recipient("double", "orphelin", "cle", false));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.create(chunk, recipients))
-                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        Assertions.assertThatThrownBy(() -> store.create(chunk, recipients))
+                .isInstanceOf(DataAccessException.class);
         assertThat(store.chunk("orphelin")).as("aucun morceau orphelin").isEmpty();
         assertThat(store.recipients("orphelin")).isEmpty();
         assertThat(store.bytesOf(box)).as("rien ne compte dans le quota").isZero();

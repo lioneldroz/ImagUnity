@@ -7,8 +7,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -40,8 +44,8 @@ public final class QueueService {
         }
     }
 
-    private static final java.util.regex.Pattern ID = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{43}");
-    private static final java.util.regex.Pattern PUBLISHED = java.util.regex.Pattern.compile(
+    private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final Pattern PUBLISHED = Pattern.compile(
             ".*/iu/v1/queues/([A-Za-z0-9_-]{43})");
 
     /** Identifiants d'une file. */
@@ -61,14 +65,14 @@ public final class QueueService {
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
-    private final java.util.function.Function<UUID, java.util.List<String>> publishedAddresses;
+    private final Function<UUID, List<String>> publishedAddresses;
 
     /**
      * @param publishedAddresses adresses de file publiées dans l'entrée d'annuaire de chaque box ({@code transport.iu},
      *                           {@code transport.iu-2}… : une par relais de la box)
      */
     public QueueService(QueueStore store, RelayProperties properties, Clock clock,
-                        java.util.function.Function<UUID, java.util.List<String>> publishedAddresses) {
+                        Function<UUID, List<String>> publishedAddresses) {
         this.store = store;
         this.properties = properties;
         this.clock = clock;
@@ -106,8 +110,8 @@ public final class QueueService {
         if (!ID.matcher(sendId).matches()) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Identifiant de dépôt invalide");
         }
-        boolean published = publishedAddresses.apply(boxId).stream().filter(java.util.Objects::nonNull)
-                .map(PUBLISHED::matcher).filter(java.util.regex.Matcher::matches)
+        boolean published = publishedAddresses.apply(boxId).stream().filter(Objects::nonNull)
+                .map(PUBLISHED::matcher).filter(Matcher::matches)
                 .anyMatch(m -> sendId.equals(m.group(1)));
         if (!published) {
             throw new RelayException(HttpStatus.CONFLICT,

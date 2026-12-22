@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.SignedDocument;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -96,8 +100,8 @@ class RelayStartupTest {
 
     @Test
     void chunkBodiesAreCutBeyondTheAnnouncedSize() throws Exception {
-        ChunkFiles files = new ChunkFiles(java.nio.file.Files.createTempDirectory("morceaux"));
-        java.io.InputStream oneByteAtATime = new java.io.InputStream() {
+        ChunkFiles files = new ChunkFiles(Files.createTempDirectory("morceaux"));
+        InputStream oneByteAtATime = new InputStream() {
             private int left = 3;
 
             @Override
@@ -106,7 +110,7 @@ class RelayStartupTest {
             }
 
             @Override
-            public long transferTo(java.io.OutputStream out) throws java.io.IOException {
+            public long transferTo(OutputStream out) throws IOException {
                 long n = 0;
                 for (int b; (b = read()) != -1; n++) {
                     out.write(b);

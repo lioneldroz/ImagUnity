@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -107,11 +109,11 @@ public final class QueueStore {
             jdbc.sql("INSERT INTO queue_message (message_id, recv_id, sender_box, content, received_at, expires_at) "
                             + "VALUES (?, ?, ?, ?, ?, ?)")
                     .params(messageId, recvId, senderBox, content, utc(at), utc(expiresAt)).update();
-        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+        } catch (DataIntegrityViolationException e) {
             if (byRecvId(recvId).isPresent()) {
                 throw e; // file toujours là : autre violation (identifiant de message en double…), non masquée
             }
-            throw new RelayException(org.springframework.http.HttpStatus.NOT_FOUND, "File inconnue");
+            throw new RelayException(HttpStatus.NOT_FOUND, "File inconnue");
         }
     }
 

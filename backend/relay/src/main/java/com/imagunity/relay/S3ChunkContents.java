@@ -3,6 +3,7 @@ package com.imagunity.relay;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.time.Duration;
 import java.util.OptionalLong;
 import org.springframework.core.io.AbstractResource;
 import org.springframework.core.io.Resource;
@@ -15,6 +16,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
@@ -43,7 +45,7 @@ public final class S3ChunkContents implements ChunkContents, AutoCloseable {
                 .forcePathStyle(pathStyle)
                 // Corps envoyé tel quel (empreinte calculée d'avance), sans encodage « aws-chunked » : pris en charge
                 // par tous les services compatibles.
-                .serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder()
+                .serviceConfiguration(S3Configuration.builder()
                         .chunkedEncodingEnabled(false).build())
                 // Sommes de contrôle seulement si le service les exige : beaucoup de services compatibles ne prennent
                 // pas en charge les envois « aws-chunked ». L'intégrité est vérifiée par le relais (SHA-256).
@@ -76,7 +78,7 @@ public final class S3ChunkContents implements ChunkContents, AutoCloseable {
      * Comme {@link #ensureBucket()}, en attendant le service jusqu'à {@code patience} (démarrage simultané du relais et
      * du stockage).
      */
-    public void ensureBucket(java.time.Duration patience, java.time.Duration pause) throws IOException,
+    public void ensureBucket(Duration patience, Duration pause) throws IOException,
             InterruptedException {
         long deadline = System.nanoTime() + patience.toNanos();
         while (true) {

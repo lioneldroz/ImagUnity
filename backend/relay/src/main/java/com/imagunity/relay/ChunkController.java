@@ -4,7 +4,9 @@ import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.ProtocolException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -80,7 +82,7 @@ public class ChunkController {
             auth.capability(request, received.sha256(), senderId, chunk.senderKey());
             chunks.upload(chunk, received);
         } finally {
-            java.nio.file.Files.deleteIfExists(received.temp()); // toute issue, y compris une panne de la base
+            Files.deleteIfExists(received.temp()); // toute issue, y compris une panne de la base
         }
         return ResponseEntity.noContent().build();
     }
@@ -88,7 +90,7 @@ public class ChunkController {
     @GetMapping("/{id}")
     public ResponseEntity<?> get(@PathVariable String id, @RequestParam(defaultValue = "0") int wait,
                                  HttpServletRequest request) throws InterruptedException, IOException {
-        java.util.Optional<ChunkStore.Recipient> recipient = recipientIfAny(id);
+        Optional<ChunkStore.Recipient> recipient = recipientIfAny(id);
         if (recipient.isEmpty()) {
             ChunkStore.Chunk chunk = chunks.chunk(id);
             auth.capability(request, EMPTY, id, chunk.senderKey());
@@ -115,11 +117,11 @@ public class ChunkController {
         return ResponseEntity.noContent().build();
     }
 
-    private java.util.Optional<ChunkStore.Recipient> recipientIfAny(String id) {
+    private Optional<ChunkStore.Recipient> recipientIfAny(String id) {
         try {
-            return java.util.Optional.of(chunks.recipient(id));
+            return Optional.of(chunks.recipient(id));
         } catch (RelayException e) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
     }
 
