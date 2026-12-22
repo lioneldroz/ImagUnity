@@ -69,6 +69,12 @@ public record InboundTransfer(UUID transferId, String peerName, String packageGr
                 createdAt, updatedAt, 0, false);
     }
 
+    /** Nouvelle annonce des mêmes paquets, reçue en cours de réception : les paquets restitués restent acquis. */
+    public InboundTransfer announcedAgain(String newAnnouncement, Instant now) {
+        return new InboundTransfer(transferId, peerName, packageGroupId, studyInstanceUid, partCount, newAnnouncement,
+                state, errorMessage, createdAt, now, restoredInstances, ackSent, restoredParts, expectedInstances);
+    }
+
     /** Vrai si le transfert est terminé ({@code RESTORED} ou {@code FAILED}) et que l'accusé reste à envoyer. */
     public boolean awaitsAck() {
         return state != State.ANNOUNCED && !ackSent;

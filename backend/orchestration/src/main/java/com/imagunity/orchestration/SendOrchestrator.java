@@ -14,6 +14,7 @@ import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +42,8 @@ import java.util.concurrent.Executor;
  * l'annonce n'est pas encore partie (reprise après un redémarrage, par exemple).
  *
  * <p>L'accusé n'est retenu que s'il vient du partenaire destinataire du transfert, pour un transfert annoncé, et
- * si l'empreinte des paquets qu'il porte est celle des paquets déposés. Un accusé « restitué » vide le dossier
+ * si l'empreinte des paquets qu'il porte est celle des paquets déposés. L'échec d'une tentative précédente, arrivé
+ * après une relance, est ignoré. Un accusé « restitué » vide le dossier
  * d'envoi du transfert ; après un accusé « en échec », les paquets sont gardés. Dans les deux cas, le destinataire
  * en a fini avec les paquets déposés : ils sont retirés des relais (une relance les redépose).
  *
@@ -72,6 +74,12 @@ import java.util.concurrent.Executor;
 public final class SendOrchestrator {
 
     private static final System.Logger LOG = System.getLogger(SendOrchestrator.class.getName());
+
+    /**
+     * Écart admis entre la date de l'annonce et celle de l'état {@code ANNOUNCED} : la base arrondit, et une version
+     * antérieure enregistrait l'état un instant après avoir daté l'annonce.
+     */
+    private static final Duration ANNOUNCEMENT_MARGIN = Duration.ofMillis(500);
 
     private final TransferRepository transfers;
     private final PeerRepository peers;
@@ -249,8 +257,13 @@ public final class SendOrchestrator {
             return;
         }
         List<TransferAnnouncement.Part> parts = TransferAnnouncement.partsOf(transfers.parts(transfer.id()));
-        if (!transfer.packageGroupId().equals(ack.packageGroupId())
-                || !TransferMessages.partsDigest(transfer.packageGroupId(), parts).equals(ack.partsDigest())) {
+        boolean samePackets = transfer.packageGroupId().equals(ack.packageGroupId())
+                && TransferMessages.partsDigest(transfer.packageGroupId(), parts).equals(ack.partsDigest());
+        if (ofPreviousAttempt(ack, transfer) && !(samePackets && ack.result() == TransferAck.Result.RESTORED)) {
+            LOG.log(Level.INFO, "Accusé d''une tentative précédente du transfert {0} ignoré", transfer.id());
+            return;
+        }
+        if (!samePackets) {
             fail(transfer, "Accusé du destinataire incohérent : paquets différents de ceux envoyés");
             return;
         }
@@ -264,6 +277,12 @@ public final class SendOrchestrator {
                 transfer.destination(), ack.instances());
         outbox.clear(transfer);
         intake.sendCorrections(transfer);
+    }
+
+    /** Vrai si l'accusé répond à une annonce antérieure à la dernière : le transfert a été relancé depuis. */
+    private static boolean ofPreviousAttempt(TransferAck ack, Transfer announced) {
+        return ack.announcedAt() != null
+                && ack.announcedAt().plus(ANNOUNCEMENT_MARGIN).isBefore(announced.updatedAt());
     }
 
     void recover() {

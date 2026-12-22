@@ -15,6 +15,7 @@ import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -108,15 +109,16 @@ final class PacketSender {
             return;
         }
         List<TransferAnnouncement.Part> parts = TransferAnnouncement.partsOf(transfers.parts(transfer.id()));
+        Instant now = clock.instant(); // la même date dans l'annonce et en base : elle identifie la tentative
         TransferAnnouncement announcement = new TransferAnnouncement(transfer.id(), transfer.packageGroupId(),
-                transfer.studyInstanceUid(), parts, clock.instant());
+                transfer.studyInstanceUid(), parts, now);
         try {
             transport.sendMessage(peer.get(), messages.encode(announcement));
         } catch (RuntimeException e) { // comme pour l'envoi d'un paquet
             failure.accept(transfer, "Annonce impossible : " + e.getMessage());
             return;
         }
-        transfers.update(transfer.moveTo(TransferState.ANNOUNCED, clock.instant()));
+        transfers.update(transfer.moveTo(TransferState.ANNOUNCED, now));
         LOG.log(Level.INFO, "Transfert {0} annoncé à {1} ({2} paquet(s))", transfer.id(), transfer.destination(),
                 parts.size());
     }

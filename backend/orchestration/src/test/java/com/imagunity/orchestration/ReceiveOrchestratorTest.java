@@ -758,4 +758,23 @@ class ReceiveOrchestratorTest {
         assertThat(restored).hasSize(1);
         assertThat(inbound.findTransfer("box-a", a.transferId()).orElseThrow().ackSent()).isTrue();
     }
+
+    @Test
+    void theAckCarriesTheDateOfTheLastAnnouncement() throws IOException {
+        List<PackagePart> parts = packages(2, 60); // deux paquets
+        TransferAnnouncement a = announcement(parts);
+        announce(a);
+        download(offer(parts.get(0)), parts.get(0));
+        TransferAnnouncement retried = reissued(a);
+
+        announce(retried); // relancé par l'émetteur pendant la réception
+        announce(a); // première annonce, remise en retard
+        assertThat(onlyTransfer().restoredParts()).as("le paquet restitué reste acquis").containsExactly(1);
+        restoreFailure = new IOException("PACS injoignable");
+        download(offer(parts.get(1)), parts.get(1));
+
+        TransferAck ack = messages.decodeAck(transport.messages.getLast().text()).orElseThrow();
+        assertThat(ack.result()).isEqualTo(TransferAck.Result.FAILED);
+        assertThat(ack.announcedAt()).isEqualTo(retried.announcedAt());
+    }
 }

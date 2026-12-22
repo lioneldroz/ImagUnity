@@ -76,4 +76,17 @@ class TransferMessagesTest {
         assertThat(TransferMessages.partsDigest("g", List.of(p1,
                 new TransferAnnouncement.Part(2, 2, "g-2-of-2.tar.zst", 51, "b".repeat(64))))).isNotEqualTo(digest);
     }
+
+    @Test
+    void ackDateIsOptionalAndUnknownFieldsAreIgnored() {
+        TransferAck ack = new TransferAck(UUID.randomUUID(), "g", TransferAck.Result.RESTORED, 3, "d", null,
+                Instant.parse("2026-11-11T12:00:00.123Z"));
+        String text = messages.encode(ack);
+        assertThat(messages.decodeAck(text)).contains(ack);
+
+        // Version antérieure : pas de date. Version ultérieure : champ inconnu de celle-ci.
+        assertThat(messages.decodeAck(text.replaceAll(",\"announcedAt\":\"[^\"]*\"", "")).orElseThrow().announcedAt())
+                .isNull();
+        assertThat(messages.decodeAck(text.replace("\"instances\"", "\"nouveau\":1,\"instances\""))).contains(ack);
+    }
 }

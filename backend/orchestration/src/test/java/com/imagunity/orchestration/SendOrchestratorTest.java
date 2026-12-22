@@ -955,4 +955,42 @@ class SendOrchestratorTest {
         assertThat(study.instances()).allSatisfy(i -> assertThat(i.file()).doesNotExist());
         assertThat(transfers.only().state()).as("pas de second envoi").isEqualTo(TransferState.ANNOUNCED);
     }
+
+    /** Accusé de la première annonce du transfert, relancé depuis. */
+    private TransferAck ackOfFirstAttempt(TransferAck.Result result) throws IOException {
+        useTickingClock();
+        Transfer transfer = announcedTransfer();
+        TransferAnnouncement first = messages.decodeAnnouncement(transport.messages.getLast().text()).orElseThrow();
+        TransferAck ack = ack(transfer, result, result == TransferAck.Result.RESTORED ? null : "PACS arrêté");
+        orchestrator.doRetry(transfer.id(), transfer.updatedAt().plusSeconds(1)); // accusé en retard : relancé
+        assertThat(transfers.only().state()).isEqualTo(TransferState.ANNOUNCED);
+        return new TransferAck(ack.transferId(), ack.packageGroupId(), ack.result(), ack.instances(),
+                ack.partsDigest(), ack.reason(), first.announcedAt());
+    }
+
+    @Test
+    void lateFailureOfAPreviousAttemptDoesNotFailTheNewOne() throws IOException {
+        receive(BOX_B, ackOfFirstAttempt(TransferAck.Result.FAILED));
+
+        assertThat(transfers.only().state()).isEqualTo(TransferState.ANNOUNCED);
+        assertThat(transport.discarded).as("les paquets de la nouvelle tentative restent").isEmpty();
+    }
+
+    @Test
+    void lateRestorationOfAPreviousAttemptAcknowledgesTheTransfer() throws IOException {
+        receive(BOX_B, ackOfFirstAttempt(TransferAck.Result.RESTORED));
+
+        assertThat(transfers.only().state()).as("l'étude est arrivée").isEqualTo(TransferState.ACKNOWLEDGED);
+    }
+
+    @Test
+    void failureOfTheCurrentAttemptFailsTheTransfer() throws IOException {
+        TransferAck late = ackOfFirstAttempt(TransferAck.Result.FAILED);
+        TransferAnnouncement second = messages.decodeAnnouncement(transport.messages.getLast().text()).orElseThrow();
+
+        receive(BOX_B, new TransferAck(late.transferId(), late.packageGroupId(), late.result(), 0,
+                late.partsDigest(), "PACS arrêté", second.announcedAt()));
+
+        assertThat(transfers.only().state()).isEqualTo(TransferState.FAILED);
+    }
 }

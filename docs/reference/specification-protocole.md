@@ -368,7 +368,7 @@ Le relais ne voit ni le type, ni le contenu ; il sait quelle box dépose et dans
 | Type | Sens | Corps |
 |---|---|---|
 | `file.announce` | émetteur → destinataire | annonce de transfert (paquets et leurs empreintes, comme aujourd'hui) **et** une description de fichier (§ 7) par paquet |
-| `file.ack` | destinataire → émetteur | accusé de transfert (restitué / en échec, instances, empreinte des paquets), comme aujourd'hui |
+| `file.ack` | destinataire → émetteur | accusé de transfert (restitué / en échec, instances, empreinte des paquets, date de l'annonce à laquelle il répond) |
 | `file.cancel` | émetteur → destinataire | abandon d'un transfert annoncé (annonce anticipée, étape 6) |
 | `ping` | les deux | diagnostic de liaison |
 

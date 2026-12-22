@@ -1,5 +1,6 @@
 package com.imagunity.orchestration;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -15,12 +16,20 @@ import java.util.UUID;
  * @param instances      nombre d'instances vérifiées et restituées (0 en cas d'échec)
  * @param partsDigest    empreinte des paquets annoncés, calculée par le destinataire
  * @param reason         cause de l'échec ({@code null} si restitué) ; texte technique, sans donnée patient
+ * @param announcedAt    date de l'annonce à laquelle répond l'accusé : distingue les tentatives d'un transfert relancé
+ *                       ({@code null} venant d'une version antérieure)
  */
 public record TransferAck(UUID transferId, String packageGroupId, Result result, int instances, String partsDigest,
-                          String reason) {
+                          String reason, Instant announcedAt) {
 
     /** Longueur maximale de la cause transmise. */
     public static final int MAX_REASON = 500;
+
+    /** Accusé sans date d'annonce, comme dans les versions antérieures. */
+    public TransferAck(UUID transferId, String packageGroupId, Result result, int instances, String partsDigest,
+                       String reason) {
+        this(transferId, packageGroupId, result, instances, partsDigest, reason, null);
+    }
 
     public enum Result {
         RESTORED,

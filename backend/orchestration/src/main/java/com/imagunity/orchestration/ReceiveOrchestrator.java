@@ -37,6 +37,7 @@ import java.util.concurrent.Executor;
  * <p>Relance par l'émetteur : une nouvelle annonce d'un transfert en échec (même groupe de paquets) ouvre une
  * nouvelle tentative ; les paquets de la tentative ratée ont été écartés à l'échec. Une nouvelle annonce d'un
  * transfert déjà restitué ne déclenche qu'un nouvel accusé, et ses paquets ne sont pas retéléchargés.
+ * Une nouvelle annonce reçue pendant la réception remplace la précédente, sans perdre les paquets déjà restitués.
  * Une annonce déjà reçue (même date d'émission, rejouée par le rattrapage du transport) est ignorée.
  *
  * <p>Ce qui vient d'un partenaire n'est pas fiable :
@@ -158,6 +159,14 @@ public final class ReceiveOrchestrator {
                 sendAck(known); // l'émetteur n'a pas eu l'accusé : il relance, on le lui renvoie
                 return;
             }
+            if (known.state() == InboundTransfer.State.ANNOUNCED && continues(known, a)) {
+                // Relancé pendant la réception : l'accusé devra répondre à cette annonce, et non à la précédente.
+                inbound.saveTransfer(known.announcedAgain(messages.store(a), clock.instant()));
+                LOG.log(Level.INFO, "Transfert {0} relancé par {1} pendant sa réception", a.transferId(),
+                        peer.get().name());
+                tryComplete(peer.get().name(), a.packageGroupId());
+                return;
+            }
             if (known.state() != InboundTransfer.State.FAILED || !known.packageGroupId().equals(a.packageGroupId())) {
                 return; // annonce en double, ou relance incohérente
             }
@@ -179,6 +188,14 @@ public final class ReceiveOrchestrator {
         return messages.decodeAnnouncement(known.announcement())
                 .map(stored -> Objects.equals(stored.announcedAt(), received.announcedAt()))
                 .orElse(false);
+    }
+
+    /** Vrai si l'annonce reçue porte sur les mêmes paquets que celle enregistrée, et lui est postérieure. */
+    private boolean continues(InboundTransfer known, TransferAnnouncement received) {
+        return known.packageGroupId().equals(received.packageGroupId())
+                && known.partCount() == received.parts().size() && received.announcedAt() != null
+                && messages.decodeAnnouncement(known.announcement()).map(TransferAnnouncement::announcedAt)
+                        .map(stored -> stored.isBefore(received.announcedAt())).orElse(true);
     }
 
     // --- Restitution ---
@@ -288,7 +305,7 @@ public final class ReceiveOrchestrator {
         TransferAck ack = new TransferAck(transfer.transferId(), transfer.packageGroupId(),
                 restored ? TransferAck.Result.RESTORED : TransferAck.Result.FAILED, transfer.restoredInstances(),
                 TransferMessages.partsDigest(a.packageGroupId(), a.parts()),
-                restored ? null : Reasons.truncate(transfer.errorMessage()));
+                restored ? null : Reasons.truncate(transfer.errorMessage()), a.announcedAt());
         try {
             transport.sendMessage(new PeerId(peer.get().transportPeerId()), messages.encode(ack));
         } catch (RuntimeException e) { // quelle que soit la panne : la reprise des autres transferts doit continuer
