@@ -246,14 +246,13 @@ class DirectoryServerTest {
         DirectoryConfiguration configuration = new DirectoryConfiguration();
         var encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
-        assertThatThrownBy(() -> configuration.organizationKey(new DirectoryServerProperties(null, "r", "p")))
+        assertThatThrownBy(() -> configuration.organizationKey(settings("p", null, null, null)))
                 .hasMessageContaining("IMAGUNITY_DIRECTORY_ORGANIZATION_KEY");
         // Clé épinglée : l'empreinte vérifiée hors bande doit être celle de la clé installée.
         java.nio.file.Path pub = dir.resolve("organisation.pub.json");
         com.imagunity.directory.KeyFiles.writeOrganizationPublic(pub, "chu-exemple", ORG_KEYS.publicKey());
         String code = ORG_KEYS.publicKey().shortCode();
-        java.util.function.Function<String, DirectoryServerProperties> with = c -> new DirectoryServerProperties(pub,
-                "r", "p", dir.resolve("p.txt"), false, "lecteur", null, c);
+        java.util.function.Function<String, DirectoryServerProperties> with = c -> settings("p", null, pub, c);
         assertThatThrownBy(() -> configuration.organizationKey(with.apply(null)))
                 .hasMessageContaining("non confirmée").hasMessageContaining(code)
                 .hasMessageContaining("IMAGUNITY_DIRECTORY_ORGANIZATION_CODE");
@@ -264,7 +263,7 @@ class DirectoryServerTest {
         assertThat(configuration.organizationKey(with.apply(" " + code.toLowerCase().replace("-", " ") + " "))
                 .organization()).as("mise en forme indifférente").isEqualTo("chu-exemple");
         java.nio.file.Path file = dir.resolve("depot/mot-de-passe.txt");
-        String generated = configuration.publisher(new DirectoryServerProperties(null, "r", "", file), encoder)
+        String generated = configuration.publisher(settings("", file, null, null), encoder)
                 .loadUserByUsername("r").getPassword();
         assertThat(generated).startsWith("{bcrypt}");
         assertThat(encoder.matches(java.nio.file.Files.readString(file).strip(), generated)).isTrue();
@@ -273,9 +272,16 @@ class DirectoryServerTest {
         assertThatThrownBy(() -> DirectoryConfiguration.writeOwnerOnly(dir.resolve("bloque"), "x"))
                 .isInstanceOf(java.io.UncheckedIOException.class);
         String hash = encoder.encode("x");
-        assertThat(configuration.publisher(new DirectoryServerProperties(null, "r", hash), encoder)
+        assertThat(configuration.publisher(settings(hash, null, null, null), encoder)
                 .loadUserByUsername("r").getPassword()).isEqualTo(hash);
-        assertThat(configuration.publisher(new DirectoryServerProperties(null, "r", null, dir.resolve("p.txt")),
+        assertThat(configuration.publisher(settings(null, dir.resolve("p.txt"), null, null),
                 encoder).loadUserByUsername("r")).isNotNull();
+    }
+
+    /** Réglages du compte de dépôt « r » et de la clé de l'organisation ; les autres ont leur valeur par défaut. */
+    private static DirectoryServerProperties settings(String password, java.nio.file.Path generated,
+                                                      java.nio.file.Path key, String code) {
+        return new DirectoryServerProperties(key, "r", password, generated, false, "lecteur", null, code, "", "",
+                Duration.ofMinutes(10), Duration.ofMinutes(5));
     }
 }

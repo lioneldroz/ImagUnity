@@ -1,5 +1,6 @@
 package com.imagunity.directoryserver;
 
+import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.SignedRead;
@@ -16,14 +17,12 @@ import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.Base64;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -118,58 +117,48 @@ class DirectoryConfiguration {
 
     @Bean
     FederationService federationService(RecognitionStore store, KeyFiles.OrganizationPublicKey key, Clock clock,
-            @Value("${imagunity.directory.freshness-key:}") String keyFile)
-            throws IOException {
+                                        DirectoryServerProperties properties) throws IOException {
         // Lectures des annuaires partenaires signées par la clé de fraîcheur : elles y passent la lecture réservée.
-        SignedRead reader = keyFile.isBlank() ? null : new SignedRead(
-                SignedRead.ORGANIZATION + key.key().fingerprint(),
-                KeyFiles.readPrivate(Path.of(keyFile)));
+        SignedRead reader = properties.freshnessKey().isBlank() ? null : new SignedRead(
+                SignedRead.ORGANIZATION + key.key().fingerprint(), freshnessKey(properties));
         return new FederationService(store, key.organization(), key.key(), clock, reader);
     }
 
-    /**
-     * Preuve de fraîcheur : clé déléguée par le responsable ({@code imagunity.directory.freshness-key}, fichier de clé
-     * privée produit par {@code fraicheur-deleguer}) et sa délégation ({@code freshness-delegation}). Sans elles,
-     * l'annuaire ne publie pas de preuve.
-     */
+    /** Preuve de fraîcheur, si une clé de fraîcheur est configurée. */
     @Bean
     FreshnessService freshnessService(EntryStore entries, RecognitionStore recognitions,
-            KeyFiles.OrganizationPublicKey key, Clock clock,
-            @Value("${imagunity.directory.freshness-key:}") String keyFile,
-            @Value("${imagunity.directory.freshness-delegation:}")
-            String delegationFile,
-            @Value("${imagunity.directory.freshness-interval:10m}")
-            Duration interval) throws IOException {
-        if (keyFile.isBlank()) {
-            return new FreshnessService(entries, recognitions, key.organization(), key.key(), null, null, interval,
-                    clock);
+                                      KeyFiles.OrganizationPublicKey key, Clock clock,
+                                      DirectoryServerProperties properties) throws IOException {
+        HybridKeyPair freshnessKey = null;
+        SignedDocument delegation = null;
+        if (!properties.freshnessKey().isBlank()) {
+            if (properties.freshnessDelegation().isBlank()) {
+                throw new IllegalStateException("Clé de fraîcheur sans sa délégation "
+                        + "(IMAGUNITY_DIRECTORY_FRESHNESS_DELEGATION)");
+            }
+            freshnessKey = freshnessKey(properties);
+            delegation = SignedDocument.fromJson(Files.readString(Path.of(properties.freshnessDelegation())));
         }
-        if (delegationFile.isBlank()) {
-            throw new IllegalStateException("Clé de fraîcheur sans sa délégation (IMAGUNITY_DIRECTORY_FRESHNESS_DELEGATION)");
-        }
-        return new FreshnessService(entries, recognitions, key.organization(), key.key(),
-                KeyFiles.readPrivate(Path.of(keyFile)),
-                SignedDocument.fromJson(Files.readString(
-                        Path.of(delegationFile))), interval, clock);
+        return new FreshnessService(entries, recognitions, key.organization(), key.key(), freshnessKey, delegation,
+                properties.freshnessInterval(), clock);
     }
 
-    /**
-     * Relais des entrées des partenaires : lecture de leur annuaire au démarrage puis à intervalle régulier
-     * ({@code imagunity.directory.partner-sync-interval}, 5 minutes par défaut).
-     */
+    private static HybridKeyPair freshnessKey(DirectoryServerProperties properties) throws IOException {
+        return KeyFiles.readPrivate(Path.of(properties.freshnessKey()));
+    }
+
+    /** Lecture des annuaires des partenaires, au démarrage puis à intervalle régulier. */
     @Bean(destroyMethod = "shutdownNow")
-    ScheduledExecutorService partnerSync(FederationService federation,
-            @Value("${imagunity.directory.partner-sync-interval:5m}")
-            Duration interval) {
-        ScheduledExecutorService executor = Executors
-                .newSingleThreadScheduledExecutor(Thread.ofPlatform().name("partenaires").daemon().factory());
+    ScheduledExecutorService partnerSync(FederationService federation, DirectoryServerProperties properties) {
+        ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform()
+                .name("partenaires").daemon().factory());
         executor.scheduleWithFixedDelay(() -> {
             try {
                 federation.refreshPartners();
             } catch (RuntimeException e) {
                 LOG.warn("Relais des entrées des partenaires : {}", e.getMessage());
             }
-        }, 10, interval.toSeconds(), TimeUnit.SECONDS);
+        }, 10, properties.partnerSyncInterval().toSeconds(), TimeUnit.SECONDS);
         return executor;
     }
 
