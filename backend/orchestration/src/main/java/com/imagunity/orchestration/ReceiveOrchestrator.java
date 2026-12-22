@@ -42,7 +42,8 @@ import java.util.concurrent.Executor;
  *
  * <p>Ce qui vient d'un partenaire n'est pas fiable :
  * <ul>
- *   <li>seuls les partenaires appairés sont écoutés ;</li>
+ *   <li>seuls les partenaires appairés et admis par l'annuaire sont écoutés ; si le refus peut se lever, l'annonce ou
+ *       le fichier est rendu au transport, qui le remettra ;</li>
  *   <li>un fichier n'est téléchargé que si son nom suit le format des paquets et si sa taille est bornée ;</li>
  *   <li>une annonce mal formée est ignorée ;</li>
  *   <li>chaque paquet doit avoir la taille et l'empreinte SHA-256 annoncées ; chiffré pour cette box
@@ -129,17 +130,19 @@ public final class ReceiveOrchestrator {
 
     private void onMessage(TransportEvent.MessageReceived message) {
         Optional<Peer> peer = peers.findByTransportPeerId(message.peer().value());
+        if (!TransferMessages.looksLikeAnnouncement(message.text())) {
+            return;
+        }
         if (peer.isEmpty()) {
-            if (TransferMessages.looksLikeAnnouncement(message.text())) {
-                LOG.log(Level.WARNING, "Annonce d'un contact non appairé : ignorée");
-            }
+            LOG.log(Level.WARNING, "Annonce d'un contact non appairé : ignorée");
+            return;
+        }
+        // Avant la signature, qui ne peut pas être vérifiée tant que le partenaire n'est pas lié à sa box.
+        if (refused(peer.get())) {
             return;
         }
         Optional<TransferAnnouncement> announcement = messages.receiveAnnouncement(peer.get(), message.text());
         if (announcement.isEmpty()) {
-            return;
-        }
-        if (refused(peer.get())) {
             return;
         }
         TransferAnnouncement a = announcement.get();
@@ -320,11 +323,21 @@ public final class ReceiveOrchestrator {
 
     // --- Outils ---
 
-    /** Vrai (et journalisé) si l'annuaire interdit de recevoir de ce partenaire. */
+    /**
+     * Vrai (et journalisé) si l'annuaire interdit de recevoir de ce partenaire.
+     *
+     * @throws RefusedForNowException si ce refus peut se lever : le transport remettra l'événement plus tard
+     */
     private boolean refused(Peer peer) {
         Optional<String> refusal = authorization.refusal(peer);
-        refusal.ifPresent(reason -> LOG.log(Level.WARNING, "Réception refusée : {0}", reason));
-        return refusal.isPresent();
+        if (refusal.isEmpty()) {
+            return false;
+        }
+        if (authorization.refusalMayLift(peer)) {
+            throw new RefusedForNowException(refusal.get());
+        }
+        LOG.log(Level.WARNING, "Réception refusée : {0}", refusal.get());
+        return true;
     }
 
     private void fail(InboundTransfer transfer, String reason) {

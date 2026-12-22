@@ -72,7 +72,7 @@ public final class TransferMessages {
                 : signer.open(from, ACK, text).flatMap(body -> read(body, TransferAck.class));
     }
 
-    /** Vrai si le texte ressemble à une annonce (pour journaliser les annonces d'inconnus). */
+    /** Vrai si le texte ressemble à une annonce, avant toute vérification. */
     static boolean looksLikeAnnouncement(String text) {
         return text.contains("\"" + ANNOUNCE + "\"");
     }

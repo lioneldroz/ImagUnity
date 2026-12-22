@@ -23,6 +23,12 @@ public final class DirectoryPeerAuthorization implements PeerAuthorization {
         this.self = self;
     }
 
+    /** Un partenaire pas encore vérifié peut l'être bientôt ; sinon, seule la relecture de l'annuaire peut l'admettre. */
+    @Override
+    public boolean refusalMayLift(Peer peer) {
+        return peer.boxId() == null || directory.refusalMayLift(self, peer.boxId());
+    }
+
     @Override
     public Optional<String> refusal(Peer peer) {
         if (peer.boxId() == null) {

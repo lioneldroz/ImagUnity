@@ -11,6 +11,7 @@
   - Relancer un transfert en échec retire d'abord ses anciens paquets des relais, au lieu de les y laisser jusqu'à leur expiration.
   - Un message reçu pendant que l'annuaire est figé ou en retard (box rallumée après plusieurs jours, service d'annuaire en panne) est gardé un jour au plus et traité dès que l'annuaire est relu ; il était perdu. Rien n'est remis tant que les échanges sont arrêtés, ni si la box émettrice se révèle révoquée.
   - Un paquet proposé alors que la box ne pouvait pas le traiter (base indisponible, émetteur refusé à cet instant) est proposé de nouveau chaque minute, et non plus au seul redémarrage.
+  - Une annonce ou un paquet reçu avant que son émetteur soit vérifié par l'annuaire est traité dès qu'il l'est ; il était ignoré, et l'envoi restait « annoncé » jusqu'à une relance.
 
 - **Transport entre box plus robuste**. À déployer : la box seule ; les états des versions précédentes sont relus tels quels.
   - Un émetteur arrêté en plein envoi ne bloque plus la réception des autres fichiers.

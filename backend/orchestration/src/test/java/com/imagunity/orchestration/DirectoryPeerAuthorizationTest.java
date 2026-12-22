@@ -31,6 +31,8 @@ class DirectoryPeerAuthorizationTest {
         assertThat(at(DirectoryFixture.NOW).refusal(bound)).isEmpty();
         assertThat(at(DirectoryFixture.NOW).refusal(unbound)).hasValueSatisfying(r -> assertThat(r)
                 .contains("pas encore vérifié"));
+        assertThat(at(DirectoryFixture.NOW).refusalMayLift(unbound)).as("la poignée de main peut suivre").isTrue();
+        assertThat(at(DirectoryFixture.NOW).refusalMayLift(bound)).as("pas de refus").isFalse();
         assertThat(at(DirectoryFixture.NOW).refusal(unbound.boundTo(UUID.randomUUID())))
                 .hasValueSatisfying(r -> assertThat(r).contains("absente de l'annuaire"));
         assertThat(at(DirectoryFixture.NOW.plus(Duration.ofDays(30))).refusal(bound))
@@ -40,6 +42,7 @@ class DirectoryPeerAuthorizationTest {
 
         fixture.published.add(fixture.organization.revoke(entry, DirectoryFixture.NOW, "Box volée"));
         assertThat(at(DirectoryFixture.NOW).refusal(bound)).hasValueSatisfying(r -> assertThat(r).contains("révoquée"));
+        assertThat(at(DirectoryFixture.NOW).refusalMayLift(bound)).as("révoquée : refus durable").isFalse();
         assertThat(PeerAuthorization.allowAll().refusal(unbound)).isEmpty();
         assertThat(List.of(box.boxId())).isNotEmpty();
     }

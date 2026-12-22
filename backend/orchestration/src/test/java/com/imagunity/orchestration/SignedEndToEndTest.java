@@ -43,6 +43,7 @@ class SignedEndToEndTest {
     private final FakeTransport transportB = new FakeTransport();
     private final InMemoryRepositories.Transfers transfersA = new InMemoryRepositories.Transfers();
     private final InMemoryRepositories.Inbound inboundB = new InMemoryRepositories.Inbound();
+    private final InMemoryRepositories.Peers peersB = new InMemoryRepositories.Peers();
     private final List<StudyRestorer.Instance> pacsB = new ArrayList<>();
     private SendOrchestrator sender;
     private int deliveredMessagesB;
@@ -54,7 +55,6 @@ class SignedEndToEndTest {
         LocalDirectory directory = fixture.directory(clock);
         InMemoryRepositories.Peers peersA = new InMemoryRepositories.Peers();
         peersA.save(new Peer("box-b", B_SEEN_BY_A.value(), "box-b", DirectoryFixture.NOW).boundTo(boxB.boxId()));
-        InMemoryRepositories.Peers peersB = new InMemoryRepositories.Peers();
         peersB.save(new Peer("box-a", A_SEEN_BY_B.value(), "box-a", DirectoryFixture.NOW).boundTo(boxA.boxId()));
         sender = new SendOrchestrator(transfersA, peersA, new StudyPackager(PackagingConfig.defaults()), transportA,
                 dir.resolve("a/outbox"), Runnable::run, clock,
@@ -133,5 +133,23 @@ class SignedEndToEndTest {
         transportB.emit(new TransportEvent.MessageReceived(new PeerId(66), new TransferMessages().encode(forged)));
 
         assertThat(inboundB.transfers).isEmpty();
+    }
+
+    @Test
+    void anAnnouncementReceivedBeforeTheHandshakeIsHandledAfterIt() throws IOException {
+        start();
+        Peer bound = peersB.findByName("box-a").orElseThrow();
+        peersB.save(new Peer(bound.name(), bound.transportPeerId(), bound.displayName(), bound.pairedAt()));
+        sender.handleStudy(study());
+        TransportEvent announcement = new TransportEvent.MessageReceived(A_SEEN_BY_B,
+                transportA.messages.getFirst().text());
+
+        transportB.emit(announcement);
+        assertThat(transportB.handled.getLast()).as("gardée par le transport").isCompletedExceptionally();
+        assertThat(inboundB.transfers).as("rien d'enregistré sans signature vérifiée").isEmpty();
+
+        peersB.save(bound);
+        relay();
+        assertThat(transfersA.only().state()).isEqualTo(TransferState.ACKNOWLEDGED);
     }
 }

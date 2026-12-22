@@ -28,6 +28,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -726,12 +728,27 @@ class ReceiveOrchestratorTest {
         assertThat(onlyTransfer().packageGroupId()).isEqualTo(a.packageGroupId());
     }
 
-    @Test
-    void refusedPartnerIsNeitherDownloadedNorAnnounced() throws IOException {
+    /** Orchestrateur abonné au transport, avec cette autorisation des partenaires. */
+    private void startWith(PeerAuthorization authorization) {
         orchestrator = new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(1L << 30),
                 (s, i) -> restored.add(i), dir.resolve("inbox"), 1L << 30, Runnable::run, clock,
-                new PeerSecurity(peer -> Optional.of("Partenaire « box-a » pas encore vérifié par l'annuaire"),
-                        null, PacketEncryption.none()));
+                new PeerSecurity(authorization, null, PacketEncryption.none()));
+        orchestrator.start();
+    }
+
+    @Test
+    void refusedPartnerIsNeitherDownloadedNorAnnounced() throws IOException {
+        startWith(new PeerAuthorization() {
+            @Override
+            public Optional<String> refusal(Peer peer) {
+                return Optional.of("Box du partenaire « box-a » révoquée dans l'annuaire");
+            }
+
+            @Override
+            public boolean refusalMayLift(Peer peer) {
+                return false;
+            }
+        });
         List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
 
         offer(parts.getFirst());
@@ -739,6 +756,32 @@ class ReceiveOrchestratorTest {
 
         assertThat(transport.downloads).isEmpty();
         assertThat(inbound.transfers).isEmpty();
+    }
+
+    @Test
+    void whatATemporarilyRefusedPartnerSendsIsHandledOnceItIsAccepted() throws IOException {
+        AtomicBoolean refused = new AtomicBoolean(true);
+        startWith(peer -> refused.get() ? Optional.of("pas encore vérifié par l'annuaire") : Optional.empty());
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        PackagePart part = parts.getFirst();
+        TransportEvent offer = new TransportEvent.FileOffered(SENDER, 500, part.file().getFileName().toString(),
+                part.size());
+        TransportEvent announcement = new TransportEvent.MessageReceived(SENDER,
+                messages.encode(announcement(parts)));
+
+        transport.emit(offer);
+        transport.emit(announcement);
+
+        assertThat(transport.handled).as("à remettre par le transport").hasSize(2)
+                .allMatch(CompletableFuture::isCompletedExceptionally);
+        assertThat(transport.downloads).isEmpty();
+        assertThat(inbound.transfers).isEmpty();
+
+        refused.set(false);
+        transport.emit(announcement);
+        transport.emit(offer);
+        download(500, part);
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
     }
 
     @Test
