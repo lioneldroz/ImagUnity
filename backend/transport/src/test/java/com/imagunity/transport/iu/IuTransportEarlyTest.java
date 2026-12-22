@@ -111,7 +111,7 @@ class IuTransportEarlyTest {
                 + "/iu/v1/queues/" + "a".repeat(43)));
         new IuMsgClient(http, Clock.systemUTC()).deposit(QueueAddress.parse(entries.get(RelayHarness.B).address()),
                 RelayHarness.A, RelayHarness.A_KEYS, SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B,
-                        Codec.json().writeValueAsString(new IuTransport.Fragment(state.transferId(), 0, 1,
+                        Codec.json().writeValueAsString(new DescriptionFragment(state.transferId(), 0, 1,
                                 early.toJson())), Instant.now())
                         .seal(RelayHarness.A_KEYS, RelayHarness.B_KEM.publicKey()));
 
@@ -168,7 +168,7 @@ class IuTransportEarlyTest {
                 + "/iu/v1/queues/" + "a".repeat(43)));
         new IuMsgClient(http, Clock.systemUTC()).deposit(QueueAddress.parse(entries.get(RelayHarness.B).address()),
                 RelayHarness.A, RelayHarness.A_KEYS, SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B,
-                        Codec.json().writeValueAsString(new IuTransport.Fragment(state.transferId(), 0, 1,
+                        Codec.json().writeValueAsString(new DescriptionFragment(state.transferId(), 0, 1,
                                 IuFileUploader.description(List.of(state), early).toJson())), Instant.now())
                         .seal(RelayHarness.A_KEYS, RelayHarness.B_KEM.publicKey()));
     }
@@ -234,7 +234,7 @@ class IuTransportEarlyTest {
                 + "/iu/v1/queues/" + "a".repeat(43)));
         new IuMsgClient(http, Clock.systemUTC()).deposit(QueueAddress.parse(entries.get(RelayHarness.B).address()),
                 RelayHarness.A, RelayHarness.A_KEYS, SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B,
-                        Codec.json().writeValueAsString(new IuTransport.Fragment(state.transferId(), 0, 1,
+                        Codec.json().writeValueAsString(new DescriptionFragment(state.transferId(), 0, 1,
                                 IuFileUploader.description(List.of(state), true).toJson())), Instant.now())
                         .seal(RelayHarness.A_KEYS, RelayHarness.B_KEM.publicKey()));
         TransportEvent.FileOffered offered = await(bEvents, TransportEvent.FileOffered.class);

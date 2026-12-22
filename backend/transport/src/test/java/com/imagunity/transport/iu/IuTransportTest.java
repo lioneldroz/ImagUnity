@@ -412,20 +412,20 @@ class IuTransportTest {
         deposit(client, toB, "inconnu", "x");
         deposit(client, toB, IuTransport.FILE, "pas du JSON");
         deposit(client, toB, IuTransport.FILE, Codec.json().writeValueAsString(
-                new IuTransport.Fragment("TTTTTTTTTTTTTTTTTTTTt1", 3, 2, "x")));
+                new DescriptionFragment("TTTTTTTTTTTTTTTTTTTTt1", 3, 2, "x")));
         deposit(client, toB, IuTransport.FILE, Codec.json().writeValueAsString(
-                new IuTransport.Fragment("TTTTTTTTTTTTTTTTTTTTt2", 0, 1, "{\"pas\":\"une description\"}")));
+                new DescriptionFragment("TTTTTTTTTTTTTTTTTTTTt2", 0, 1, "{\"pas\":\"une description\"}")));
         deposit(client, toB, IuTransport.FILE, Codec.json().writeValueAsString(
-                new IuTransport.Fragment("TTTTTTTTTTTTTTTTTTTTt3", 0, 2, "{")));
+                new DescriptionFragment("TTTTTTTTTTTTTTTTTTTTt3", 0, 2, "{")));
         deposit(client, toB, IuTransport.FILE, Codec.json().writeValueAsString(
-                new IuTransport.Fragment("TTTTTTTTTTTTTTTTTTTTt3", 1, 3, "}")));
+                new DescriptionFragment("TTTTTTTTTTTTTTTTTTTTt3", 1, 3, "}")));
         FileDescription elsewhere = new FileDescription("IU1", "AAAAAAAAAAAAAAAAAAAAAA", FileDescription.COMPLETE,
                 "paquet.tar.zst.iu1", 256 * 1024, 1, 10, "0".repeat(64), List.of(new FileDescription.Chunk(0,
                 "0".repeat(64), List.of(new FileDescription.Replica("https://ailleurs.example", "r".repeat(43),
                 Codec.base64Url(java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
                         .getPrivate().getEncoded()))))), Instant.now().plus(Duration.ofHours(1)));
         deposit(client, toB, IuTransport.FILE, Codec.json().writeValueAsString(
-                new IuTransport.Fragment("TTTTTTTTTTTTTTTTTTTTt4", 0, 1, elsewhere.toJson())));
+                new DescriptionFragment("TTTTTTTTTTTTTTTTTTTTt4", 0, 1, elsewhere.toJson())));
         deposit(client, toB, IuTransport.TEXT, "fin");
         assertThat(b.await(TransportEvent.MessageReceived.class, m -> m.text().equals("fin"))).isNotNull();
         assertThat(b.all(TransportEvent.MessageReceived.class)).extracting(TransportEvent.MessageReceived::text)
@@ -465,7 +465,7 @@ class IuTransportTest {
                         .getPrivate().getEncoded()))))), Instant.now().plus(Duration.ofHours(1)));
         partnerRelays.put(RelayHarness.A, List.of(partnerRelay));
         deposit(client, toB, IuTransport.FILE, Codec.json().writeValueAsString(
-                new IuTransport.Fragment("PPPPPPPPPPPPPPPPPPPPPP", 0, 1, onPartnerRelay.toJson())));
+                new DescriptionFragment("PPPPPPPPPPPPPPPPPPPPPP", 0, 1, onPartnerRelay.toJson())));
         deposit(client, toB, IuTransport.TEXT, "fin");
         assertThat(b.await(TransportEvent.MessageReceived.class, m -> m.text().equals("fin"))).isNotNull();
         assertThat(b.all(TransportEvent.MessageReceived.class)).extracting(TransportEvent.MessageReceived::text)
@@ -491,9 +491,9 @@ class IuTransportTest {
         String json = IuFileUploader.description(List.of(new IuFileUploader.UploadState("AAAAAAAAAAAAAAAAAAAAAA",
                 "paquet.tar.zst.iu1", RelayHarness.relayUrl.toString(), 4 * 1024 * 1024, 300L * 4 * 1024 * 1024,
                 "0".repeat(64), Instant.now(), chunks)), false).toJson();
-        assertThat(json.length()).isGreaterThan(2 * IuTransport.FRAGMENT);
-        String body = Codec.json().writeValueAsString(new IuTransport.Fragment("AAAAAAAAAAAAAAAAAAAAAA", 0, 9,
-                json.substring(0, IuTransport.FRAGMENT)));
+        assertThat(json.length()).isGreaterThan(2 * DescriptionFragment.SIZE);
+        String body = Codec.json().writeValueAsString(new DescriptionFragment("AAAAAAAAAAAAAAAAAAAAAA", 0, 9,
+                json.substring(0, DescriptionFragment.SIZE)));
         byte[] sealed = SignedMessage.of(IuTransport.FILE, RelayHarness.A, RelayHarness.B, body, Instant.now())
                 .seal(RelayHarness.A_KEYS, RelayHarness.B_KEM.publicKey());
         assertThat(MessageEnvelope.open(sealed, RelayHarness.B_KEM).length).isLessThan(MessageEnvelope.MAX_CONTENT);

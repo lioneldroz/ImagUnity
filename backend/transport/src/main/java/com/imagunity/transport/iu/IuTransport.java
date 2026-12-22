@@ -36,7 +36,6 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 
 /**
  * Transport IU-T (spécification {@code docs/reference/specification-protocole.md}, § 13.2) : adaptateur du {@link TransportPort}
@@ -67,15 +66,9 @@ public final class IuTransport implements TransportPort {
     static final String CONTACT = "iu.contact";
     static final String TEXT = "iu.text";
     static final String FILE = "iu.file";
-    /** Taille d'un fragment de description : un message signé et chiffré reste sous 64 Kio. */
-    static final int FRAGMENT = 20_000;
-    static final int MAX_FRAGMENTS = 2_000;
-    /** Taille maximale des données d'un fragment (les box en envoient de {@link #FRAGMENT} caractères). */
-    static final int MAX_FRAGMENT_DATA = 64 * 1024;
     /** Descriptions incomplètes admises en même temps pour un pair, et leur durée de vie. */
     static final int MAX_COLLECTING = 64;
     static final Duration COLLECTING_FOR = Duration.ofHours(1);
-    private static final Pattern TRANSFER_ID = Pattern.compile("[A-Za-z0-9_-]{22}");
     /** Avec plusieurs relais : patience pour créer les morceaux sur l'un d'eux avant de l'écarter de l'envoi. */
     static final Duration PICK_PATIENCE = Duration.ofSeconds(5);
     /** Relais écarté d'un envoi : essayé une seule fois par envoi pendant cette durée. */
@@ -142,10 +135,6 @@ public final class IuTransport implements TransportPort {
         }
     }
 
-    /** Fragment de la description d'un fichier, dans un message {@code iu.file}. */
-    record Fragment(String transferId, int part, int parts, String data) {
-    }
-
     /**
      * Envoyeurs de morceaux d'un relais, selon la patience voulue.
      *
@@ -190,7 +179,7 @@ public final class IuTransport implements TransportPort {
     private final LinkedHashMap<String, Instant> delivered = new LinkedHashMap<>();
     private volatile boolean started;
     private volatile boolean closed;
-    private int fragmentSize = FRAGMENT;
+    private int fragmentSize = DescriptionFragment.SIZE;
     private Duration cleanupEvery = CLEANUP_EVERY;
     private Duration redeliverEvery = REDELIVER_EVERY;
 
@@ -669,15 +658,14 @@ public final class IuTransport implements TransportPort {
      */
     private void announceFile(IuStore.Outgoing outgoing, boolean early) {
         String json = IuFileUploader.description(outgoing.all(), early).toJson();
-        int parts = (json.length() + fragmentSize - 1) / fragmentSize;
-        if (parts > MAX_FRAGMENTS) {
+        int parts = DescriptionFragment.count(json.length(), fragmentSize);
+        if (parts > DescriptionFragment.MAX_PARTS) {
             throw new TransportException("Description du fichier trop longue (" + parts + " fragments)");
         }
         String transferId = outgoing.state().transferId();
-        for (int i = 0; i < parts; i++) {
-            String data = json.substring(i * fragmentSize, Math.min(json.length(), (i + 1) * fragmentSize));
+        for (DescriptionFragment fragment : DescriptionFragment.split(transferId, json, fragmentSize)) {
             outbox.enqueue(outgoing.boxId(), sealer.seal(outgoing.boxId(), FILE,
-                    Codec.json().writeValueAsString(new Fragment(transferId, i, parts, data))));
+                    Codec.json().writeValueAsString(fragment)));
         }
     }
 
@@ -713,16 +701,14 @@ public final class IuTransport implements TransportPort {
     // --- Réception de fichiers ---
 
     private void onFragment(IuStore.Contact contact, String body) {
-        Fragment fragment;
+        DescriptionFragment fragment;
         try {
-            fragment = Codec.json().readValue(body, Fragment.class);
+            fragment = Codec.json().readValue(body, DescriptionFragment.class);
         } catch (RuntimeException e) {
             LOG.log(Level.WARNING, "Fragment de description mal formé de la box {0} : écarté", contact.boxId());
             return;
         }
-        if (fragment.transferId() == null || !TRANSFER_ID.matcher(fragment.transferId()).matches()
-                || fragment.data() == null || fragment.data().length() > MAX_FRAGMENT_DATA || fragment.parts() < 1
-                || fragment.parts() > MAX_FRAGMENTS || fragment.part() < 0 || fragment.part() >= fragment.parts()) {
+        if (!fragment.valid()) {
             LOG.log(Level.WARNING, "Fragment de description invalide de la box {0} : écarté", contact.boxId());
             return;
         }
