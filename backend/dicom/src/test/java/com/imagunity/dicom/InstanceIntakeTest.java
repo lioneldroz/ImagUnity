@@ -59,7 +59,7 @@ class InstanceIntakeTest {
         return temp;
     }
 
-    private DicomStoreScp.Accepted accept(CentralInput central, String calledAet, Path temp,
+    private AcceptedInstance accept(CentralInput central, String calledAet, Path temp,
                                           String expectedStudy) throws DicomServiceException {
         return intake.accept(central, "ORTHANC_A", calledAet, temp, UID.CTImageStorage, SOP,
                 UID.ExplicitVRLittleEndian, expectedStudy);
@@ -69,7 +69,7 @@ class InstanceIntakeTest {
     void fixedRoutePlacesTheInstanceForItsPartner() throws Exception {
         Path temp = received(TestDatasets.ct(STUDY, SERIES, SOP));
 
-        DicomStoreScp.Accepted accepted = accept(INPUT, "IU_TO_B", temp, null);
+        AcceptedInstance accepted = accept(INPUT, "IU_TO_B", temp, null);
 
         assertThat(accepted.destinations()).containsExactly("box-b");
         assertThat(accepted.studyUid()).isEqualTo(STUDY);
@@ -83,7 +83,7 @@ class InstanceIntakeTest {
         assertThat(accept(INPUT, "IU_AUTO", received(TestDatasets.ct(STUDY, SERIES, SOP)), null)
                 .destinations()).as("règle de routage").containsExactly("box-c");
 
-        DicomStoreScp.Accepted both = accept(central(List.of("box-d", "box-e", "box-d")), "IU_CENTRAL",
+        AcceptedInstance both = accept(central(List.of("box-d", "box-e", "box-d")), "IU_CENTRAL",
                 received(TestDatasets.ct(STUDY, SERIES, SOP)), null);
 
         assertThat(both.destinations()).as("sans doublon").containsExactly("box-d", "box-e");
@@ -101,7 +101,7 @@ class InstanceIntakeTest {
         assertRefused(INPUT, "IU_AUTO", mr, null, Status.ProcessingFailure, "Aucune règle");
         assertRefused(INPUT, "IU_TO_B", otherClass, null, Status.CannotUnderstand, "SOP Class UID");
         assertRefused(INPUT, "IU_TO_B", TestDatasets.ct(STUDY, SERIES, SOP), "2.25.9",
-                DicomStoreScp.STUDY_MISMATCH, "autre étude");
+                InstanceIntake.STUDY_MISMATCH, "autre étude");
         assertRefused(central(List.of()), "IU_CENTRAL", TestDatasets.ct(STUDY, SERIES, SOP), null,
                 Status.ProcessingFailure, "Aucun partenaire");
         assertThat(assembler.pendingStudies()).isZero();

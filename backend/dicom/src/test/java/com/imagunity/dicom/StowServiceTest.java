@@ -123,7 +123,7 @@ class StowServiceTest {
         assertThat(stopped.body()).contains("non démarrée").contains("réessayer");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
                         new ByteArrayInputStream(instance), null))
-                .isInstanceOfSatisfying(DicomStoreScp.Refused.class,
+                .isInstanceOfSatisfying(RefusedInstanceException.class,
                         e -> assertThat(e.getStatus()).as("à réessayer").isEqualTo(Status.OutOfResources));
 
         // Premier démarrage : dossier de réception pas encore créé, et l'entrée pas encore ouverte.
@@ -170,11 +170,11 @@ class StowServiceTest {
                 return super.read(b, off, len);
             }
         };
-        java.util.concurrent.CompletableFuture<DicomStoreScp.Accepted> deposit =
+        java.util.concurrent.CompletableFuture<AcceptedInstance> deposit =
                 java.util.concurrent.CompletableFuture.supplyAsync(() -> {
                     try {
                         return scp.storePart10("p", "IU_TO_B", slow, null);
-                    } catch (DicomStoreScp.Refused e) {
+                    } catch (RefusedInstanceException e) {
                         throw new IllegalStateException(e);
                     }
                 });
@@ -203,7 +203,7 @@ class StowServiceTest {
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> scp.storePart10("p", "IU_AUTO",
                         new ByteArrayInputStream(mri), null))
-                .isInstanceOfSatisfying(DicomStoreScp.Refused.class,
+                .isInstanceOfSatisfying(RefusedInstanceException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(Status.ProcessingFailure));
         assertThat(storage.resolve("IU_AUTO/box-b/2.25.87/2.25.87.1/2.25.87.1.1.dcm"))
                 .as("copie de box-b retirée").doesNotExist();
@@ -230,7 +230,7 @@ class StowServiceTest {
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> scp.storePart10("p", "IU_TO_B",
                         new ByteArrayInputStream(bytes.toByteArray()), null))
-                .isInstanceOfSatisfying(DicomStoreScp.Refused.class, e -> {
+                .isInstanceOfSatisfying(RefusedInstanceException.class, e -> {
                     assertThat(e.getStatus()).isEqualTo(Status.CannotUnderstand);
                     assertThat(e.getMessage()).contains("SOP Class UID");
                 });
@@ -249,7 +249,7 @@ class StowServiceTest {
         try {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> tight.storePart10("p", "IU_TO_B",
                             new ByteArrayInputStream(part10(image("2.25.89", "2.25.89.1.1", "CT"))), null))
-                    .isInstanceOfSatisfying(DicomStoreScp.Refused.class, e -> {
+                    .isInstanceOfSatisfying(RefusedInstanceException.class, e -> {
                         assertThat(e.getStatus()).as("à réessayer").isEqualTo(Status.OutOfResources);
                         assertThat(e.getMessage()).contains("Espace disque");
                     });
@@ -273,7 +273,7 @@ class StowServiceTest {
         assertThat(mixed.status()).isEqualTo(202);
         assertThat(mixed.body()).startsWith("{\"00081198\"")
                 .contains("\"00081155\":{\"vr\":\"UI\",\"Value\":[\"2.25.99.1.1\"]},\"00081197\":{\"vr\":\"US\",\"Value\":["
-                        + DicomStoreScp.STUDY_MISMATCH + "]}")
+                        + InstanceIntake.STUDY_MISMATCH + "]}")
                 .contains("{\"00081197\":{\"vr\":\"US\",\"Value\":[" + Status.CannotUnderstand + "]}")
                 .contains("\"00081199\"");
 
@@ -360,7 +360,7 @@ class StowServiceTest {
         try {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> full.storePart10("p", "IU_TO_B",
                     new ByteArrayInputStream(part10(dataset)), null))
-                    .isInstanceOfSatisfying(DicomStoreScp.Refused.class,
+                    .isInstanceOfSatisfying(RefusedInstanceException.class,
                             e -> assertThat(e.getStatus()).isEqualTo(Status.OutOfResources));
         } finally {
             full.stop();
@@ -369,7 +369,7 @@ class StowServiceTest {
         DicomStoreScp small = new DicomStoreScp(new DicomInputConfig("127.0.0.1", freePort(),
                 storage.resolve("petit"), Duration.ofSeconds(1), 0), TestListener.to(s -> { }));
         small.central(INPUT.supplier());
-        small.limits(new DicomStoreScp.Limits(100, 1, Duration.ofSeconds(1), Duration.ofSeconds(1), Set.of()));
+        small.limits(new InputLimits(100, 1, Duration.ofSeconds(1), Duration.ofSeconds(1), Set.of()));
         TestPorts.start(small);
         try {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> small.storePart10("p", "IU_TO_B",

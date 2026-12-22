@@ -199,7 +199,7 @@ class DicomStoreScpTest {
         scp.stop();
         scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
-        scp.limits(new DicomStoreScp.Limits(300, 4, Duration.ofSeconds(30), Duration.ofSeconds(5),
+        scp.limits(new InputLimits(300, 4, Duration.ofSeconds(30), Duration.ofSeconds(5),
                 Set.of("127.0.0.0/8")));
         TestPorts.start(scp);
         assertThat(pacs.store("IU_TO_B", List.of(TestDatasets.ct(STUDY, SERIES_1, "2.25.1001.1.1"))))
@@ -209,7 +209,7 @@ class DicomStoreScpTest {
         scp.stop();
         scp = new DicomStoreScp(config, TestListener.to(studies::add));
         scp.central(INPUT.supplier());
-        scp.limits(new DicomStoreScp.Limits(1L << 30, 4, Duration.ofSeconds(30), Duration.ofSeconds(5),
+        scp.limits(new InputLimits(1L << 30, 4, Duration.ofSeconds(30), Duration.ofSeconds(5),
                 Set.of("10.20.0.0/16", "fd00::/8")));
         TestPorts.start(scp);
         assertThatThrownBy(() -> pacs.echo("IU_TO_B")).as("adresse hors des sources admises")
@@ -218,7 +218,7 @@ class DicomStoreScpTest {
 
     @Test
     void limitsAndSourcesAreChecked() throws Exception {
-        assertThatThrownBy(() -> new DicomStoreScp.Limits(0, 1, Duration.ofSeconds(1), Duration.ofSeconds(1), null))
+        assertThatThrownBy(() -> new InputLimits(0, 1, Duration.ofSeconds(1), Duration.ofSeconds(1), null))
                 .isInstanceOf(IllegalArgumentException.class);
         for (String bad : List.of("pacs.local", "10.0.0.0/33", "10.0.0.0/x", "::1/129", "300.1.1.1", "abc:def")) {
             assertThatThrownBy(() -> SourceFilter.parse(bad)).as(bad).isInstanceOf(IllegalArgumentException.class);
@@ -248,11 +248,11 @@ class DicomStoreScpTest {
         assertThat(SourceFilter.of(Set.of("0.0.0.0/0")).allows(inside)).isTrue();
         assertThat(SourceFilter.of(Set.of("::ffff:192.168.10.77")).allows(inside)).as("IPv4 écrite en IPv6").isTrue();
         assertThat(SourceFilter.of(Set.of("fd00::/8")).allows(java.net.InetAddress.getByName("fd00::5"))).isTrue();
-        assertThatThrownBy(() -> new DicomStoreScp.Limits(1, 1, Duration.ofSeconds(1), Duration.ofSeconds(1),
+        assertThatThrownBy(() -> new InputLimits(1, 1, Duration.ofSeconds(1), Duration.ofSeconds(1),
                 Set.of("192.168.1/24"))).as("refusé dès la configuration").isInstanceOf(IllegalArgumentException.class);
-        assertThat(DicomStoreScp.printable("PACS\nfaux journal\u0007")).isEqualTo("PACS?faux journal?");
-        assertThat(DicomStoreScp.printable("A".repeat(80))).hasSize(65);
-        assertThat(DicomStoreScp.printable(null)).isNull();
+        assertThat(LogText.printable("PACS\nfaux journal\u0007")).isEqualTo("PACS?faux journal?");
+        assertThat(LogText.printable("A".repeat(80))).hasSize(65);
+        assertThat(LogText.printable(null)).isNull();
     }
 
     @Test

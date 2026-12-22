@@ -3,7 +3,8 @@
  *
  * <ul>
  *   <li><b>Réception</b> : {@link com.imagunity.dicom.DicomStoreScp} (C-STORE et C-ECHO, contrôle des émetteurs et
- *       des destinations) et {@link com.imagunity.dicom.StowService} (STOW-RS, DICOMweb). Chaque instance reçue est
+ *       des destinations) et {@link com.imagunity.dicom.StowService} (STOW-RS, DICOMweb, dont les instances sont
+ *       reçues par {@link com.imagunity.dicom.Part10Intake}). Chaque instance reçue est
  *       contrôlée, routée vers un ou plusieurs partenaires et rangée par {@link com.imagunity.dicom.InstanceIntake},
  *       puis regroupée par étude ({@link com.imagunity.dicom.StudyAssembler}) ; les études complètes sont confiées au
  *       {@link com.imagunity.dicom.StudyListener}.</li>

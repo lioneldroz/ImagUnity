@@ -1,6 +1,6 @@
 package com.imagunity.config;
 
-import com.imagunity.dicom.DicomStoreScp;
+import com.imagunity.dicom.InputLimits;
 import java.time.Duration;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -25,8 +25,8 @@ public record DicomLimitsProperties(
         @DefaultValue("10s") Duration requestTimeout,
         @DefaultValue Set<String> allowedSources) {
 
-    DicomStoreScp.Limits toLimits() {
-        return new DicomStoreScp.Limits(maxInstanceSize.toBytes(), maxAssociations, idleTimeout, requestTimeout,
+    InputLimits toLimits() {
+        return new InputLimits(maxInstanceSize.toBytes(), maxAssociations, idleTimeout, requestTimeout,
                 allowedSources);
     }
 }

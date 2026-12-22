@@ -24,6 +24,9 @@ final class InstanceIntake {
 
     private static final System.Logger LOG = System.getLogger(InstanceIntake.class.getName());
 
+    /** Failure Reason STOW-RS : instance d'une autre étude que celle imposée par l'URL. */
+    static final int STUDY_MISMATCH = 0xA900;
+
     private final IncomingStore store;
     private final StudyAssembler assembler;
 
@@ -41,8 +44,8 @@ final class InstanceIntake {
      * @param expectedStudy étude imposée (STOW-RS), ou {@code null}
      * @throws DicomServiceException si l'instance est refusée ; son statut DICOM donne la cause
      */
-    DicomStoreScp.Accepted accept(CentralInput central, String source, String calledAet, Path temp, String cuid,
-                                  String iuid, String tsuid, String expectedStudy)
+    AcceptedInstance accept(CentralInput central, String source, String calledAet, Path temp, String cuid,
+                            String iuid, String tsuid, String expectedStudy)
             throws DicomServiceException {
         try {
             Attributes dataset;
@@ -56,8 +59,7 @@ final class InstanceIntake {
                 throw new DicomServiceException(Status.CannotUnderstand, "Study ou Series Instance UID invalide");
             }
             if (expectedStudy != null && !expectedStudy.equals(studyUid)) {
-                throw new DicomServiceException(DicomStoreScp.STUDY_MISMATCH,
-                        "Instance d'une autre étude que celle de l'URL");
+                throw new DicomServiceException(STUDY_MISMATCH, "Instance d'une autre étude que celle de l'URL");
             }
             if (!iuid.equals(dataset.getString(Tag.SOPInstanceUID))) {
                 throw new DicomServiceException(Status.CannotUnderstand,
@@ -81,7 +83,7 @@ final class InstanceIntake {
                 assembler.add(calledAet, destinations.get(i), source, studyUid, placed.get(i));
             }
             LOG.log(Level.DEBUG, "Instance reçue de {0} pour {1} → {2}", source, calledAet, destinations);
-            return new DicomStoreScp.Accepted(cuid, iuid, studyUid, destinations);
+            return new AcceptedInstance(cuid, iuid, studyUid, destinations);
         } catch (DicomServiceException e) {
             deleteQuietly(temp);
             LOG.log(Level.WARNING, "Instance refusée (émetteur {0}) : {1}", source, e.getMessage());
