@@ -379,4 +379,16 @@ class PackageReaderTest {
             assertRejected(giantHeader(type, 600L << 20), "En-têtes");
         }
     }
+
+    @Test
+    void rejectsMoreInstancesThanAPackageCanHold() throws IOException {
+        Path two = archive(List.of(instanceEntry(), Entry.file(PackageManifest.entryPath(SERIES, SOP + ".2"), DATA)));
+        PackageReader atMostOne = new PackageReader(1L << 20, 1);
+
+        assertThat(atMostOne.unpack(archive(List.of(instanceEntry(), manifestEntry(validManifest()))),
+                dir.resolve("une")).instances()).hasSize(1);
+        assertThatThrownBy(() -> atMostOne.unpack(two, target)).isInstanceOf(PackageIntegrityException.class)
+                .hasMessageContaining("Trop d'instances");
+        assertNoFileLeft();
+    }
 }

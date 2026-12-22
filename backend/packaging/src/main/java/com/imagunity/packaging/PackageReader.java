@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       fichiers ordinaires uniquement (pas de lien, pas de dossier, pas de chemin relatif) ;</li>
  *   <li>le manifeste est la dernière entrée et sa taille est bornée ;</li>
  *   <li>le volume décompressé total est borné, en-têtes de l'archive compris (protection contre les « bombes » de
- *       décompression) ;</li>
+ *       décompression), le nombre d'instances aussi ;</li>
  *   <li>chaque instance doit figurer au manifeste avec la même taille et la même empreinte SHA-256,
  *       sans doublon, sans manque et sans surplus.</li>
  * </ul>
@@ -44,6 +44,8 @@ public final class PackageReader {
     /** En-têtes admis entre deux entrées, une fois décompressés : un paquet normal en emploie quelques kilo-octets. */
     private static final int MAX_HEADERS_SIZE = 64 * 1024;
     static final int MAX_MANIFEST_SIZE = 16 * 1024 * 1024;
+    /** Instances admises : plus que n'en décrit un manifeste de taille maximale produit par une box. */
+    private static final int MAX_INSTANCES = 50_000;
     /** Plus long nom admis : deux UID de 64 caractères. */
     private static final int MAX_NAME_LENGTH = PackageManifest.entryPath("1".repeat(64), "1".repeat(64)).length();
     private static final Pattern ENTRY = Pattern.compile(
@@ -53,14 +55,20 @@ public final class PackageReader {
     }
 
     private final long maxUnpackedSize;
+    private final int maxInstances;
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     /** @param maxUnpackedSize volume décompressé maximal accepté pour un paquet, en octets */
     public PackageReader(long maxUnpackedSize) {
+        this(maxUnpackedSize, MAX_INSTANCES);
+    }
+
+    PackageReader(long maxUnpackedSize, int maxInstances) {
         if (maxUnpackedSize <= 0) {
             throw new IllegalArgumentException("Le volume maximal doit être positif");
         }
         this.maxUnpackedSize = maxUnpackedSize;
+        this.maxInstances = maxInstances;
     }
 
     /**
@@ -113,6 +121,9 @@ public final class PackageReader {
                     }
                     if (extracted.containsKey(name)) {
                         throw new PackageIntegrityException("Instance en double dans le paquet");
+                    }
+                    if (extracted.size() == maxInstances) {
+                        throw new PackageIntegrityException("Trop d'instances dans le paquet");
                     }
                     total += entry.getSize();
                     if (total > maxUnpackedSize) {
