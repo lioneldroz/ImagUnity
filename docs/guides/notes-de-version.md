@@ -8,6 +8,8 @@
 
 - **Envoi et réception : plus de transfert bloqué après une erreur de disque**. Si le transport ne peut pas enregistrer son état (disque plein, fichier verrouillé), le transfert passe en échec avec sa cause et se relance depuis la console de l'émetteur ; il restait auparavant « empaqueté » chez l'émetteur, ou en attente chez le destinataire, sans nouvel essai avant un redémarrage de la box. À déployer : la box seule.
 
+- **Box sous Windows : envois et réceptions moins sensibles à l'antivirus**. Quand un autre programme tient un instant un fichier d'état du transport, son remplacement est réessayé (moins d'une seconde) au lieu de mettre le transfert en échec. À déployer : la box seule.
+
 - **Bancs d'essai sur configuration centrale** : le Compose du banc et la campagne n'ont plus de réglages DICOM locaux ; `deploy/banc-essai/configurer.py` publie la configuration des box A et B (Orthanc, routes fixes et par champ, priorité THORAX), et la campagne vérifie qu'elle est appliquée avant de commencer. `campagne/compose.priorite.yml` est retiré. Le banc de fédération publie une configuration de départ avant ses premiers échanges ; `dev-box.bat` n'a plus de réglages `PACS_*` (configuration depuis l'interface du responsable).
 
 - **Garde-fous de publication de la configuration centrale** (interface du responsable, interface d'administration, service d'annuaire) : l'ancien bloc `routing` est refusé, un bloc `dicom` doit donner l'AET de la box, et un document de groupe ou d'organisation sans bloc `dicom` est refusé s'il remplacerait la configuration DICOM d'une box active (le message nomme les box). Le champ « Routage » disparaît de l'interface d'administration. À déployer : service d'annuaire et poste du responsable.

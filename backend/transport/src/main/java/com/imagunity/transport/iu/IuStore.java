@@ -5,6 +5,7 @@ import com.imagunity.transport.TransportException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -144,6 +145,10 @@ final class IuStore {
      * installées gardent ainsi leur numérotation.
      */
     static final long FIRST_ID = 1_000_000;
+
+    /** Essais, au plus, pour remplacer un fichier dont l'accès est refusé. */
+    static final int REPLACE_ATTEMPTS = 8;
+    private static final long FIRST_PAUSE_MS = 5;
 
     private final Path dir;
 
@@ -361,13 +366,49 @@ final class IuStore {
                 channel.force(true);
             }
             restrict(tmp);
-            try {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+            replace(tmp, file, IuStore::move);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Met un fichier en place, en remplaçant l'ancien ; remplaçable dans les tests. */
+    @FunctionalInterface
+    interface Mover {
+        void move(Path from, Path to) throws IOException;
+    }
+
+    private static void move(Path from, Path to) throws IOException {
+        try {
+            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /**
+     * Met {@code tmp} en place de {@code file}, avec de nouveaux essais si l'accès est refusé. Windows refuse de
+     * remplacer un fichier qu'un autre programme (antivirus, indexation) tient ouvert, en général quelques
+     * millisecondes. Attentes doublées à chaque essai, 635 ms en tout : au-delà, le refus est durable et remonte.
+     */
+    static void replace(Path tmp, Path file, Mover mover) throws IOException {
+        long pause = FIRST_PAUSE_MS;
+        for (int attempt = 1; ; attempt++) {
+            try {
+                mover.move(tmp, file);
+                return;
+            } catch (AccessDeniedException e) {
+                if (attempt == REPLACE_ATTEMPTS) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(pause);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt(); // arrêt de la box : on n'insiste pas
+                    throw e;
+                }
+                pause *= 2;
+            }
         }
     }
 
