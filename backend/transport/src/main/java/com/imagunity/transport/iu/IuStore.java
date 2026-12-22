@@ -125,7 +125,12 @@ final class IuStore {
         FAILED
     }
 
-    /** Réception d'un fichier. */
+    /**
+     * Réception d'un fichier.
+     *
+     * @param description description du fichier, avec les clés de retrait de ses morceaux ; {@code null} tant qu'elle
+     *                    est incomplète, et une fois le fichier reçu (les clés ne servent plus)
+     */
     record Incoming(long fileId, long peerId, UUID boxId, String transferId, List<String> fragments,
                     String description, String target, List<Integer> done, Status status, Instant createdAt) {
 
@@ -136,6 +141,12 @@ final class IuStore {
 
         Incoming with(Status next) {
             return new Incoming(fileId, peerId, boxId, transferId, fragments, description, target, done, next,
+                    createdAt);
+        }
+
+        /** Fichier reçu et vérifié : ni description ni avancement, seul le résultat est encore utile. */
+        Incoming received() {
+            return new Incoming(fileId, peerId, boxId, transferId, null, null, target, List.of(), Status.RECEIVED,
                     createdAt);
         }
     }

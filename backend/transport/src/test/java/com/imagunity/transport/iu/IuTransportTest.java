@@ -185,6 +185,10 @@ class IuTransportTest {
         assertThat(Files.mismatch(packet, received.path())).isEqualTo(-1);
         assertThat(b.all(TransportEvent.FileProgress.class)).isNotEmpty()
                 .allSatisfy(p -> assertThat(p.direction()).isEqualTo(TransportEvent.Direction.RECEIVING));
+        assertThat(b.transport().store().incoming(offered.fileId())).hasValueSatisfying(i -> {
+            assertThat(i.status()).isEqualTo(IuStore.Status.RECEIVED);
+            assertThat(i.description()).as("clés de retrait oubliées une fois le fichier reçu").isNull();
+        });
         b.transport().receiveFile(offered.fileId(), target);
         assertThat(b.all(TransportEvent.FileReceived.class)).as("déjà reçu : redit").hasSize(2);
 

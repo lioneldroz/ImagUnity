@@ -937,7 +937,7 @@ public final class IuTransport implements TransportPort {
             } finally {
                 receptions.release();
             }
-            store.save(withDone(start, done).with(IuStore.Status.RECEIVED));
+            store.save(start.received());
             emit(new TransportEvent.FileReceived(new PeerId(start.peerId()), start.fileId(), target));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
