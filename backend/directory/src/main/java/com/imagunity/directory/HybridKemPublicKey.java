@@ -1,14 +1,10 @@
 package com.imagunity.directory;
 
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Objects;
 
 /**
@@ -42,13 +38,7 @@ public record HybridKemPublicKey(PublicKey x25519, PublicKey mlKem768) {
     /** Empreinte : SHA-256 de {@code IU1-chiffrement}, puis des deux clés publiées, en hexadécimal. */
     public String fingerprint() {
         Encoded e = encoded();
-        String text = Suite.ID + "-chiffrement\n" + e.x25519() + "\n" + e.mlKem768();
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(text.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException(ex);
-        }
+        return Digests.hex(Suite.ID + "-chiffrement\n" + e.x25519() + "\n" + e.mlKem768());
     }
 
     private static String base64(PublicKey key) {

@@ -93,11 +93,6 @@ public final class EnrollmentCode {
     }
 
     private static byte[] derive(String context, String code) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest((context + normalize(code))
-                    .getBytes(StandardCharsets.UTF_8));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
+        return Digests.sha256(context + normalize(code));
     }
 }

@@ -14,8 +14,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Base64;
 import javax.crypto.AEADBadTagException;
@@ -108,7 +106,7 @@ public final class SealedFiles {
                     Base64.getEncoder().encodeToString(x25519.encapsulation()),
                     Base64.getEncoder().encodeToString(mlKem.encapsulation()), chunkSize);
             byte[] prefix = prefix(Json.write(header).getBytes(StandardCharsets.UTF_8));
-            byte[] headerDigest = sha256(prefix);
+            byte[] headerDigest = Digests.sha256(prefix);
             SecretKey key = derive(mlKem.key(), x25519.key(), headerDigest);
             out.write(prefix);
             for (long i = 0; i < chunks; i++) {
@@ -172,7 +170,7 @@ public final class SealedFiles {
             if (chunkSize < MIN_CHUNK || chunkSize > MAX_CHUNK) {
                 throw new DirectoryException("Taille de bloc invalide : " + chunkSize);
             }
-            byte[] headerDigest = sha256(prefix(headerBytes));
+            byte[] headerDigest = Digests.sha256(prefix(headerBytes));
             SecretKey key = derive(decapsulate("ML-KEM", keys.mlKem768(), header.mlKem768()),
                     decapsulate("DHKEM", keys.x25519(), header.x25519()), headerDigest);
             long payload = size - (MAGIC.length + 1 + 4 + headerLength);
@@ -240,13 +238,5 @@ public final class SealedFiles {
     private static byte[] prefix(byte[] header) {
         return ByteBuffer.allocate(MAGIC.length + 1 + 4 + header.length).put(MAGIC).put((byte) VERSION)
                 .putInt(header.length).put(header).array();
-    }
-
-    private static byte[] sha256(byte[] data) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(data);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

@@ -15,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -26,7 +25,6 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -393,15 +391,6 @@ final class LocalInterface implements AutoCloseable {
                 .filter(Files::isRegularFile).toList();
     }
 
-    private static String sha256(Path file) throws IOException {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(Files.readAllBytes(file)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
     /** Date de la dernière sauvegarde, et fichiers modifiés ou créés depuis. */
     private Map<String, Object> backupState() throws IOException {
         Map<String, Object> state = new LinkedHashMap<>();
@@ -421,7 +410,7 @@ final class LocalInterface implements AutoCloseable {
         List<String> changed = new ArrayList<>();
         for (Path file : backupFiles()) {
             String name = file.getFileName().toString();
-            if (!sha256(file).equals(recorded.get(name))) {
+            if (!Digests.hex(Files.readAllBytes(file)).equals(recorded.get(name))) {
                 changed.add(name);
             }
         }
@@ -452,7 +441,7 @@ final class LocalInterface implements AutoCloseable {
                 zip.putNextEntry(entry);
                 zip.write(Files.readAllBytes(file));
                 zip.closeEntry();
-                hashes.put(name, sha256(file));
+                hashes.put(name, Digests.hex(Files.readAllBytes(file)));
             }
             zip.putNextEntry(new ZipEntry("LISEZMOI.txt"));
             zip.write(("Sauvegarde du dossier de l'organisation « " + publicKey.organization() + " » ("

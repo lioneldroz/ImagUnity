@@ -46,7 +46,7 @@ public final class RecognitionVerifier {
                     + recognition.partner().organization() + " » : n° " + recognition.serial() + ", n° " + highest
                     + " déjà vu");
         }
-        String digest = EntryVerifier.digest(document.payload());
+        String digest = Digests.hex(document.payload());
         if (recognition.serial() == highest) {
             Optional<String> known = serials.digest(key);
             if (known.isPresent() && !known.get().equals(digest)) {

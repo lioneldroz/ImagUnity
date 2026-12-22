@@ -1,10 +1,6 @@
 package com.imagunity.directory;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -48,7 +44,7 @@ public final class EntryVerifier {
             throw new DirectoryException("Retour en arrière refusé pour la box " + entry.boxId() + " : entrée n° "
                     + entry.serial() + ", n° " + highest + " déjà vu");
         }
-        String digest = digest(document.payload());
+        String digest = Digests.hex(document.payload());
         if (entry.serial() == highest) {
             Optional<String> known = serials.digest(entry.boxId());
             if (known.isPresent() && !known.get().equals(digest)) {
@@ -58,16 +54,6 @@ public final class EntryVerifier {
         }
         serials.record(entry.boxId(), entry.serial(), digest);
         return new Verified(entry, entry.statusAt(clock.instant()));
-    }
-
-    /** Empreinte SHA-256 (hexadécimal) du contenu signé, indépendante de la signature (ML-DSA n'est pas déterministe). */
-    static String digest(String payload) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(payload.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     /**

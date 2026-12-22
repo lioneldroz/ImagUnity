@@ -1,10 +1,7 @@
 package com.imagunity.directory;
 
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
@@ -79,12 +76,7 @@ public record HybridPublicKey(PublicKey ed25519, PublicKey mlDsa65) {
 
     private byte[] digest() {
         Encoded e = encoded();
-        String text = Suite.ID + "\n" + e.ed25519() + "\n" + e.mlDsa65();
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException(ex);
-        }
+        return Digests.sha256(Suite.ID + "\n" + e.ed25519() + "\n" + e.mlDsa65());
     }
 
     private static String base64(PublicKey key) {
