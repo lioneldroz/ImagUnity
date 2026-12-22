@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -191,34 +192,46 @@ public final class LocalDirectory {
 
     /** Lit l'annuaire et retient les entrées qui se vérifient ; une lecture impossible est seulement notée. */
     public synchronized SyncStatus synchronize(Supplier<List<SignedDocument>> fetch) {
+        lastSync = read(fetch, "Synchronisation de l'annuaire", "Entrée de l'annuaire", document -> {
+            BoxEntry entry = verifier.verify(document).entry();
+            cache.save(entry.boxId(), entry.serial(), document, clock.instant());
+            entries.put(entry.boxId(), entry);
+            Foreign displaced = foreign.remove(entry.boxId());
+            if (displaced != null) {
+                collision(entry.boxId(), displaced.partner(), LOCAL);
+            }
+        });
+        return lastSync;
+    }
+
+    /**
+     * Lit des documents et retient ceux que {@code accept} admet ; ceux qu'il refuse sont écartés et journalisés.
+     *
+     * @param reading  lecture faite, dans le journal si elle est impossible
+     * @param document nature d'un document, dans le journal s'il est écarté
+     */
+    private SyncStatus read(Supplier<List<SignedDocument>> fetch, String reading, String document,
+                            Consumer<SignedDocument> accept) {
         Instant now = clock.instant();
         List<SignedDocument> documents;
         try {
             documents = fetch.get();
         } catch (DirectoryException e) {
-            LOG.log(Level.WARNING, "Synchronisation de l''annuaire impossible : {0}", e.getMessage());
-            lastSync = new SyncStatus(now, 0, 0, e.getMessage());
-            return lastSync;
+            LOG.log(Level.WARNING, "{0} impossible : {1}", reading, e.getMessage());
+            return new SyncStatus(now, 0, 0, e.getMessage());
         }
         int accepted = 0;
         int rejected = 0;
-        for (SignedDocument document : documents) {
+        for (SignedDocument d : documents) {
             try {
-                BoxEntry entry = verifier.verify(document).entry();
-                cache.save(entry.boxId(), entry.serial(), document, now);
-                entries.put(entry.boxId(), entry);
-                Foreign displaced = foreign.remove(entry.boxId());
-                if (displaced != null) {
-                    collision(entry.boxId(), displaced.partner(), LOCAL);
-                }
+                accept.accept(d);
                 accepted++;
             } catch (DirectoryException e) {
                 rejected++;
-                LOG.log(Level.WARNING, "Entrée de l''annuaire écartée : {0}", e.getMessage());
+                LOG.log(Level.WARNING, "{0} écartée : {1}", document, e.getMessage());
             }
         }
-        lastSync = new SyncStatus(now, accepted, rejected, null);
-        return lastSync;
+        return new SyncStatus(now, accepted, rejected, null);
     }
 
     /**
@@ -228,33 +241,15 @@ public final class LocalDirectory {
      */
     public synchronized SyncStatus synchronizeRecognitions(Supplier<List<SignedDocument>> fetch) {
         requireFederated();
-        Instant now = clock.instant();
-        List<SignedDocument> documents;
-        try {
-            documents = fetch.get();
-        } catch (DirectoryException e) {
-            LOG.log(Level.WARNING, "Lecture des reconnaissances impossible : {0}", e.getMessage());
-            recognitionSync = new SyncStatus(now, 0, 0, e.getMessage());
-            return recognitionSync;
-        }
-        int accepted = 0;
-        int rejected = 0;
-        for (SignedDocument document : documents) {
-            try {
-                Recognition r = recognitionVerifier.verify(document);
-                String partner = r.partner().fingerprint();
-                cache.save(RecognitionVerifier.key(partner), r.serial(), document, now);
-                Recognition before = recognitions.put(partner, r);
-                if (before != null && before.serial() != r.serial()) {
-                    partnerVerifiers.remove(partner);
-                }
-                accepted++;
-            } catch (DirectoryException e) {
-                rejected++;
-                LOG.log(Level.WARNING, "Reconnaissance écartée : {0}", e.getMessage());
+        recognitionSync = read(fetch, "Lecture des reconnaissances", "Reconnaissance", document -> {
+            Recognition r = recognitionVerifier.verify(document);
+            String partner = r.partner().fingerprint();
+            cache.save(RecognitionVerifier.key(partner), r.serial(), document, clock.instant());
+            Recognition before = recognitions.put(partner, r);
+            if (before != null && before.serial() != r.serial()) {
+                partnerVerifiers.remove(partner);
             }
-        }
-        recognitionSync = new SyncStatus(now, accepted, rejected, null);
+        });
         return recognitionSync;
     }
 
@@ -267,41 +262,23 @@ public final class LocalDirectory {
      */
     public synchronized SyncStatus synchronizePartner(String partner, Supplier<List<SignedDocument>> fetch) {
         requireFederated();
-        Instant now = clock.instant();
         Recognition recognition = recognitions.get(partner);
+        SyncStatus status;
         if (recognition == null) {
-            SyncStatus status = new SyncStatus(now, 0, 0, "Organisation non reconnue");
-            partnerSyncs.put(partner, status);
-            return status;
+            status = unknownOrganization();
+        } else {
+            String name = "« " + recognition.partner().organization() + " »";
+            status = read(fetch, "Lecture des entrées de " + name, "Entrée de " + name,
+                    document -> acceptForeign(recognition, document, true));
         }
-        List<SignedDocument> documents;
-        try {
-            documents = fetch.get();
-        } catch (DirectoryException e) {
-            LOG.log(Level.WARNING, "Lecture des entrées de « {0} » impossible : {1}",
-                    recognition.partner().organization(), e.getMessage());
-            SyncStatus status = new SyncStatus(now, 0, 0, e.getMessage());
-            partnerSyncs.put(partner, status);
-            return status;
-        }
-        int accepted = 0;
-        int rejected = 0;
-        for (SignedDocument document : documents) {
-            try {
-                acceptForeign(recognition, document, true);
-                accepted++;
-            } catch (DirectoryException e) {
-                rejected++;
-                LOG.log(Level.WARNING, "Entrée de « {0} » écartée : {1}", recognition.partner().organization(),
-                        e.getMessage());
-            }
-        }
-        SyncStatus status = new SyncStatus(now, accepted, rejected, null);
         partnerSyncs.put(partner, status);
         return status;
     }
 
-    /** Identifiant d'organisation porté par un document signé, sans vérification. */
+    private SyncStatus unknownOrganization() {
+        return new SyncStatus(clock.instant(), 0, 0, "Organisation non reconnue");
+    }
+
     /** Vrai si la preuve est signée par la clé que cette délégation délègue. */
     private static boolean signedByDelegatedKey(SignedDocument delegation, SignedDocument proof) {
         try {
@@ -312,8 +289,16 @@ public final class LocalDirectory {
         }
     }
 
-    /** Clé d'organisation (empreinte) d'une preuve : celle de l'organisation, ou d'un partenaire reconnu. */
-    private Optional<String[]> freshnessOwner(Freshness f) {
+    /** Organisation dont vient une preuve de fraîcheur : la nôtre, ou un partenaire reconnu. */
+    private record Owner(String organization, HybridPublicKey key) {
+
+        String fingerprint() {
+            return key.fingerprint();
+        }
+    }
+
+    /** Organisation qui a signé la délégation de cette preuve. */
+    private Optional<Owner> freshnessOwner(Freshness f) {
         FreshnessDelegation d;
         try {
             d = f.delegationContent();
@@ -321,33 +306,35 @@ public final class LocalDirectory {
             return Optional.empty();
         }
         if (localKey != null && f.delegation().isSignedBy(localKey)) {
-            return Optional.of(new String[] {localKey.fingerprint(), localOrganization});
+            return Optional.of(new Owner(localOrganization, localKey));
         }
-        return recognitions.values().stream().filter(r -> f.delegation().isSignedBy(r.partner().publicKey()))
-                .findFirst().map(r -> new String[] {r.partner().fingerprint(), r.partner().organization()})
-                .filter(o -> o[1].equals(d.organization()));
+        return recognitions.values().stream().map(Recognition::partner)
+                .filter(partner -> f.delegation().isSignedBy(partner.publicKey())).findFirst()
+                .filter(partner -> partner.organization().equals(d.organization()))
+                .map(partner -> new Owner(partner.organization(), partner.publicKey()));
     }
 
-    private FreshnessProof acceptFreshness(Freshness f, boolean save) {
-        String[] owner = freshnessOwner(f).orElseThrow(() -> new DirectoryException(
+    private void acceptFreshness(Freshness f, boolean save) {
+        Owner owner = freshnessOwner(f).orElseThrow(() -> new DirectoryException(
                 "Preuve de fraîcheur d'une organisation inconnue"));
-        HybridPublicKey key = owner[0].equals(localKey == null ? null : localKey.fingerprint()) ? localKey
-                : recognitions.get(owner[0]).partner().publicKey();
-        FreshnessProof proof = f.verify(owner[1], key, clock.instant());
-        FreshnessProof previous = freshness.get(owner[0]);
+        String fingerprint = owner.fingerprint();
+        FreshnessProof proof = f.verify(owner.organization(), owner.key(), clock.instant());
+        FreshnessProof previous = freshness.get(fingerprint);
         if (previous != null && proof.issuedAt().isBefore(previous.issuedAt())) {
             throw new DirectoryException("Preuve de fraîcheur plus ancienne que la précédente : refusée");
         }
-        freshness.put(owner[0], proof);
+        freshness.put(fingerprint, proof);
         if (save) {
-            cache.save(UUID.nameUUIDFromBytes(("imagunity-delegation-fraicheur:" + owner[0])
-                    .getBytes(StandardCharsets.UTF_8)), f.delegationContent().serial(), f.delegation(),
-                    clock.instant());
-            cache.save(UUID.nameUUIDFromBytes(("imagunity-fraicheur:" + owner[0])
-                    .getBytes(StandardCharsets.UTF_8)), proof.issuedAt().getEpochSecond(), f.proof(),
+            cache.save(cacheKey("imagunity-delegation-fraicheur:" + fingerprint), f.delegationContent().serial(),
+                    f.delegation(), clock.instant());
+            cache.save(cacheKey("imagunity-fraicheur:" + fingerprint), proof.issuedAt().getEpochSecond(), f.proof(),
                     clock.instant());
         }
-        return proof;
+    }
+
+    /** Clé de cache d'un document qui n'est pas une entrée de box : UUID de version 3, jamais celui d'une box. */
+    private static UUID cacheKey(String name) {
+        return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -365,7 +352,7 @@ public final class LocalDirectory {
     /** Lit la preuve de fraîcheur d'un partenaire reconnu, relayée par l'annuaire de l'organisation. */
     public synchronized SyncStatus synchronizePartnerFreshness(String partner, Supplier<Optional<Freshness>> fetch) {
         if (!recognitions.containsKey(partner)) {
-            SyncStatus status = new SyncStatus(clock.instant(), 0, 0, "Organisation non reconnue");
+            SyncStatus status = unknownOrganization();
             freshnessSyncs.put(partner, status);
             return status;
         }
@@ -380,8 +367,7 @@ public final class LocalDirectory {
             if (f.isEmpty()) {
                 status = new SyncStatus(now, 0, 0, "Annuaire sans preuve de fraîcheur");
             } else {
-                String[] signer = freshnessOwner(f.get()).orElse(null);
-                if (signer == null || !signer[0].equals(owner)) {
+                if (freshnessOwner(f.get()).filter(signer -> signer.fingerprint().equals(owner)).isEmpty()) {
                     throw new DirectoryException("Preuve de fraîcheur d'une autre organisation");
                 }
                 acceptFreshness(f.get(), true);
