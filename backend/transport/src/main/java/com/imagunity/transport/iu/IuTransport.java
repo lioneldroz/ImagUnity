@@ -49,8 +49,6 @@ public final class IuTransport implements TransportPort {
 
     private static final System.Logger LOG = System.getLogger(IuTransport.class.getName());
 
-    /** Clé {@code transport} des entrées d'annuaire. */
-    public static final String ADDRESS_KIND = "iu";
     static final String CONTACT = "iu.contact";
     static final String TEXT = "iu.text";
     static final String FILE = "iu.file";
@@ -179,7 +177,7 @@ public final class IuTransport implements TransportPort {
 
     @Override
     public String addressKind() {
-        return ADDRESS_KIND;
+        return QueueAddress.DIRECTORY_KEY;
     }
 
     /**

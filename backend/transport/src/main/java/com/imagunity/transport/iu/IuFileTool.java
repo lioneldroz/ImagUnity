@@ -148,7 +148,7 @@ public final class IuFileTool {
 
     private int createQueue(Map<String, String> o) throws IOException {
         Path keys = Path.of(require(o, "cles"));
-        IuMailbox.Queue queue = IuMailbox.create(new IuMsgClient(http, Clock.systemUTC()),
+        ReceiveQueue queue = IuMailbox.create(new IuMsgClient(http, Clock.systemUTC()),
                 URI.create(require(o, "relais")), boxId(keys), identity(keys));
         Files.writeString(Path.of(require(o, "sortie")), queue.toJson());
         out.println("File créée ; adresse à publier dans l'annuaire : " + queue.address());
@@ -169,7 +169,7 @@ public final class IuFileTool {
 
     private int receiveMessages(Map<String, String> o) throws IOException {
         Path keys = Path.of(require(o, "cles"));
-        IuMailbox.Queue queue = IuMailbox.Queue.fromJson(Files.readString(Path.of(require(o, "file"))));
+        ReceiveQueue queue = ReceiveQueue.fromJson(Files.readString(Path.of(require(o, "file"))));
         KeyFiles.OrganizationPublicKey organization = KeyFiles.readOrganizationPublic(
                 Path.of(require(o, "organisation")));
         com.imagunity.directory.LocalDirectory directory = new com.imagunity.directory.LocalDirectory(

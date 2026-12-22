@@ -32,7 +32,7 @@ final class ReceiveQueues implements AutoCloseable {
     private final UUID boxId;
     private final HybridKeyPair identity;
     private final Retry retry;
-    private final Function<IuMailbox.Queue, IuMailbox> opener;
+    private final Function<ReceiveQueue, IuMailbox> opener;
     private final Map<URI, ReentrantLock> queueLocks = new ConcurrentHashMap<>();
     private final List<IuMailbox> mailboxes = new CopyOnWriteArrayList<>();
     private final List<Thread> starters = new CopyOnWriteArrayList<>();
@@ -43,7 +43,7 @@ final class ReceiveQueues implements AutoCloseable {
      * @param opener boîte de réception d'une file, prête à être relevée
      */
     ReceiveQueues(List<URI> relays, IuStore store, IuMsgClient messages, UUID boxId, HybridKeyPair identity,
-                  Retry retry, Function<IuMailbox.Queue, IuMailbox> opener) {
+                  Retry retry, Function<ReceiveQueue, IuMailbox> opener) {
         this.relays = relays;
         this.store = store;
         this.messages = messages;
@@ -64,7 +64,7 @@ final class ReceiveQueues implements AutoCloseable {
     Map<String, String> addresses() {
         Map<String, String> addresses = new LinkedHashMap<>();
         for (int i = 0; i < relays.size(); i++) {
-            addresses.put(i == 0 ? IuTransport.ADDRESS_KIND : IuTransport.ADDRESS_KIND + "-" + (i + 1),
+            addresses.put(i == 0 ? QueueAddress.DIRECTORY_KEY : QueueAddress.DIRECTORY_KEY + "-" + (i + 1),
                     address(relays.get(i)));
         }
         return addresses;
@@ -106,7 +106,7 @@ final class ReceiveQueues implements AutoCloseable {
      *
      * @param patient réessayer longuement sur coupure ; sinon un seul essai
      */
-    private IuMailbox.Queue queue(URI relay, boolean patient) {
+    private ReceiveQueue queue(URI relay, boolean patient) {
         // Un verrou par relais : un relais injoignable au démarrage ne retient pas la création des autres files.
         ReentrantLock lock = queueLock(relay);
         lock.lock();
@@ -121,12 +121,12 @@ final class ReceiveQueues implements AutoCloseable {
         return queueLocks.computeIfAbsent(relay, r -> new ReentrantLock());
     }
 
-    private IuMailbox.Queue queueLocked(URI relay, boolean patient) {
-        Optional<IuMailbox.Queue> existing = store.queue(relay);
+    private ReceiveQueue queueLocked(URI relay, boolean patient) {
+        Optional<ReceiveQueue> existing = store.queue(relay);
         if (existing.isPresent()) {
             return existing.get();
         }
-        IuMailbox.Queue created;
+        ReceiveQueue created;
         try {
             created = createQueue(relay, patient, reservedSendId(relay));
         } catch (RelayRefusedException e) {
@@ -142,10 +142,10 @@ final class ReceiveQueues implements AutoCloseable {
         return created;
     }
 
-    private IuMailbox.Queue createQueue(URI relay, boolean patient, String sendId) {
+    private ReceiveQueue createQueue(URI relay, boolean patient, String sendId) {
         // Tirée une fois pour toutes les tentatives : une création dont la réponse s'est perdue est retrouvée.
         KeyPair key = CapabilityKeys.generate();
-        Retry.Call<IuMailbox.Queue> create = () -> IuMailbox.create(messages, relay, boxId, identity, sendId, key);
+        Retry.Call<ReceiveQueue> create = () -> IuMailbox.create(messages, relay, boxId, identity, sendId, key);
         if (patient) {
             return retry.run("Création de la file de réception", create);
         }

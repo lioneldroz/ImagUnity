@@ -14,6 +14,8 @@ import java.util.regex.Pattern;
  */
 public record QueueAddress(URI relay, String sendId) {
 
+    /** Clé de l'adresse sur le relais principal, dans le champ {@code transport} des entrées d'annuaire. */
+    public static final String DIRECTORY_KEY = "iu";
     private static final Pattern FORM = Pattern.compile("(https?://[^/?#\\s]+)/iu/v1/queues/([A-Za-z0-9_-]{43})");
 
     public static QueueAddress parse(String address) {

@@ -103,7 +103,7 @@ public interface IuDirectory {
                 List<String> all = addresses(entry);
                 return new Partner(entry.boxId(), entry.displayName(),
                         entry.statusAt(clock.instant()) == BoxEntry.Status.ACTIVE, entry.signingKey(),
-                        entry.encryptionKey().orElse(null), normalized(entry.transport().get(IuTransport.ADDRESS_KIND)),
+                        entry.encryptionKey().orElse(null), normalized(entry.transport().get(QueueAddress.DIRECTORY_KEY)),
                         all);
             }
         };

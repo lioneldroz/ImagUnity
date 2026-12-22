@@ -46,7 +46,7 @@ class IuMsgTest {
         RelayHarness.start();
     }
 
-    private IuMailbox.Queue queueOfB() throws Exception {
+    private ReceiveQueue queueOfB() throws Exception {
         return IuMailbox.create(client, RelayHarness.relayUrl, RelayHarness.B, RelayHarness.B_KEYS);
     }
 
@@ -56,7 +56,7 @@ class IuMsgTest {
 
     @Test
     void messagesWaitForAnOfflineBoxAndAreDeliveredOnce() throws Exception {
-        IuMailbox.Queue queue = queueOfB();
+        ReceiveQueue queue = queueOfB();
         IuMessenger a = messengerOfA();
         // B est « éteinte » : A dépose quand même.
         SignedMessage first = a.send(queue.address(), RelayHarness.B, RelayHarness.B_KEM.publicKey(), "file.announce", "annonce 1");
@@ -85,7 +85,7 @@ class IuMsgTest {
 
     @Test
     void unknownSendersAreKeptBadMessagesDroppedAndFailedHandlingRetried() throws Exception {
-        IuMailbox.Queue queue = queueOfB();
+        ReceiveQueue queue = queueOfB();
         messengerOfA().send(queue.address(), RelayHarness.B, RelayHarness.B_KEM.publicKey(), "ping", "un");
 
         // Annuaire pas encore synchronisé : le message reste sur le relais.
@@ -115,7 +115,7 @@ class IuMsgTest {
 
     @Test
     void unknownSendersCannotBlockTheQueueForever() throws Exception {
-        IuMailbox.Queue queue = queueOfB();
+        ReceiveQueue queue = queueOfB();
         messengerOfA().send(queue.address(), RelayHarness.B, RelayHarness.B_KEM.publicKey(), "ping", "inconnu");
         java.util.concurrent.atomic.AtomicReference<java.time.Instant> now =
                 new java.util.concurrent.atomic.AtomicReference<>(java.time.Instant.now());
@@ -150,7 +150,7 @@ class IuMsgTest {
 
     @Test
     void mailboxPollsContinuouslyUntilClosed() throws Exception {
-        IuMailbox.Queue queue = queueOfB();
+        ReceiveQueue queue = queueOfB();
         List<SignedMessage> delivered = new CopyOnWriteArrayList<>();
         try (IuMailbox mailbox = new IuMailbox(client, queue, RelayHarness.B_KEM, RelayHarness.B, DIRECTORY, delivered::add,
                 Clock.systemUTC())) {
@@ -163,7 +163,7 @@ class IuMsgTest {
         assertThat(delivered).extracting(SignedMessage::body).containsExactly("en direct");
 
         // Relève impossible (file inconnue) : la boucle réessaie sans s'arrêter, puis se ferme.
-        IuMailbox.Queue unknown = new IuMailbox.Queue(queue.relay(), queue.sendId(), "x".repeat(43), queue.queueKey());
+        ReceiveQueue unknown = new ReceiveQueue(queue.relay(), queue.sendId(), "x".repeat(43), queue.queueKey());
         try (IuMailbox broken = new IuMailbox(client, unknown, RelayHarness.B_KEM, RelayHarness.B, DIRECTORY, delivered::add,
                 Clock.systemUTC())) {
             broken.start(d -> Thread.sleep(5));
@@ -174,9 +174,9 @@ class IuMsgTest {
 
     @Test
     void addressesQueuesAndRotation() throws Exception {
-        IuMailbox.Queue queue = queueOfB();
+        ReceiveQueue queue = queueOfB();
         assertThat(QueueAddress.parse(queue.address().toString())).isEqualTo(queue.address());
-        assertThat(IuMailbox.Queue.fromJson(queue.toJson())).isEqualTo(queue);
+        assertThat(ReceiveQueue.fromJson(queue.toJson())).isEqualTo(queue);
         assertThatThrownBy(() -> QueueAddress.parse("https://relais/iu/v1/queues/court"))
                 .isInstanceOf(TransportException.class);
         assertThatThrownBy(() -> QueueAddress.parse(null)).isInstanceOf(TransportException.class);

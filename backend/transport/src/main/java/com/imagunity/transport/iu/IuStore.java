@@ -200,18 +200,18 @@ final class IuStore {
     }
 
     /** File de réception de la box sur ce relais. */
-    synchronized Optional<IuMailbox.Queue> queue(URI relay) {
-        Optional<IuMailbox.Queue> keyed = read(dir.resolve("file-" + key(relay) + ".json"))
-                .map(IuMailbox.Queue::fromJson);
+    synchronized Optional<ReceiveQueue> queue(URI relay) {
+        Optional<ReceiveQueue> keyed = read(dir.resolve("file-" + key(relay) + ".json"))
+                .map(ReceiveQueue::fromJson);
         if (keyed.isPresent()) {
             return keyed;
         }
         String wanted = RelayUrl.normalize(relay.toString());
-        return read(dir.resolve("file.json")).map(IuMailbox.Queue::fromJson)
+        return read(dir.resolve("file.json")).map(ReceiveQueue::fromJson)
                 .filter(q -> RelayUrl.normalize(q.relay()).equals(wanted));
     }
 
-    synchronized void saveQueue(IuMailbox.Queue queue) {
+    synchronized void saveQueue(ReceiveQueue queue) {
         write(dir.resolve("file-" + key(URI.create(queue.relay())) + ".json"), queue.toJson());
     }
 

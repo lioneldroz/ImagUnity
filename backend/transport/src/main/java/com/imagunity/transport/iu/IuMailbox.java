@@ -3,13 +3,11 @@ package com.imagunity.transport.iu;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.SignedMessage;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.net.URI;
 import java.security.KeyPair;
-import java.security.PrivateKey;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -49,35 +47,8 @@ public final class IuMailbox implements AutoCloseable {
     /** Pause quand un lot ne contient que des messages gardés pour plus tard. */
     static final Duration HELD_PAUSE = Duration.ofSeconds(10);
 
-    /**
-     * File de réception de la box, à enregistrer (son identifiant de relève et sa clé sont secrets).
-     *
-     * @param relay    relais
-     * @param sendId   identifiant de dépôt (publié dans l'annuaire)
-     * @param recvId   identifiant de relève
-     * @param queueKey clé privée Ed25519 de la file (PKCS#8, base64url)
-     */
-    public record Queue(String relay, String sendId, String recvId, String queueKey) {
-
-        public QueueAddress address() {
-            return new QueueAddress(URI.create(relay), sendId);
-        }
-
-        PrivateKey privateKey() {
-            return CapabilityKeys.decode(queueKey);
-        }
-
-        public String toJson() {
-            return Codec.json().writeValueAsString(this);
-        }
-
-        public static Queue fromJson(String json) {
-            return Codec.json().readValue(json, Queue.class);
-        }
-    }
-
     /** Crée la file de réception de la box sur ce relais, avec un identifiant de dépôt tiré par le relais. */
-    public static Queue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity) throws IOException {
+    public static ReceiveQueue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity) throws IOException {
         return create(client, relay, boxId, identity, null, CapabilityKeys.generate());
     }
 
@@ -88,15 +59,15 @@ public final class IuMailbox implements AutoCloseable {
      * @param sendId identifiant de dépôt réservé par la box (publié dans son entrée d'annuaire), ou {@code null} pour
      *               un identifiant tiré par le relais
      */
-    static Queue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity, String sendId, KeyPair key)
+    static ReceiveQueue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity, String sendId, KeyPair key)
             throws IOException {
         IuMsgClient.Ids ids = client.createQueue(relay, boxId, identity, key.getPublic(), sendId);
-        return new Queue(RelayUrl.normalize(relay.toString()), ids.sendId(), ids.recvId(),
+        return new ReceiveQueue(RelayUrl.normalize(relay.toString()), ids.sendId(), ids.recvId(),
                 CapabilityKeys.encode(key.getPrivate()));
     }
 
     private final IuMsgClient client;
-    private final Queue queue;
+    private final ReceiveQueue queue;
     private final HybridKemKeyPair keys;
     private final Function<UUID, Optional<HybridPublicKey>> directory;
     private final Consumer<SignedMessage> handler;
@@ -114,7 +85,7 @@ public final class IuMailbox implements AutoCloseable {
      * @param directory clés de signature des box, d'après l'annuaire
      * @param handler   reçoit chaque message vérifié ; une exception laisse le message sur le relais
      */
-    public IuMailbox(IuMsgClient client, Queue queue, HybridKemKeyPair keys, UUID self,
+    public IuMailbox(IuMsgClient client, ReceiveQueue queue, HybridKemKeyPair keys, UUID self,
                      Function<UUID, Optional<HybridPublicKey>> directory, Consumer<SignedMessage> handler,
                      Clock clock) {
         this.self = self;
@@ -208,7 +179,7 @@ public final class IuMailbox implements AutoCloseable {
         });
     }
 
-    public Queue queue() {
+    public ReceiveQueue queue() {
         return queue;
     }
 
