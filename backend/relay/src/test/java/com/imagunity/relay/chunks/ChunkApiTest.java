@@ -233,6 +233,7 @@ class ChunkApiTest {
                         "\"senderKey\":\"AAAA\""))).statusCode()).isEqualTo(400);
         assertThat(send(deposit(RelayFixture.ACTIVE, RelayFixture.ACTIVE_KEYS, "{\"inconnu\":1}")).statusCode())
                 .isEqualTo(400);
+        assertThat(send(deposit(RelayFixture.ACTIVE, RelayFixture.ACTIVE_KEYS, "null")).statusCode()).isEqualTo(400);
         // Quota d'essai : 1 Mo par box, soit 4 morceaux de 256 Kio au plus.
         int created = 0;
         int status = 201;

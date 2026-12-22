@@ -315,4 +315,10 @@ class QueueApiTest {
             assertThat(found).as("la même file pour tous").hasSize(1);
         }
     }
+
+    @Test
+    void anEmptyCreationIsRefused() throws Exception {
+        assertThat(send(deposit("/iu/v1/queues", RelayFixture.ACTIVE, RelayFixture.ACTIVE_KEYS,
+                "null".getBytes(StandardCharsets.UTF_8), "application/json")).statusCode()).isEqualTo(400);
+    }
 }

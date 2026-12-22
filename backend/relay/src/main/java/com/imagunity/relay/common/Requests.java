@@ -32,10 +32,15 @@ public final class Requests {
 
     /** @throws RelayException 400 si la demande est illisible */
     public static <T> T parse(byte[] body, Class<T> type) {
+        T request;
         try {
-            return Codec.json().readValue(body, type);
+            request = Codec.json().readValue(body, type);
         } catch (RuntimeException e) {
+            request = null;
+        }
+        if (request == null) { // illisible, ou « null »
             throw new RelayException(HttpStatus.BAD_REQUEST, "Demande de création illisible");
         }
+        return request;
     }
 }
