@@ -1,7 +1,6 @@
 package com.imagunity.directory;
 
 import java.lang.System.Logger.Level;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -84,16 +83,13 @@ public final class LocalDirectory {
     private volatile SyncStatus recognitionSync = new SyncStatus(null, 0, 0, null);
     private volatile RecognitionVerifier recognitionVerifier;
     private volatile SerialMemory serials;
-    private final Map<String, FreshnessProof> freshness = new ConcurrentHashMap<>();
-    private final Map<String, SyncStatus> freshnessSyncs = new ConcurrentHashMap<>();
-    private volatile Duration freshnessMaxAge = DEFAULT_FRESHNESS_MAX_AGE;
-    private volatile String localOrganization;
-    private volatile HybridPublicKey localKey;
+    private final DirectoryFreshness freshness;
 
     public LocalDirectory(EntryVerifier verifier, EntryCache cache, Clock clock) {
         this.verifier = verifier;
         this.cache = cache;
         this.clock = clock;
+        this.freshness = new DirectoryFreshness(cache, clock, recognitions::values);
     }
 
     /**
@@ -119,9 +115,7 @@ public final class LocalDirectory {
      */
     public LocalDirectory checkFreshness(String organization, HybridPublicKey organizationKey,
                                          Duration maxAge) {
-        this.localOrganization = organization;
-        this.localKey = organizationKey;
-        this.freshnessMaxAge = maxAge;
+        freshness.enable(organization, organizationKey, maxAge);
         return this;
     }
 
@@ -156,25 +150,7 @@ public final class LocalDirectory {
                 others.add(document);
             }
         }
-        for (SignedDocument proof : proofs) {
-            // Délégation de cette preuve : celle dont la clé déléguée l'a signée. acceptFreshness vérifie ensuite que la
-            // délégation est signée par l'organisation ou un partenaire reconnu, et range la preuve sous son empreinte.
-            // Toutes les candidates sont essayées : une délégation falsifiée peut déléguer la même clé qu'une vraie.
-            String refusal = "sans sa délégation";
-            for (SignedDocument delegation : delegations.stream().filter(d -> signedByDelegatedKey(d, proof))
-                    .toList()) {
-                try {
-                    acceptFreshness(new Freshness(delegation, proof), false);
-                    refusal = null;
-                    break;
-                } catch (DirectoryException e) {
-                    refusal = e.getMessage();
-                }
-            }
-            if (refusal != null) {
-                LOG.log(Level.WARNING, "Preuve de fraîcheur en cache écartée : {0}", refusal);
-            }
-        }
+        freshness.load(delegations, proofs);
         for (SignedDocument document : others) {
             Optional<Recognition> signer = recognitions.values().stream()
                     .filter(r -> document.isSignedBy(r.partner().publicKey())).findFirst();
@@ -279,161 +255,53 @@ public final class LocalDirectory {
         return new SyncStatus(clock.instant(), 0, 0, "Organisation non reconnue");
     }
 
-    /** Vrai si la preuve est signée par la clé que cette délégation délègue. */
-    private static boolean signedByDelegatedKey(SignedDocument delegation, SignedDocument proof) {
-        try {
-            return proof.isSignedBy(Json.read(delegation.payload(), FreshnessDelegation.class,
-                    "Délégation de fraîcheur").publicKey());
-        } catch (DirectoryException | IllegalArgumentException e) {
-            return false; // délégation illisible : écartée
-        }
-    }
-
-    /** Organisation dont vient une preuve de fraîcheur : la nôtre, ou un partenaire reconnu. */
-    private record Owner(String organization, HybridPublicKey key) {
-
-        String fingerprint() {
-            return key.fingerprint();
-        }
-    }
-
-    /** Organisation qui a signé la délégation de cette preuve. */
-    private Optional<Owner> freshnessOwner(Freshness f) {
-        FreshnessDelegation d;
-        try {
-            d = f.delegationContent();
-        } catch (DirectoryException e) {
-            return Optional.empty();
-        }
-        if (localKey != null && f.delegation().isSignedBy(localKey)) {
-            return Optional.of(new Owner(localOrganization, localKey));
-        }
-        return recognitions.values().stream().map(Recognition::partner)
-                .filter(partner -> f.delegation().isSignedBy(partner.publicKey())).findFirst()
-                .filter(partner -> partner.organization().equals(d.organization()))
-                .map(partner -> new Owner(partner.organization(), partner.publicKey()));
-    }
-
-    private void acceptFreshness(Freshness f, boolean save) {
-        Owner owner = freshnessOwner(f).orElseThrow(() -> new DirectoryException(
-                "Preuve de fraîcheur d'une organisation inconnue"));
-        String fingerprint = owner.fingerprint();
-        FreshnessProof proof = f.verify(owner.organization(), owner.key(), clock.instant());
-        FreshnessProof previous = freshness.get(fingerprint);
-        if (previous != null && proof.issuedAt().isBefore(previous.issuedAt())) {
-            throw new DirectoryException("Preuve de fraîcheur plus ancienne que la précédente : refusée");
-        }
-        freshness.put(fingerprint, proof);
-        if (save) {
-            cache.save(cacheKey("imagunity-delegation-fraicheur:" + fingerprint), f.delegationContent().serial(),
-                    f.delegation(), clock.instant());
-            cache.save(cacheKey("imagunity-fraicheur:" + fingerprint), proof.issuedAt().getEpochSecond(), f.proof(),
-                    clock.instant());
-        }
-    }
-
-    /** Clé de cache d'un document qui n'est pas une entrée de box : UUID de version 3, jamais celui d'une box. */
-    private static UUID cacheKey(String name) {
-        return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
-    }
-
     /**
      * Lit la preuve de fraîcheur de l'annuaire de l'organisation ({@code null} : annuaire sans preuve de fraîcheur).
      *
      * @throws IllegalStateException si le contrôle de fraîcheur n'est pas activé
      */
     public synchronized SyncStatus synchronizeFreshness(Supplier<Optional<Freshness>> fetch) {
-        if (localKey == null) {
+        if (!freshness.enabled()) {
             throw new IllegalStateException("Contrôle de fraîcheur non activé");
         }
-        return synchronizeFreshness(localKey.fingerprint(), fetch);
+        return freshness.synchronize(freshness.localOwner(), fetch);
     }
 
     /** Lit la preuve de fraîcheur d'un partenaire reconnu, relayée par l'annuaire de l'organisation. */
     public synchronized SyncStatus synchronizePartnerFreshness(String partner, Supplier<Optional<Freshness>> fetch) {
         if (!recognitions.containsKey(partner)) {
-            SyncStatus status = unknownOrganization();
-            freshnessSyncs.put(partner, status);
-            return status;
+            return freshness.noted(partner, unknownOrganization());
         }
-        return synchronizeFreshness(partner, fetch);
-    }
-
-    private SyncStatus synchronizeFreshness(String owner, Supplier<Optional<Freshness>> fetch) {
-        Instant now = clock.instant();
-        SyncStatus status;
-        try {
-            Optional<Freshness> f = fetch.get();
-            if (f.isEmpty()) {
-                status = new SyncStatus(now, 0, 0, "Annuaire sans preuve de fraîcheur");
-            } else {
-                if (freshnessOwner(f.get()).filter(signer -> signer.fingerprint().equals(owner)).isEmpty()) {
-                    throw new DirectoryException("Preuve de fraîcheur d'une autre organisation");
-                }
-                acceptFreshness(f.get(), true);
-                status = new SyncStatus(now, 1, 0, null);
-            }
-        } catch (DirectoryException e) {
-            LOG.log(Level.WARNING, "Preuve de fraîcheur écartée : {0}", e.getMessage());
-            status = new SyncStatus(now, 0, 1, e.getMessage());
-        }
-        freshnessSyncs.put(owner, status);
-        return status;
+        return freshness.synchronize(partner, fetch);
     }
 
     /** Vrai si l'annuaire de cette organisation (empreinte de sa clé) est figé : preuve reçue, mais trop ancienne. */
     public boolean stale(String organizationFingerprint) {
-        return stale(organizationFingerprint, "").isPresent();
+        return freshness.stale(organizationFingerprint, "").isPresent();
     }
 
     /** Empreinte de la clé de l'organisation, si le contrôle de fraîcheur est activé. */
     public Optional<String> localFingerprint() {
-        return Optional.ofNullable(localOwner());
+        return Optional.ofNullable(freshness.localOwner());
     }
 
     /** Vrai si le contrôle de fraîcheur de l'annuaire de l'organisation est activé. */
     public boolean freshnessChecked() {
-        return localKey != null;
+        return freshness.enabled();
     }
 
     /** Dernière preuve de fraîcheur retenue pour cette organisation (empreinte de sa clé). */
     public Optional<FreshnessProof> freshness(String organizationFingerprint) {
-        return Optional.ofNullable(freshness.get(organizationFingerprint));
+        return freshness.proof(organizationFingerprint);
     }
 
     /** Dernière preuve de fraîcheur retenue pour l'annuaire de l'organisation. */
     public Optional<FreshnessProof> localFreshness() {
-        return localKey == null ? Optional.empty() : freshness(localKey.fingerprint());
+        return freshness.proof(freshness.localOwner());
     }
 
     public SyncStatus freshnessSync(String organizationFingerprint) {
-        return freshnessSyncs.get(organizationFingerprint);
-    }
-
-    /** Motif d'arrêt pour annuaire figé : preuve reçue un jour, mais plus ancienne que l'âge maximal. */
-    private Optional<String> stale(String owner, String name) {
-        FreshnessProof proof = owner == null ? null : freshness.get(owner);
-        if (proof == null || freshnessMaxAge.isZero() || freshnessMaxAge.isNegative()) {
-            return Optional.empty();
-        }
-        if (proof.issuedAt().plus(freshnessMaxAge).isBefore(clock.instant())) {
-            return Optional.of("Annuaire " + name + " sans preuve de fraîcheur récente (dernière : " + proof.issuedAt()
-                    + ") : échanges arrêtés jusqu'à sa prochaine lecture");
-        }
-        return Optional.empty();
-    }
-
-    /** Vrai si la preuve de fraîcheur annonce pour cette box une entrée plus récente que celle reçue. */
-    private boolean lagging(String owner, BoxEntry entry) {
-        FreshnessProof proof = owner == null ? null : freshness.get(owner);
-        Long announced = proof == null ? null : proof.entries().get(entry.boxId());
-        return announced != null && announced > entry.serial();
-    }
-
-    private boolean recognitionLagging(Recognition r) {
-        FreshnessProof proof = localKey == null ? null : freshness.get(localKey.fingerprint());
-        Long announced = proof == null ? null : proof.recognitions().get(r.partner().fingerprint());
-        return announced != null && announced > r.serial();
+        return freshness.lastSync(organizationFingerprint);
     }
 
     /**
@@ -441,15 +309,14 @@ public final class LocalDirectory {
      * une box absente de la vue : la lecture par différence a manqué quelque chose, la prochaine sera complète.
      */
     public boolean incomplete() {
-        String local = localOwner();
-        FreshnessProof own = local == null ? null : freshness.get(local);
-        if (own != null && own.entries().entrySet().stream().anyMatch(e -> {
+        String local = freshness.localOwner();
+        if (freshness.proof(local).stream().flatMap(own -> own.entries().entrySet().stream()).anyMatch(e -> {
             BoxEntry entry = entries.get(e.getKey());
             return entry == null || entry.serial() < e.getValue();
         })) {
             return true;
         }
-        for (Map.Entry<String, FreshnessProof> p : freshness.entrySet()) {
+        for (Map.Entry<String, FreshnessProof> p : freshness.proofs().entrySet()) {
             if (p.getKey().equals(local)) {
                 continue;
             }
@@ -470,10 +337,6 @@ public final class LocalDirectory {
             }
         }
         return false;
-    }
-
-    private String localOwner() {
-        return localKey == null ? null : localKey.fingerprint();
     }
 
     private void acceptForeign(Recognition recognition, SignedDocument document, boolean save) {
@@ -523,7 +386,7 @@ public final class LocalDirectory {
     public Optional<BoxEntry> entry(UUID boxId) {
         BoxEntry local = entries.get(boxId);
         if (local != null) {
-            return lagging(localOwner(), local) ? Optional.empty() : Optional.of(local);
+            return freshness.lagging(freshness.localOwner(), local) ? Optional.empty() : Optional.of(local);
         }
         Foreign f = foreign.get(boxId);
         return f != null && usable(f) ? Optional.of(f.entry()) : Optional.empty();
@@ -531,14 +394,14 @@ public final class LocalDirectory {
 
     private boolean usable(Foreign f) {
         Recognition r = recognitions.get(f.partner());
-        return r != null && r.statusAt(clock.instant()) == BoxEntry.Status.ACTIVE && !recognitionLagging(r)
+        return r != null && r.statusAt(clock.instant()) == BoxEntry.Status.ACTIVE && !freshness.lagging(r)
                 && r.scope().allowsPartner(f.entry().groups()) && r.relaysAllowed(f.entry())
-                && !lagging(f.partner(), f.entry());
+                && !freshness.lagging(f.partner(), f.entry());
     }
 
     /** Entrées utilisables : celles de l'organisation, puis celles des partenaires (voir {@link #entry}). */
     public Collection<BoxEntry> entries() {
-        List<BoxEntry> all = new ArrayList<>(entries.values().stream().filter(e -> !lagging(localOwner(), e)).toList());
+        List<BoxEntry> all = new ArrayList<>(entries.values().stream().filter(e -> !freshness.lagging(freshness.localOwner(), e)).toList());
         foreign.values().stream().filter(this::usable).map(Foreign::entry).forEach(all::add);
         return List.copyOf(all);
     }
@@ -626,11 +489,11 @@ public final class LocalDirectory {
     private Optional<Refusal> refusal(UUID localBox, UUID other) {
         BoxEntry local = entries.get(other);
         if (local != null) {
-            if (lagging(localOwner(), local)) {
+            if (freshness.lagging(freshness.localOwner(), local)) {
                 return Optional.of(Refusal.temporary("Entrée plus récente de la box « " + local.displayName()
                         + " » annoncée par l'annuaire, pas encore reçue"));
             }
-            return stale(localOwner(), "de l'organisation").map(Refusal::temporary);
+            return freshness.stale(freshness.localOwner(), "de l'organisation").map(Refusal::temporary);
         }
         Foreign f = foreign.get(other);
         if (f == null) {
@@ -647,11 +510,11 @@ public final class LocalDirectory {
                     + (status == BoxEntry.Status.REVOKED ? " révoqué"
                     : status == BoxEntry.Status.EXPIRED ? " expiré" : " pas encore valide")));
         }
-        if (recognitionLagging(r)) {
+        if (freshness.lagging(r)) {
             return Optional.of(Refusal.temporary("Version plus récente de l'accord avec " + name
                     + " annoncée par l'annuaire, pas encore reçue"));
         }
-        if (lagging(f.partner(), f.entry())) {
+        if (freshness.lagging(f.partner(), f.entry())) {
             return Optional.of(Refusal.temporary("Entrée plus récente de la box « " + f.entry().displayName()
                     + " » annoncée par l'annuaire de " + name + ", pas encore reçue"));
         }
@@ -670,11 +533,11 @@ public final class LocalDirectory {
         }
         // L'accord (révocation, périmètre, relais) est publié par notre annuaire : figé, il pourrait cacher la
         // révocation de l'accord, même si l'annuaire du partenaire, lui, reste frais.
-        Optional<String> own = stale(localOwner(), "de l'organisation");
+        Optional<String> own = freshness.stale(freshness.localOwner(), "de l'organisation");
         if (own.isPresent()) {
             return own.map(Refusal::temporary);
         }
-        return stale(f.partner(), "de " + name).map(Refusal::temporary);
+        return freshness.stale(f.partner(), "de " + name).map(Refusal::temporary);
     }
 
     /** Reconnaissances vérifiées, tous états confondus. */
