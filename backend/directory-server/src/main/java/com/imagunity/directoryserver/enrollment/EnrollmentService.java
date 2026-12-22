@@ -95,7 +95,7 @@ public class EnrollmentService {
             throw new ConflictException("Demande de la box " + request.boxId()
                     + " refusée par le responsable");
         }
-        if (!store.exists(request.boxId()) && store.count() >= MAX_PENDING) {
+        if (!store.exists(request.boxId()) && store.pending() >= MAX_PENDING) {
             throw new TooManyException("Trop de demandes d'enrôlement en attente (" + MAX_PENDING + ")");
         }
         boolean known = store.exists(request.boxId());

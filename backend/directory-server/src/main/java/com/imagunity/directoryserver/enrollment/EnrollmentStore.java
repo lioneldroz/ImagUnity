@@ -41,9 +41,10 @@ public class EnrollmentStore {
                 .param(boxId).query(Integer.class).single() > 0;
     }
 
-    /** Refuse la demande de cette box : elle n'est plus listée ; faux s'il n'y en avait pas. */
+    /** Refuse la demande de cette box : elle n'est plus listée, et son contenu est effacé ; faux s'il n'y en avait pas. */
     boolean refuse(UUID boxId, Instant at) {
-        return jdbc.sql("UPDATE enrollment_request SET refused_at = ? WHERE box_id = ? AND refused_at IS NULL")
+        return jdbc.sql("UPDATE enrollment_request SET refused_at = ?, submission = '' WHERE box_id = ? "
+                        + "AND refused_at IS NULL")
                 .params(utc(at), boxId).update() > 0;
     }
 
@@ -52,8 +53,9 @@ public class EnrollmentStore {
                 .query(Integer.class).single() > 0;
     }
 
-    int count() {
-        return jdbc.sql("SELECT COUNT(*) FROM enrollment_request").query(Integer.class).single();
+    /** Nombre de demandes en attente, sans celles que le responsable a refusées. */
+    int pending() {
+        return jdbc.sql("SELECT COUNT(*) FROM enrollment_request WHERE refused_at IS NULL").query(Integer.class).single();
     }
 
     /** Demandes en attente, de la plus récente à la plus ancienne. */
