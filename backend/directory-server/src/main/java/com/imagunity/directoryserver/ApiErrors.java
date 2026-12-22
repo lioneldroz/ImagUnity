@@ -1,5 +1,9 @@
 package com.imagunity.directoryserver;
 
+import com.imagunity.directoryserver.common.ConflictException;
+import com.imagunity.directoryserver.common.InvalidDocumentException;
+import com.imagunity.directoryserver.enrollment.EnrollmentService;
+import com.imagunity.directoryserver.events.DirectoryEvents;
 import java.util.NoSuchElementException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;

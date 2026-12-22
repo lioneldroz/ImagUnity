@@ -8,6 +8,12 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directoryserver.common.ConflictException;
+import com.imagunity.directoryserver.configuration.ConfigurationService;
+import com.imagunity.directoryserver.configuration.ConfigurationStore;
+import com.imagunity.directoryserver.entries.EntryStore;
+import com.imagunity.directoryserver.entries.PublicationService;
+import com.imagunity.directoryserver.entries.PublishedBoxes;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -137,7 +143,7 @@ class DirectoryServerTest {
         // Seconde publication du même numéro, dont la lecture du plus haut numéro a précédé l'écriture de la première.
         EntryStore late = new EntryStore(dataSource) {
             @Override
-            java.util.OptionalLong highestSerial(UUID boxId) {
+            public java.util.OptionalLong highestSerial(UUID boxId) {
                 return java.util.OptionalLong.empty();
             }
         };
@@ -158,7 +164,7 @@ class DirectoryServerTest {
         // Seconde publication du même numéro, dont la lecture du plus haut numéro a précédé l'écriture de la première.
         ConfigurationStore late = new ConfigurationStore(dataSource) {
             @Override
-            java.util.OptionalLong highestSequence() {
+            public java.util.OptionalLong highestSequence() {
                 return java.util.OptionalLong.empty();
             }
         };
