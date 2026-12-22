@@ -1,10 +1,11 @@
 package com.imagunity.relay;
 
+import static com.imagunity.relay.Times.instant;
+import static com.imagunity.relay.Times.utc;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -134,7 +135,7 @@ public final class QueueStore {
                         + "AND expires_at > ? ORDER BY received_at, message_id LIMIT ?")
                 .params(recvId, utc(now), limit)
                 .query((rs, row) -> new Message(rs.getString("message_id"), rs.getBytes("content"),
-                        rs.getObject("received_at", OffsetDateTime.class).toInstant()))
+                        instant(rs, "received_at")))
                 .list();
     }
 
@@ -148,12 +149,8 @@ public final class QueueStore {
         return jdbc.sql("DELETE FROM queue_message WHERE expires_at < ?").param(utc(now)).update();
     }
 
-    private static OffsetDateTime utc(Instant instant) {
-        return instant.atOffset(ZoneOffset.UTC);
-    }
-
     private static Queue queue(ResultSet rs, int row) throws SQLException {
         return new Queue(rs.getString("recv_id"), rs.getString("send_id"), rs.getObject("box_id", UUID.class),
-                rs.getString("queue_key"), rs.getObject("created_at", OffsetDateTime.class).toInstant());
+                rs.getString("queue_key"), instant(rs, "created_at"));
     }
 }

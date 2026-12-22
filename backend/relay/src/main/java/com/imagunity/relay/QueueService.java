@@ -1,8 +1,8 @@
 package com.imagunity.relay;
 
 import com.imagunity.protocol.Codec;
+import java.io.IOException;
 import java.lang.System.Logger.Level;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -63,7 +63,7 @@ public final class QueueService {
     private final QueueStore store;
     private final RelayProperties properties;
     private final Clock clock;
-    private final SecureRandom random = new SecureRandom();
+    private final LongPoll polling;
 
     private final Function<UUID, List<String>> publishedAddresses;
 
@@ -76,6 +76,7 @@ public final class QueueService {
         this.store = store;
         this.properties = properties;
         this.clock = clock;
+        this.polling = new LongPoll(clock, properties.maxWait());
         this.publishedAddresses = publishedAddresses;
     }
 
@@ -96,8 +97,8 @@ public final class QueueService {
         if (store.countOf(boxId) >= properties.maxQueuesPerBox()) {
             throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Nombre maximal de files de cette box atteint");
         }
-        String sendId = request.sendId() == null ? id(32) : reserved(boxId, request.sendId());
-        Ids ids = new Ids(sendId, id(32));
+        String sendId = request.sendId() == null ? OpaqueIds.capability() : reserved(boxId, request.sendId());
+        Ids ids = new Ids(sendId, OpaqueIds.capability());
         store.create(new QueueStore.Queue(ids.recvId(), ids.sendId(), boxId, request.queueKey(), clock.instant()));
         return ids;
     }
@@ -145,23 +146,16 @@ public final class QueueService {
                     "Trop de messages en attente de cette box pour ce destinataire");
         }
         Instant now = clock.instant();
-        String messageId = id(16);
+        String messageId = OpaqueIds.message();
         store.deposit(queue.recvId(), messageId, senderBox, envelope, now, now.plus(properties.defaultTtl()));
         return new Deposited(messageId);
     }
 
     /** Messages en attente ; attend au plus {@code wait} (plafonné) s'il n'y en a aucun. */
-    public List<Delivered> receive(QueueStore.Queue queue, Duration wait) throws InterruptedException {
-        Duration bounded = wait.compareTo(properties.maxWait()) > 0 ? properties.maxWait() : wait;
-        Instant deadline = clock.instant().plus(bounded);
-        while (true) {
-            List<QueueStore.Message> messages = store.messages(queue.recvId(), clock.instant(), BATCH);
-            if (!messages.isEmpty() || !clock.instant().isBefore(deadline)) {
-                return messages.stream().map(m -> new Delivered(m.messageId(), m.receivedAt(),
-                        Codec.base64Url(m.content()))).toList();
-            }
-            Thread.sleep(200);
-        }
+    public List<Delivered> receive(QueueStore.Queue queue, Duration wait) throws InterruptedException, IOException {
+        return polling.await(wait, () -> Optional.of(store.messages(queue.recvId(), clock.instant(), BATCH))
+                .filter(messages -> !messages.isEmpty())).orElse(List.of()).stream()
+                .map(m -> new Delivered(m.messageId(), m.receivedAt(), Codec.base64Url(m.content()))).toList();
     }
 
     public void ack(QueueStore.Queue queue, String messageId) {
@@ -171,7 +165,7 @@ public final class QueueService {
     }
 
     public Ids rotate(QueueStore.Queue queue) {
-        Ids ids = new Ids(id(32), id(32));
+        Ids ids = new Ids(OpaqueIds.capability(), OpaqueIds.capability());
         if (!store.rotate(queue, ids.recvId(), ids.sendId())) {
             throw new RelayException(HttpStatus.NOT_FOUND, "File inconnue");
         }
@@ -184,11 +178,5 @@ public final class QueueService {
             LOG.log(Level.INFO, "{0} message(s) expiré(s) supprimé(s)", purged);
         }
         return purged;
-    }
-
-    private String id(int bytes) {
-        byte[] value = new byte[bytes];
-        random.nextBytes(value);
-        return Codec.base64Url(value);
     }
 }

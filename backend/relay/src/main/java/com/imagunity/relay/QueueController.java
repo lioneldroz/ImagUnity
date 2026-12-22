@@ -61,7 +61,7 @@ public class QueueController {
     public ResponseEntity<List<QueueService.Delivered>> receive(@PathVariable String recvId,
                                                                 @RequestParam(defaultValue = "0") int wait,
                                                                 HttpServletRequest request)
-            throws InterruptedException {
+            throws InterruptedException, IOException {
         QueueStore.Queue queue = queues.byRecvId(recvId);
         auth.capability(request, Requests.EMPTY, recvId, queue.queueKey());
         List<QueueService.Delivered> messages = queues.receive(queue, Duration.ofSeconds(Math.max(0, wait)));

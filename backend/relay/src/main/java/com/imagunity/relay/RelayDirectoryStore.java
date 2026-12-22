@@ -1,11 +1,12 @@
 package com.imagunity.relay;
 
+import static com.imagunity.relay.Times.utc;
+
 import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -64,7 +65,7 @@ public final class RelayDirectoryStore implements SerialMemory, EntryCache {
 
     @Override
     public void save(UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
-        OffsetDateTime at = fetchedAt.atOffset(ZoneOffset.UTC);
+        OffsetDateTime at = utc(fetchedAt);
         // Une instance en retard ne remplace jamais une entrée par une émission plus ancienne.
         transactions.executeWithoutResult(status -> {
             if (jdbc.sql("INSERT INTO directory_entry (box_id, serial, document, fetched_at) VALUES (?, ?, ?, ?) "

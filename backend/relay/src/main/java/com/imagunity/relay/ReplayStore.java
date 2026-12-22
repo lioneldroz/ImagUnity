@@ -1,11 +1,12 @@
 package com.imagunity.relay;
 
+import static com.imagunity.relay.Times.utc;
+
 import com.imagunity.protocol.ReplayGuard;
 import com.imagunity.protocol.SignedRequest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import javax.sql.DataSource;
 import org.springframework.dao.DuplicateKeyException;
@@ -48,7 +49,7 @@ public final class ReplayStore {
         Instant expires = Instant.ofEpochSecond(Math.max(now, request.timestamp()) + window.toSeconds());
         try {
             jdbc.sql("INSERT INTO request_seen (request_id, expires_at) VALUES (?, ?)")
-                    .params(request.requestId(), expires.atOffset(ZoneOffset.UTC)).update();
+                    .params(request.requestId(), utc(expires)).update();
             return Optional.empty();
         } catch (DuplicateKeyException e) {
             return Optional.of("requête rejouée");
@@ -70,6 +71,6 @@ public final class ReplayStore {
     /** Oublie les identifiants sortis de la fenêtre. */
     public int purge() {
         return jdbc.sql("DELETE FROM request_seen WHERE expires_at < ?")
-                .param(clock.instant().atOffset(ZoneOffset.UTC)).update();
+                .param(utc(clock.instant())).update();
     }
 }

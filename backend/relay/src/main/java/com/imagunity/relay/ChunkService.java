@@ -1,16 +1,15 @@
 package com.imagunity.relay;
 
 import com.imagunity.protocol.ChunkLayout;
-import com.imagunity.protocol.Codec;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.nio.file.Files;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -55,13 +54,14 @@ public final class ChunkService {
     private final ChunkContents files;
     private final RelayProperties properties;
     private final Clock clock;
-    private final SecureRandom random = new SecureRandom();
+    private final LongPoll polling;
 
     public ChunkService(ChunkStore store, ChunkContents files, RelayProperties properties, Clock clock) {
         this.store = store;
         this.files = files;
         this.properties = properties;
         this.clock = clock;
+        this.polling = new LongPoll(clock, properties.maxWait());
     }
 
     public Created create(UUID boxId, CreateRequest request) throws IOException {
@@ -93,10 +93,10 @@ public final class ChunkService {
             ttl = properties.maxTtl();
         }
         Instant now = clock.instant();
-        String senderId = id();
+        String senderId = OpaqueIds.capability();
         List<ChunkStore.Recipient> recipients = new ArrayList<>();
         for (String key : keys) {
-            recipients.add(new ChunkStore.Recipient(id(), senderId, key, false));
+            recipients.add(new ChunkStore.Recipient(OpaqueIds.capability(), senderId, key, false));
         }
         store.create(new ChunkStore.Chunk(senderId, boxId, request.senderKey(), request.size(), request.digest(),
                 false, now, now.plus(ttl)), recipients);
@@ -145,18 +145,10 @@ public final class ChunkService {
      */
     public Resource download(ChunkStore.Recipient recipient, Duration wait)
             throws InterruptedException, IOException {
-        Duration bounded = wait.compareTo(properties.maxWait()) > 0 ? properties.maxWait() : wait;
-        Instant deadline = clock.instant().plus(bounded);
-        while (true) {
-            ChunkStore.Chunk chunk = chunk(recipient.senderId());
-            if (chunk.uploaded()) {
-                return files.open(chunk.senderId(), chunk.size());
-            }
-            if (!clock.instant().isBefore(deadline)) {
-                throw new RelayException(HttpStatus.TOO_EARLY, "Morceau pas encore téléversé", RETRY_DOWNLOAD);
-            }
-            Thread.sleep(200);
-        }
+        ChunkStore.Chunk chunk = polling.await(wait, () -> Optional.of(chunk(recipient.senderId()))
+                .filter(ChunkStore.Chunk::uploaded)).orElseThrow(() -> new RelayException(HttpStatus.TOO_EARLY,
+                "Morceau pas encore téléversé", RETRY_DOWNLOAD));
+        return files.open(chunk.senderId(), chunk.size());
     }
 
     /** Acquitte un retrait ; le morceau est supprimé quand tous ses destinataires l'ont acquitté. */
@@ -202,11 +194,5 @@ public final class ChunkService {
             LOG.log(Level.INFO, "{0} morceau(x) expiré(s) supprimé(s)", expired.size());
         }
         return expired.size();
-    }
-
-    private String id() {
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        return Codec.base64Url(bytes);
     }
 }

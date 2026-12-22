@@ -1,10 +1,11 @@
 package com.imagunity.relay;
 
+import static com.imagunity.relay.Times.instant;
+import static com.imagunity.relay.Times.utc;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -114,15 +115,11 @@ public final class ChunkStore {
                 .params(utc(now), utc(incompleteBefore)).query(String.class).list();
     }
 
-    private static OffsetDateTime utc(Instant instant) {
-        return instant.atOffset(ZoneOffset.UTC);
-    }
-
     private static Chunk chunk(ResultSet rs, int row) throws SQLException {
         return new Chunk(rs.getString("sender_id"), rs.getObject("box_id", UUID.class), rs.getString("sender_key"),
                 rs.getInt("size"), rs.getString("digest"), rs.getBoolean("uploaded"),
-                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                rs.getObject("expires_at", OffsetDateTime.class).toInstant());
+                instant(rs, "created_at"),
+                instant(rs, "expires_at"));
     }
 
     private static Recipient recipient(ResultSet rs, int row) throws SQLException {

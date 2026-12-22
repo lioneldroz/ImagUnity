@@ -1,8 +1,9 @@
 package com.imagunity.relay;
 
+import static com.imagunity.relay.Times.utc;
+
 import java.time.Clock;
 import java.time.Duration;
-import java.time.ZoneOffset;
 import javax.sql.DataSource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -31,7 +32,7 @@ public final class RelayLease {
 
     /** Prend ou renouvelle le bail {@code name} ; faux s'il est détenu par une autre instance. */
     public boolean acquire(String name, Duration duration) {
-        var now = clock.instant().atOffset(ZoneOffset.UTC);
+        var now = utc(clock.instant());
         var until = now.plus(duration);
         if (jdbc.sql("UPDATE relay_lease SET holder = ?, until = ? WHERE name = ? AND (holder = ? OR until < ?)")
                 .params(holder, until, name, holder, now).update() == 1) {
