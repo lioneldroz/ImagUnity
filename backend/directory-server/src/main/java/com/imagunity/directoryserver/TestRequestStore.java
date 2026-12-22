@@ -1,9 +1,9 @@
 package com.imagunity.directoryserver;
 
+import static com.imagunity.directoryserver.Times.utc;
+
 import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -30,9 +30,5 @@ public class TestRequestStore {
     Optional<SignedDocument> find(UUID boxId) {
         return jdbc.sql("SELECT document FROM test_request WHERE box_id = ?").param(boxId).query(String.class)
                 .optional().map(SignedDocument::fromJson);
-    }
-
-    private static OffsetDateTime utc(Instant instant) {
-        return instant.atOffset(ZoneOffset.UTC);
     }
 }

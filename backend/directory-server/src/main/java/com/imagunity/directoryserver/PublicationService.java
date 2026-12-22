@@ -24,7 +24,8 @@ public class PublicationService {
     private static final Logger LOG = LoggerFactory.getLogger(PublicationService.class);
 
     private final EntryStore store;
-    private final EntryVerifier verifier;
+    private final String organization;
+    private final HybridPublicKey organizationKey;
     private final Clock clock;
     private final Consumer<UUID> published;
 
@@ -36,8 +37,8 @@ public class PublicationService {
     public PublicationService(EntryStore store, String organization, HybridPublicKey organizationKey, Clock clock,
                               Consumer<UUID> published) {
         this.store = store;
-        // Le contrôle des numéros se fait ici, contre la base : la mémoire du vérificateur reste vide.
-        this.verifier = new EntryVerifier(organization, organizationKey, noMemory(), clock);
+        this.organization = organization;
+        this.organizationKey = organizationKey;
         this.clock = clock;
         this.published = published;
     }
@@ -49,7 +50,9 @@ public class PublicationService {
     public Outcome publish(SignedDocument document) {
         BoxEntry entry;
         try {
-            entry = verifier.verify(document).entry();
+            // Sans mémoire des numéros : ils sont contrôlés contre la base.
+            entry = new EntryVerifier(organization, organizationKey, SerialMemory.inMemory(), clock).verify(document)
+                    .entry();
         } catch (DirectoryException e) {
             throw new InvalidDocumentException(e.getMessage());
         }
@@ -79,19 +82,5 @@ public class PublicationService {
         LOG.info("Entrée publiée : box {} « {} », n° {}{}", entry.boxId(), entry.displayName(), entry.serial(),
                 entry.revoked() ? " (révocation)" : "");
         return Outcome.PUBLISHED;
-    }
-
-    private static SerialMemory noMemory() {
-        return new SerialMemory() {
-            @Override
-            public OptionalLong highest(UUID boxId) {
-                return OptionalLong.empty();
-            }
-
-            @Override
-            public void record(UUID boxId, long serial) {
-                // contrôlé contre la base
-            }
-        };
     }
 }

@@ -68,7 +68,10 @@ class RestrictedReadApiTest {
     @Autowired
     private Environment environment;
     @Autowired
-    private RecognitionStore store;
+    private RecognitionStore agreements;
+
+    @Autowired
+    private PartnerStore store;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -190,7 +193,7 @@ class RestrictedReadApiTest {
         SignedDocument entryB = B.enroll(EnrollmentRequest.create(HybridKeyPair.generate(), UUID.randomUUID(), "Nord",
                 Map.of(), Instant.now()), Instant.now(), Duration.ofDays(90), 1);
         List<List<SignedDocument>> served = new java.util.ArrayList<>(List.of(List.of(entryB)));
-        RecognitionService recognitions = new RecognitionService(store, A.id(), A_KEYS.publicKey(),
+        RecognitionService recognitions = new RecognitionService(agreements, A.id(), A_KEYS.publicKey(),
                 Clock.systemUTC());
         PartnerReader federation = new PartnerReader(store, recognitions, new FakePartnerDirectories(
                 uri -> served.getFirst(), uri -> Optional.of(proofB)), Clock.systemUTC());

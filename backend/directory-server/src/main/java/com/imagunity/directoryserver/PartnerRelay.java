@@ -21,11 +21,11 @@ public class PartnerRelay {
     public record Entries(String organization, List<SignedDocument> entries, long cursor) {
     }
 
-    private final RecognitionStore store;
+    private final PartnerStore store;
     private final RecognitionService recognitions;
     private final Clock clock;
 
-    public PartnerRelay(RecognitionStore store, RecognitionService recognitions, Clock clock) {
+    public PartnerRelay(PartnerStore store, RecognitionService recognitions, Clock clock) {
         this.store = store;
         this.recognitions = recognitions;
         this.clock = clock;
@@ -39,8 +39,8 @@ public class PartnerRelay {
     public Entries entries(String partner, long since) {
         Recognition r = recognitions.active(partner).orElseThrow(() -> new NoSuchElementException(
                 "Aucun accord actif avec cette organisation"));
-        long cursor = store.partnerCursor(partner);
-        return new Entries(r.partner().organization(), store.partnerEntriesSince(partner, since), cursor);
+        long cursor = store.cursor(partner);
+        return new Entries(r.partner().organization(), store.entriesSince(partner, since), cursor);
     }
 
     /**
@@ -53,7 +53,7 @@ public class PartnerRelay {
             return Optional.empty();
         }
         Recognition.Partner p = r.get().partner();
-        return store.partnerFreshness(partner).flatMap(f -> {
+        return store.freshness(partner).flatMap(f -> {
             try {
                 f.verify(p.organization(), p.publicKey(), clock.instant());
                 FreshnessDelegation d = f.delegationContent();
@@ -70,8 +70,9 @@ public class PartnerRelay {
      * @throws NoSuchElementException si aucun accord actif ne le reconnaît, ou si aucune preuve n'a été relayée
      */
     public Freshness freshness(String partner) {
-        recognitions.active(partner).orElseThrow(() -> new NoSuchElementException("Aucun accord actif avec cette organisation"));
-        return store.partnerFreshness(partner).orElseThrow(() -> new NoSuchElementException(
+        recognitions.active(partner).orElseThrow(() -> new NoSuchElementException(
+                "Aucun accord actif avec cette organisation"));
+        return store.freshness(partner).orElseThrow(() -> new NoSuchElementException(
                 "Aucune preuve de fraîcheur relayée pour cette organisation"));
     }
 }

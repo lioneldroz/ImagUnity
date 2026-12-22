@@ -1,10 +1,12 @@
 package com.imagunity.directoryserver;
 
+import static com.imagunity.directoryserver.Times.instant;
+import static com.imagunity.directoryserver.Times.utc;
+
 import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -45,11 +47,6 @@ public class ConfigurationStore {
                 .stream().map(SignedDocument::fromJson).toList();
     }
 
-    /** Enregistre un compte rendu s'il est plus récent que le dernier reçu de cette box. */
-    boolean saveReport(ConfigurationReport report, Instant receivedAt) {
-        return saveReport(report, null, receivedAt);
-    }
-
     /** Enregistre un compte rendu et son document signé, s'il est plus récent que le dernier reçu de cette box. */
     boolean saveReport(ConfigurationReport report, SignedDocument document, Instant receivedAt) {
         Optional<OffsetDateTime> last = jdbc.sql("SELECT reported_at FROM configuration_report WHERE box_id = ?")
@@ -83,13 +80,5 @@ public class ConfigurationStore {
 
     /** Compte rendu enregistré. */
     record Report(UUID boxId, long applied, Instant appliedAt, long refused, String refusal, Instant reportedAt) {
-    }
-
-    private static OffsetDateTime utc(Instant instant) {
-        return instant.atOffset(ZoneOffset.UTC);
-    }
-
-    private static Instant instant(OffsetDateTime time) {
-        return time == null ? null : time.toInstant();
     }
 }

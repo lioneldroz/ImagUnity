@@ -21,12 +21,12 @@ public class PartnerReader {
 
     private static final Logger LOG = LoggerFactory.getLogger(PartnerReader.class);
 
-    private final RecognitionStore store;
+    private final PartnerStore store;
     private final RecognitionService recognitions;
     private final PartnerDirectories directories;
     private final Clock clock;
 
-    public PartnerReader(RecognitionStore store, RecognitionService recognitions, PartnerDirectories directories,
+    public PartnerReader(PartnerStore store, RecognitionService recognitions, PartnerDirectories directories,
                          Clock clock) {
         this.store = store;
         this.recognitions = recognitions;
@@ -47,10 +47,10 @@ public class PartnerReader {
             directories.freshness(URI.create(p.directory())).ifPresent(f -> {
                 FreshnessProof proof = f.verify(p.organization(), p.publicKey(),
                         clock.instant());
-                if (store.partnerFreshness(p.fingerprint()).filter(f::replacedBy).isPresent()) {
+                if (store.freshness(p.fingerprint()).filter(f::replacedBy).isPresent()) {
                     throw new DirectoryException("signée par une clé déléguée depuis remplacée");
                 }
-                store.savePartnerFreshness(p.fingerprint(), f, proof.issuedAt(), clock.instant());
+                store.saveFreshness(p.fingerprint(), f, proof.issuedAt(), clock.instant());
             });
         } catch (DirectoryException e) {
             LOG.warn("Preuve de fraîcheur de « {} » écartée : {}", p.organization(), e.getMessage());
@@ -68,7 +68,7 @@ public class PartnerReader {
         for (SignedDocument document : documents) {
             try {
                 BoxEntry entry = entries.verify(document).entry();
-                if (store.savePartnerEntry(p.fingerprint(), entry.boxId(), entry.serial(), document,
+                if (store.saveEntry(p.fingerprint(), entry.boxId(), entry.serial(), document,
                         clock.instant())) {
                     relayed++;
                 }

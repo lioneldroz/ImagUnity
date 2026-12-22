@@ -1,10 +1,10 @@
 package com.imagunity.directoryserver;
 
+import static com.imagunity.directoryserver.Times.utc;
+
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -83,9 +83,5 @@ public class EntryStore {
     List<SignedDocument> history(UUID boxId) {
         return jdbc.sql("SELECT document FROM box_entry WHERE box_id = ? ORDER BY serial").param(boxId)
                 .query(String.class).list().stream().map(SignedDocument::fromJson).toList();
-    }
-
-    private static OffsetDateTime utc(Instant instant) {
-        return instant.atOffset(ZoneOffset.UTC);
     }
 }

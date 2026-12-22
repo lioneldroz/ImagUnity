@@ -81,12 +81,12 @@ class DirectoryConfiguration {
     }
 
     @Bean
-    PartnerRelay partnerRelay(RecognitionStore store, RecognitionService recognitions, Clock clock) {
+    PartnerRelay partnerRelay(PartnerStore store, RecognitionService recognitions, Clock clock) {
         return new PartnerRelay(store, recognitions, clock);
     }
 
     @Bean
-    PartnerReader partnerReader(RecognitionStore store, RecognitionService recognitions, Clock clock,
+    PartnerReader partnerReader(PartnerStore store, RecognitionService recognitions, Clock clock,
                                 KeyFiles.OrganizationPublicKey key, DirectoryServerProperties properties)
             throws IOException {
         // Lectures des annuaires partenaires signées par la clé de fraîcheur : elles y passent la lecture réservée.

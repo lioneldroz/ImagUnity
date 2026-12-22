@@ -71,7 +71,10 @@ class FederationApiTest {
     private PartnerReader federation;
 
     @Autowired
-    private RecognitionStore store;
+    private RecognitionStore agreements;
+
+    @Autowired
+    private PartnerStore store;
 
     @Autowired
     private javax.sql.DataSource database;
@@ -181,7 +184,7 @@ class FederationApiTest {
     void anUnreachablePartnerDirectoryIsOnlyLogged() {
         UUID nord = UUID.randomUUID();
         int[] calls = {0};
-        RecognitionService recognitions = new RecognitionService(store, A.id(), A.publicKey(), Clock.systemUTC());
+        RecognitionService recognitions = new RecognitionService(agreements, A.id(), A.publicKey(), Clock.systemUTC());
         PartnerReader service = new PartnerReader(store, recognitions, uri -> {
             calls[0]++;
             if (uri.getHost().equals("panne.example")) {
@@ -196,7 +199,7 @@ class FederationApiTest {
                 Duration.ofDays(1)));
         service.refresh();
         assertThat(calls[0]).isGreaterThanOrEqualTo(1);
-        assertThat(store.partnerEntries(other.publicKey().fingerprint())).isEmpty();
+        assertThat(store.entries(other.publicKey().fingerprint())).isEmpty();
     }
 
     @Test
@@ -218,17 +221,16 @@ class FederationApiTest {
         });
         server.start();
         boolean[] down = {true};
-        RecognitionStore failing = new RecognitionStore(database) {
+        PartnerStore failing = new PartnerStore(database) {
             @Override
-            boolean savePartnerEntry(String partner, UUID boxId, long serial, SignedDocument document,
-                                     Instant fetchedAt) {
+            boolean saveEntry(String partner, UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
                 if (down[0] && boxId.equals(box)) {
                     throw new IllegalStateException("base indisponible");
                 }
-                return super.savePartnerEntry(partner, boxId, serial, document, fetchedAt);
+                return super.saveEntry(partner, boxId, serial, document, fetchedAt);
             }
         };
-        RecognitionService recognitions = new RecognitionService(store, A.id(), A.publicKey(), Clock.systemUTC());
+        RecognitionService recognitions = new RecognitionService(agreements, A.id(), A.publicKey(), Clock.systemUTC());
         PartnerReader service = new PartnerReader(failing, recognitions, PartnerDirectories.http(null),
                 Clock.systemUTC());
         try {
@@ -238,7 +240,7 @@ class FederationApiTest {
             assertThatThrownBy(service::refresh).hasMessageContaining("base indisponible");
             down[0] = false;
             service.refresh();
-            assertThat(store.partnerEntries(other.publicKey().fingerprint())).as("relue dès l'intervalle suivant")
+            assertThat(store.entries(other.publicKey().fingerprint())).as("relue dès l'intervalle suivant")
                     .containsExactly(entry);
         } finally {
             server.stop(0);

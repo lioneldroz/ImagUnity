@@ -1,24 +1,21 @@
 package com.imagunity.directoryserver;
 
-import com.imagunity.directory.Freshness;
+import static com.imagunity.directoryserver.Times.utc;
+
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.TreeMap;
-import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Reconnaissances publiées (historique compris ; la courante est celle de numéro le plus haut pour chaque partenaire)
- * et entrées des partenaires relayées.
+ * Reconnaissances publiées, historique compris ; la courante est celle de numéro le plus haut pour chaque partenaire.
  */
 @Repository
 public class RecognitionStore {
@@ -62,65 +59,5 @@ public class RecognitionStore {
         jdbc.sql("SELECT partner_fingerprint, MAX(serial) AS serial FROM recognition GROUP BY partner_fingerprint")
                 .query((rs, n) -> serials.put(rs.getString("partner_fingerprint"), rs.getLong("serial"))).list();
         return serials;
-    }
-
-    /** Retient la preuve de fraîcheur relayée d'un partenaire, si elle est plus récente que la précédente. */
-    void savePartnerFreshness(String partner, Freshness freshness, Instant issuedAt,
-                              Instant fetchedAt) {
-        Optional<OffsetDateTime> stored = jdbc.sql("SELECT issued_at FROM partner_freshness WHERE partner_fingerprint = ?")
-                .param(partner).query(OffsetDateTime.class).optional();
-        if (stored.isEmpty()) {
-            jdbc.sql("INSERT INTO partner_freshness (partner_fingerprint, freshness, issued_at, fetched_at) "
-                    + "VALUES (?, ?, ?, ?)").params(partner, freshness.toJson(), utc(issuedAt), utc(fetchedAt)).update();
-        } else if (stored.get().toInstant().isBefore(issuedAt)) {
-            jdbc.sql("UPDATE partner_freshness SET freshness = ?, issued_at = ?, fetched_at = ? WHERE "
-                    + "partner_fingerprint = ?").params(freshness.toJson(), utc(issuedAt), utc(fetchedAt), partner)
-                    .update();
-        }
-    }
-
-    Optional<Freshness> partnerFreshness(String partner) {
-        return jdbc.sql("SELECT freshness FROM partner_freshness WHERE partner_fingerprint = ?").param(partner)
-                .query(String.class).optional().map(Freshness::fromJson);
-    }
-
-    /** Retient l'entrée relayée d'une box de partenaire, si elle est plus récente que celle déjà gardée. */
-    boolean savePartnerEntry(String partner, UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
-        Optional<Long> stored = jdbc.sql("SELECT serial FROM partner_entry WHERE partner_fingerprint = ? AND box_id = ?")
-                .params(partner, boxId).query(Long.class).optional();
-        if (stored.isEmpty()) {
-            jdbc.sql("INSERT INTO partner_entry (partner_fingerprint, box_id, serial, document, fetched_at, seq) "
-                    + "VALUES (?, ?, ?, ?, ?, nextval('directory_seq'))").params(partner, boxId, serial, document.toJson(), utc(fetchedAt))
-                    .update();
-            return true;
-        }
-        if (serial <= stored.get()) {
-            return false;
-        }
-        jdbc.sql("UPDATE partner_entry SET serial = ?, document = ?, fetched_at = ?, seq = nextval('directory_seq') "
-                + "WHERE partner_fingerprint = ? "
-                + "AND box_id = ?").params(serial, document.toJson(), utc(fetchedAt), partner, boxId).update();
-        return true;
-    }
-
-    /** Curseur courant des entrées relayées d'un partenaire (0 sans entrée). */
-    long partnerCursor(String partner) {
-        return jdbc.sql("SELECT COALESCE(MAX(seq), 0) FROM partner_entry WHERE partner_fingerprint = ?")
-                .param(partner).query(Long.class).single();
-    }
-
-    /** Entrées relayées d'un partenaire. */
-    List<SignedDocument> partnerEntries(String partner) {
-        return partnerEntriesSince(partner, 0);
-    }
-
-    /** Entrées relayées d'un partenaire, reçues ou changées après le curseur {@code since}. */
-    List<SignedDocument> partnerEntriesSince(String partner, long since) {
-        return jdbc.sql("SELECT document FROM partner_entry WHERE partner_fingerprint = ? AND seq > ? ORDER BY box_id")
-                .params(partner, since).query(String.class).list().stream().map(SignedDocument::fromJson).toList();
-    }
-
-    private static OffsetDateTime utc(Instant instant) {
-        return instant.atOffset(ZoneOffset.UTC);
     }
 }

@@ -1,9 +1,10 @@
 package com.imagunity.directoryserver;
 
+import static com.imagunity.directoryserver.Times.utc;
+
 import com.imagunity.directory.EnrollmentSubmission;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -31,7 +32,7 @@ public class EnrollmentStore {
         jdbc.sql("INSERT INTO enrollment_request (box_id, display_name, fingerprint, code_id, submission, "
                         + "received_at) VALUES (?, ?, ?, ?, ?, ?)")
                 .params(boxId, displayName, fingerprint, submission.code(), submission.toJson(),
-                        at.atOffset(ZoneOffset.UTC)).update();
+                        utc(at)).update();
     }
 
     /** Vrai si le responsable a refusé la demande de cette box. */
@@ -43,7 +44,7 @@ public class EnrollmentStore {
     /** Refuse la demande de cette box : elle n'est plus listée ; faux s'il n'y en avait pas. */
     boolean refuse(UUID boxId, Instant at) {
         return jdbc.sql("UPDATE enrollment_request SET refused_at = ? WHERE box_id = ? AND refused_at IS NULL")
-                .params(at.atOffset(ZoneOffset.UTC), boxId).update() > 0;
+                .params(utc(at), boxId).update() > 0;
     }
 
     boolean exists(UUID boxId) {
@@ -72,6 +73,6 @@ public class EnrollmentStore {
     int purgeBefore(Instant pending, Instant refused) {
         return jdbc.sql("DELETE FROM enrollment_request WHERE (refused_at IS NULL AND received_at < ?) "
                         + "OR refused_at < ?")
-                .params(pending.atOffset(ZoneOffset.UTC), refused.atOffset(ZoneOffset.UTC)).update();
+                .params(utc(pending), utc(refused)).update();
     }
 }

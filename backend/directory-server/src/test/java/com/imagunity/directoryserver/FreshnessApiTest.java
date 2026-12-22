@@ -73,7 +73,10 @@ class FreshnessApiTest {
     @Autowired
     private EntryStore entries;
     @Autowired
-    private RecognitionStore store;
+    private RecognitionStore agreements;
+
+    @Autowired
+    private PartnerStore store;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -118,7 +121,7 @@ class FreshnessApiTest {
         Freshness proofB = new Freshness(B.delegateFreshness(freshB.publicKey(), Instant.now().minusSeconds(60),
                 Duration.ofDays(5), 1), FreshnessProof.sign(freshB, B.id(), Instant.now(), Map.of(), Map.of()));
         Freshness[] served = {proofB};
-        RecognitionService recognitions = new RecognitionService(store, A.id(), A_KEYS.publicKey(),
+        RecognitionService recognitions = new RecognitionService(agreements, A.id(), A_KEYS.publicKey(),
                 Clock.systemUTC());
         PartnerReader federation = new PartnerReader(store, recognitions, new FakePartnerDirectories(
                 uri -> List.of(), uri -> Optional.ofNullable(served[0])), Clock.systemUTC());
@@ -153,18 +156,18 @@ class FreshnessApiTest {
 
     @Test
     void withoutAKeyThereIsNoProofAndABadDelegationIsRefused() {
-        FreshnessService none = new FreshnessService(entries, store, A.id(), A_KEYS.publicKey(), null, null,
+        FreshnessService none = new FreshnessService(entries, agreements, A.id(), A_KEYS.publicKey(), null, null,
                 Duration.ofMinutes(10), Clock.systemUTC());
         assertThat(none.current()).isEmpty();
         SignedDocument foreign = B.delegateFreshness(FRESH.publicKey(), Instant.now(), Duration.ofDays(5), 1);
-        assertThatThrownBy(() -> new FreshnessService(entries, store, A.id(), A_KEYS.publicKey(), FRESH, foreign,
+        assertThatThrownBy(() -> new FreshnessService(entries, agreements, A.id(), A_KEYS.publicKey(), FRESH, foreign,
                 Duration.ofMinutes(10), Clock.systemUTC())).hasMessageContaining("inutilisable");
         SignedDocument otherKey = A.delegateFreshness(HybridKeyPair.generate().publicKey(), Instant.now(),
                 Duration.ofDays(5), 1);
-        assertThatThrownBy(() -> new FreshnessService(entries, store, A.id(), A_KEYS.publicKey(), FRESH, otherKey,
+        assertThatThrownBy(() -> new FreshnessService(entries, agreements, A.id(), A_KEYS.publicKey(), FRESH, otherKey,
                 Duration.ofMinutes(10), Clock.systemUTC())).hasMessageContaining("clé déléguée");
         // Délégation longue : pas d'avertissement ; la preuve se re-signe après l'intervalle.
-        FreshnessService service = new FreshnessService(entries, store, A.id(), A_KEYS.publicKey(), FRESH,
+        FreshnessService service = new FreshnessService(entries, agreements, A.id(), A_KEYS.publicKey(), FRESH,
                 A.delegateFreshness(FRESH.publicKey(), Instant.now().minusSeconds(5), Duration.ofDays(30), 2),
                 Duration.ZERO, Clock.systemUTC());
         assertThat(service.current()).isPresent();
