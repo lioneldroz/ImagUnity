@@ -18,11 +18,14 @@ import com.imagunity.transport.TransportEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -220,7 +223,7 @@ class ReceiveOrchestratorTest {
         transport.downloads.clear();
         // Offre rejouée au redémarrage (arrêt avant le lancement du téléchargement) : relancé, même emplacement.
         orchestrator.onTransportEvent(new TransportEvent.FileOffered(SENDER, 1, name, part.size()));
-        assertThat(transport.downloads).containsExactly(java.util.Map.entry(1L, target));
+        assertThat(transport.downloads).containsExactly(Map.entry(1L, target));
         assertThat(inbound.files).hasSize(1);
 
         transport.downloads.clear();
@@ -239,7 +242,7 @@ class ReceiveOrchestratorTest {
         download(first, parts.get(0)); // paquet 1 restitué
         // Arrêt juste après la restitution : la copie du paquet 1 est restée « reçue » sur le disque.
         InboundFile consumed = inbound.files.get(first);
-        Files.copy(parts.get(0).file(), consumed.file(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(parts.get(0).file(), consumed.file(), StandardCopyOption.REPLACE_EXISTING);
         inbound.saveFile(consumed.with(InboundFile.State.DOWNLOADED, clock.instant()));
 
         download(offer(parts.get(1)), parts.get(1));
@@ -727,7 +730,7 @@ class ReceiveOrchestratorTest {
     void refusedPartnerIsNeitherDownloadedNorAnnounced() throws IOException {
         orchestrator = new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(1L << 30),
                 (s, i) -> restored.add(i), dir.resolve("inbox"), 1L << 30, Runnable::run, clock,
-                new PeerSecurity(peer -> java.util.Optional.of("Partenaire « box-a » pas encore vérifié par l'annuaire"),
+                new PeerSecurity(peer -> Optional.of("Partenaire « box-a » pas encore vérifié par l'annuaire"),
                         null, PacketEncryption.none()));
         List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
 

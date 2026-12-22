@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -112,8 +113,8 @@ class PairingServiceTest {
 
     @Test
     void onlyTheExpectedBoxReceivesTheChosenName() {
-        java.util.UUID expected = java.util.UUID.randomUUID();
-        transport.authenticated.put(6L, java.util.UUID.randomUUID());
+        UUID expected = UUID.randomUUID();
+        transport.authenticated.put(6L, UUID.randomUUID());
         transport.authenticated.put(5L, expected);
         pairing.join("box-b", ADDRESS, expected);
 
@@ -126,7 +127,7 @@ class PairingServiceTest {
 
     @Test
     void aProvisionalContactOfTheExpectedBoxIsRenamed() {
-        java.util.UUID expected = java.util.UUID.randomUUID();
+        UUID expected = UUID.randomUUID();
         transport.authenticated.put(7L, expected);
         transport.emit(connected(7, "box-b")); // déjà connue comme contact provisoire
         pairing.join("box-b", ADDRESS, expected);
@@ -134,7 +135,7 @@ class PairingServiceTest {
         transport.emit(connected(7, "box-b"));
 
         assertThat(pairing.peers()).extracting(Peer::name).containsExactly("box-b");
-        transport.authenticated.put(8L, java.util.UUID.randomUUID());
+        transport.authenticated.put(8L, UUID.randomUUID());
         transport.emit(connected(8, "autre"));
         assertThat(peers.findByName("attente-8")).as("appairage consommé").isPresent();
     }

@@ -2,6 +2,7 @@ package com.imagunity.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,7 @@ class TransferMessagesTest {
     @Test
     void announcementCarriesItsIssueDate() {
         TransferAnnouncement announcement = new TransferAnnouncement(UUID.randomUUID(), "g", "2.25.1", List.of(),
-                java.time.Instant.parse("2026-11-11T12:00:00.123Z"));
+                Instant.parse("2026-11-11T12:00:00.123Z"));
 
         assertThat(messages.decodeAnnouncement(messages.encode(announcement))).contains(announcement);
         assertThat(messages.decodeAnnouncement(messages.encode(new TransferAnnouncement(UUID.randomUUID(), "g",

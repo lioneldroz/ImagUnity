@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Appairage des box par l'annuaire.
@@ -34,7 +35,7 @@ public final class PairingService {
      *
      * @param expectedBox box visée (d'après l'annuaire), ou {@code null} si le transport ne l'authentifie pas
      */
-    private record Pending(String name, Instant since, java.util.UUID expectedBox) {
+    private record Pending(String name, Instant since, UUID expectedBox) {
     }
 
     /** Préfixe des partenaires provisoires (connexion entrante pas encore vérifiée par l'annuaire). */
@@ -66,7 +67,7 @@ public final class PairingService {
      * Se connecte à la box {@code expectedBox} de l'annuaire, qui publie {@code address} : seule une connexion de cette
      * box, authentifiée par le transport, reçoit le nom choisi.
      */
-    public synchronized void join(String name, String address, java.util.UUID expectedBox) {
+    public synchronized void join(String name, String address, UUID expectedBox) {
         Peer.requireValidName(name);
         // Avant l'appel : la connexion peut être signalée avant son retour.
         pending = new Pending(name, clock.instant(), expectedBox);

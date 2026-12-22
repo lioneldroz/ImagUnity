@@ -28,7 +28,10 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -785,7 +788,7 @@ class SendOrchestratorTest {
         Transfer transfer = announcedTransfer();
         TransferAck ack = ack(transfer, TransferAck.Result.RESTORED, null);
 
-        receive(BOX_B, new TransferAck(java.util.UUID.randomUUID(), ack.packageGroupId(), ack.result(), 4,
+        receive(BOX_B, new TransferAck(UUID.randomUUID(), ack.packageGroupId(), ack.result(), 4,
                 ack.partsDigest(), null));
         receive(BOX_B, new TransferAck(null, ack.packageGroupId(), ack.result(), 4, ack.partsDigest(), null));
 
@@ -868,9 +871,9 @@ class SendOrchestratorTest {
 
     @Test
     void retryIsRefusedWhenNotPossible() throws IOException {
-        assertThat(orchestrator.retry(java.util.UUID.randomUUID(), null))
-                .failsWithin(java.time.Duration.ofSeconds(1)).withThrowableThat()
-                .withCauseInstanceOf(java.util.NoSuchElementException.class);
+        assertThat(orchestrator.retry(UUID.randomUUID(), null))
+                .failsWithin(Duration.ofSeconds(1)).withThrowableThat()
+                .withCauseInstanceOf(NoSuchElementException.class);
 
         Transfer announced = announcedTransfer();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> orchestrator.doRetry(announced.id(), null))
@@ -908,7 +911,7 @@ class SendOrchestratorTest {
     void refusedPartnerFailsTheTransfer() throws IOException {
         orchestrator = new SendOrchestrator(transfers, peers, new StudyPackager(PackagingConfig.defaults()), transport,
                 dir.resolve("outbox"), Runnable::run, clock,
-                new PeerSecurity(peer -> java.util.Optional.of("Box du partenaire « box-b » révoquée dans l'annuaire"),
+                new PeerSecurity(peer -> Optional.of("Box du partenaire « box-b » révoquée dans l'annuaire"),
                         null, PacketEncryption.none()));
 
         orchestrator.handleStudy(study("box-b", 1, 1));

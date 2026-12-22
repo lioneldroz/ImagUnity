@@ -7,13 +7,17 @@ import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferRepository;
 import com.imagunity.domain.transfer.TransferState;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Dépôts en mémoire, même contrat que les dépôts SQL. */
 final class InMemoryRepositories {
@@ -62,15 +66,15 @@ final class InMemoryRepositories {
                     .filter(t -> t.studyInstanceUid().equals(study) && t.calledAet().equals(calledAet)
                             && t.destination().equals(destination))
                     .filter(t -> !t.state().isTerminal())
-                    .sorted(java.util.Comparator.comparing(Transfer::createdAt).reversed())
+                    .sorted(Comparator.comparing(Transfer::createdAt).reversed())
                     .toList();
         }
 
-        public final Map<UUID, Map<String, String>> instances = new java.util.concurrent.ConcurrentHashMap<>();
+        public final Map<UUID, Map<String, String>> instances = new ConcurrentHashMap<>();
 
         @Override
         public void saveInstances(UUID transferId, Map<String, String> sha256ByInstance) {
-            instances.put(transferId, new java.util.HashMap<>(sha256ByInstance));
+            instances.put(transferId, new HashMap<>(sha256ByInstance));
         }
 
         @Override
@@ -83,7 +87,7 @@ final class InMemoryRepositories {
             return transfers.values().stream()
                     .filter(t -> t.studyInstanceUid().equals(study) && t.calledAet().equals(calledAet)
                             && t.destination().equals(destination))
-                    .sorted(java.util.Comparator.comparing(Transfer::createdAt).reversed()).toList();
+                    .sorted(Comparator.comparing(Transfer::createdAt).reversed()).toList();
         }
 
         @Override
@@ -99,7 +103,7 @@ final class InMemoryRepositories {
 
         @Override
         public Map<TransferState, Long> countByState() {
-            Map<TransferState, Long> counts = new java.util.EnumMap<>(TransferState.class);
+            Map<TransferState, Long> counts = new EnumMap<>(TransferState.class);
             transfers.values().forEach(t -> counts.merge(t.state(), 1L, Long::sum));
             return counts;
         }
@@ -154,7 +158,7 @@ final class InMemoryRepositories {
         public List<com.imagunity.domain.inbound.InboundFile> findFiles(String peer, String name) {
             List<com.imagunity.domain.inbound.InboundFile> list = new ArrayList<>(files.values().stream()
                     .filter(f -> f.peerName().equals(peer) && f.fileName().equals(name)).toList());
-            java.util.Collections.reverse(list);
+            Collections.reverse(list);
             return list;
         }
 
@@ -190,7 +194,7 @@ final class InMemoryRepositories {
         @Override
         public Map<com.imagunity.domain.inbound.InboundTransfer.State, Long> countTransfersByState() {
             Map<com.imagunity.domain.inbound.InboundTransfer.State, Long> counts =
-                    new java.util.EnumMap<>(com.imagunity.domain.inbound.InboundTransfer.State.class);
+                    new EnumMap<>(com.imagunity.domain.inbound.InboundTransfer.State.class);
             transfers.values().forEach(t -> counts.merge(t.state(), 1L, Long::sum));
             return counts;
         }

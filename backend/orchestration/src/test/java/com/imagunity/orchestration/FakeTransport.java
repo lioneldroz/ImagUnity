@@ -8,9 +8,16 @@ import java.io.UncheckedIOException;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** Faux transport : enregistre les appels, simule des pannes, diffuse des événements. */
 final class FakeTransport implements TransportPort {
@@ -32,11 +39,11 @@ final class FakeTransport implements TransportPort {
     boolean failOnDisk;
     long nextFileId = 100;
     /** Box authentifiée par le transport pour chaque contact (vide : non fournie). */
-    final java.util.Map<Long, java.util.UUID> authenticated = new java.util.HashMap<>();
+    final Map<Long, UUID> authenticated = new HashMap<>();
 
     @Override
-    public java.util.Optional<java.util.UUID> authenticatedBox(PeerId peer) {
-        return java.util.Optional.ofNullable(authenticated.get(peer.value()));
+    public Optional<UUID> authenticatedBox(PeerId peer) {
+        return Optional.ofNullable(authenticated.get(peer.value()));
     }
 
     @Override
@@ -88,7 +95,7 @@ final class FakeTransport implements TransportPort {
     }
 
     /** Téléchargements demandés : identifiant de fichier → emplacement cible. */
-    final java.util.Map<Long, Path> downloads = new java.util.LinkedHashMap<>();
+    final Map<Long, Path> downloads = new LinkedHashMap<>();
     boolean failReceive;
 
     @Override
@@ -105,11 +112,11 @@ final class FakeTransport implements TransportPort {
     }
 
     /** Fins de traitement rendues par les écouteurs asynchrones. */
-    final List<java.util.concurrent.CompletableFuture<Void>> handled = new CopyOnWriteArrayList<>();
+    final List<CompletableFuture<Void>> handled = new CopyOnWriteArrayList<>();
 
     @Override
     public void subscribe(
-            java.util.function.Function<TransportEvent, java.util.concurrent.CompletableFuture<Void>> listener) {
+            Function<TransportEvent, CompletableFuture<Void>> listener) {
         listeners.add(event -> handled.add(listener.apply(event)));
     }
 

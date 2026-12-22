@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -386,7 +387,7 @@ public final class ReceiveOrchestrator {
                         instance.entry().sopInstanceUid(), instance.file()));
             }
             // Box émettrice : les routes entrantes centrales peuvent choisir les PACS selon elle.
-            java.util.UUID origin = peers.findByName(transfer.peerName()).map(Peer::boxId).orElse(null);
+            UUID origin = peers.findByName(transfer.peerName()).map(Peer::boxId).orElse(null);
             restorer.restore(origin, a.studyInstanceUid(), instances);
             progressed = transfer.partRestored(part.index(), instances.size(), m.studyTotals().instances(),
                     clock.instant());

@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -124,8 +125,8 @@ class SignedEndToEndTest {
     @Test
     void unsignedAnnouncementFromABoundPartnerIsIgnored() throws IOException {
         start();
-        TransferAnnouncement forged = new TransferAnnouncement(java.util.UUID.randomUUID(),
-                java.util.UUID.randomUUID().toString(), "2.25.41", List.of(new TransferAnnouncement.Part(1, 1,
+        TransferAnnouncement forged = new TransferAnnouncement(UUID.randomUUID(),
+                UUID.randomUUID().toString(), "2.25.41", List.of(new TransferAnnouncement.Part(1, 1,
                         "x", 1, "a".repeat(64))), clock.instant());
 
         transportB.emit(new TransportEvent.MessageReceived(A_SEEN_BY_B, new TransferMessages().encode(forged)));

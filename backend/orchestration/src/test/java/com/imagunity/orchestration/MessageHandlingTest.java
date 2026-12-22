@@ -13,6 +13,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,7 @@ class MessageHandlingTest {
                 if (databaseDown) {
                     throw new IllegalStateException("base indisponible");
                 }
-                return method.getReturnType() == Optional.class ? Optional.<Peer>empty() : java.util.List.of();
+                return method.getReturnType() == Optional.class ? Optional.<Peer>empty() : List.of();
             });
 
     @Test

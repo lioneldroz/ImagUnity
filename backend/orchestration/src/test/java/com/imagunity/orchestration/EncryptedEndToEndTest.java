@@ -126,7 +126,7 @@ class EncryptedEndToEndTest {
     @Test
     void theClearPacketIsDeletedOnlyOnceItsEncryptedVersionIsRecordedOnDisk() throws IOException {
         start();
-        List<String> synced = new java.util.ArrayList<>();
+        List<String> synced = new ArrayList<>();
         transfersA.onSync = () -> {
             Path recorded = transfersA.parts.values().iterator().next().getFirst().file();
             String name = recorded.getFileName().toString();
