@@ -227,7 +227,7 @@ admin fraicheur-verifier --cles organisation.json --annuaire https://<ANNUAIRE_H
 ```
 
 - `fraicheur.json` est une clé privée **en clair** : elle doit rester en ligne sur le service d'annuaire. Elle ne peut que dater l'état de l'annuaire, jamais signer une entrée.
-- **Renouveler la délégation avant sa fin**, par exemple chaque mois : relancer `fraicheur-deleguer` (numéro suivant), copier les deux fichiers, puis redémarrer le service d'annuaire. Le journal de l'annuaire prévient 7 jours avant la fin. Une délégation expirée arrête les échanges de toutes les box au bout de 48 h.
+- **Renouveler la délégation avant sa fin**, par exemple chaque mois : relancer `fraicheur-deleguer` (numéro suivant), copier les deux fichiers, puis redémarrer le service d'annuaire. Le journal de l'annuaire prévient chaque jour à partir de 7 jours avant la fin. Une délégation expirée arrête les échanges de toutes les box au bout de 48 h ; le service d'annuaire, lui, continue et redémarre normalement, en le signalant par une erreur dans son journal.
 - `fraicheur-verifier` contrôle aussi que la preuve correspond bien aux entrées et reconnaissances publiées.
 - Une fois qu'une box a reçu une preuve de son annuaire, elle l'exige ensuite.
 

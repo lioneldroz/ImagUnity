@@ -26,6 +26,9 @@ public class FreshnessService {
 
     private static final Logger LOG = LoggerFactory.getLogger(FreshnessService.class);
 
+    /** Préavis avant la fin de la délégation. */
+    private static final Duration NOTICE = Duration.ofDays(7);
+
     private record Signed(Map<UUID, Long> entries, Map<String, Long> recognitions, Freshness freshness, Instant at) {
     }
 
@@ -36,12 +39,17 @@ public class FreshnessService {
     private final SignedDocument delegation;
     private final Duration interval;
     private final Clock clock;
+    /** Fin de la délégation ; {@code null} sans clé. */
+    private final Instant validUntil;
     private volatile Signed last;
+    /** Dernier avertissement sur la fin de la délégation. */
+    private Instant announced;
 
     /**
      * @param key        clé de fraîcheur ; {@code null} : pas de preuve publiée
      * @param delegation délégation de cette clé, signée par le responsable
-     * @throws IllegalStateException si la délégation n'est pas celle de cette clé et de cette organisation
+     * @throws IllegalStateException si la délégation n'est pas celle de cette clé et de cette organisation ; une
+     *                               délégation expirée est seulement signalée
      */
     public FreshnessService(EntryStore entries, RecognitionStore recognitions, String organization,
                             HybridPublicKey organizationKey, HybridKeyPair key, SignedDocument delegation,
@@ -54,23 +62,41 @@ public class FreshnessService {
         this.interval = interval;
         this.clock = clock;
         if (key != null) {
-            Freshness check = new Freshness(delegation, FreshnessProof.sign(key, organization, clock.instant(), Map.of(),
-                    Map.of()));
-            FreshnessDelegation d = check.delegationContent();
+            FreshnessDelegation d = new Freshness(delegation, delegation).delegationContent();
+            this.validUntil = d.validUntil();
+            // Une délégation expirée n'empêche pas de démarrer : le reste de l'annuaire (entrées, révocations) sert
+            // toujours. Le reste se vérifie alors sur une preuve d'essai datée du début de la délégation.
+            Instant now = clock.instant();
+            Instant tried = now.isBefore(validUntil) ? now : d.validFrom();
             try {
-                check.verify(organization, organizationKey, clock.instant());
+                new Freshness(delegation, FreshnessProof.sign(key, organization, tried, Map.of(), Map.of()))
+                        .verify(organization, organizationKey, now);
             } catch (DirectoryException e) {
                 throw new IllegalStateException("Clé de fraîcheur inutilisable : " + e.getMessage(), e);
             }
-            Duration left = Duration.between(clock.instant(), d.validUntil());
             LOG.info("Preuves de fraîcheur signées par la clé déléguée n° {}, valable jusqu'au {}", d.serial(),
-                    d.validUntil());
-            if (left.compareTo(Duration.ofDays(7)) < 0) {
-                LOG.warn("Délégation de la clé de fraîcheur proche de sa fin ({}) : la faire renouveler par le "
-                        + "responsable (fraicheur-deleguer)", d.validUntil());
-            }
+                    validUntil);
+            announceEnd(now);
         } else {
+            this.validUntil = null;
             LOG.warn("Aucune clé de fraîcheur configurée : l'annuaire ne publie pas de preuve de fraîcheur");
+        }
+    }
+
+    /** Prévient dans le journal, une fois par jour, que la délégation finit dans les 7 jours ou est expirée. */
+    private void announceEnd(Instant now) {
+        if (now.isBefore(validUntil.minus(NOTICE))
+                || announced != null && now.isBefore(announced.plus(Duration.ofDays(1)))) {
+            return;
+        }
+        announced = now;
+        if (now.isBefore(validUntil)) {
+            LOG.warn("Délégation de la clé de fraîcheur proche de sa fin ({}) : la faire renouveler par le "
+                    + "responsable (fraicheur-deleguer)", validUntil);
+        } else {
+            LOG.error("Délégation de la clé de fraîcheur expirée depuis le {} : les box refusent les preuves de cet "
+                    + "annuaire, et cessent leurs échanges au bout de 48 h. La faire renouveler par le responsable "
+                    + "(fraicheur-deleguer)", validUntil);
         }
     }
 
@@ -82,6 +108,7 @@ public class FreshnessService {
         Map<UUID, Long> e = entries.highestSerials();
         Map<String, Long> r = recognitions.highestSerials();
         Instant now = clock.instant();
+        announceEnd(now);
         Signed s = last;
         if (s == null || !s.entries().equals(e) || !s.recognitions().equals(r) || !now.isBefore(s.at().plus(interval))) {
             s = new Signed(e, r, new Freshness(delegation, FreshnessProof.sign(key, organization, now, e, r)), now);
