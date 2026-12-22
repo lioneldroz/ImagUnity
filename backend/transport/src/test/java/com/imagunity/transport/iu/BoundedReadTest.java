@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.security.PrivateKey;
 import java.time.Clock;
 import java.time.Duration;
@@ -64,5 +65,11 @@ class BoundedReadTest {
             end.countDown();
             silent.stop(0);
         }
+    }
+
+    @Test
+    void aRefusalThatIsNotJsonKeepsItsText() {
+        assertThat(RelayHttp.refused(502, "pas du json".getBytes(StandardCharsets.UTF_8)))
+                .hasMessageContaining("pas du json");
     }
 }

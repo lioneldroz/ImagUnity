@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -151,5 +152,26 @@ class IuTransportUnitTest {
         assertThatThrownBy(() -> client.createQueue(URI.create("http://127.0.0.1:1"), UUID.randomUUID(),
                 HybridKeyPair.generate(), CapabilityKeys.generate().getPublic(), null))
                 .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void settingsCheckTheRelaysAndCountTheCopies() {
+        Path state = dir.resolve("etat");
+        Duration hour = Duration.ofHours(1);
+        URI one = URI.create("http://relais-1:8443/");
+        URI two = URI.create("http://relais-2:8443");
+        assertThatThrownBy(() -> new IuTransport.Settings(List.of(), state, hour, 1, hour, true, 0, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new IuTransport.Settings(List.of(one), state, hour, 1, hour, true, 0, -1))
+                .isInstanceOf(IllegalArgumentException.class);
+        IuTransport.Settings all = new IuTransport.Settings(List.of(one, two, URI.create("http://relais-1:8443")),
+                state, hour, 1, hour, true, 0, 0);
+        assertThat(all.relays()).containsExactly(URI.create("http://relais-1:8443"), two);
+        assertThat(all.relay()).isEqualTo(URI.create("http://relais-1:8443"));
+        assertThat(all.copies()).isEqualTo(2);
+        assertThat(new IuTransport.Settings(List.of(one, two), state, hour, 1, hour, true, 0, 1).copies())
+                .isEqualTo(1);
+        assertThat(new IuTransport.Settings(List.of(one, two), state, hour, 1, hour, true, 0, 5).copies())
+                .isEqualTo(2);
     }
 }

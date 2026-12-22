@@ -245,40 +245,4 @@ class IuFileReplicasTest {
             }
         }
     }
-
-    @Test
-    void settingsCheckTheRelaysAndCountTheCopies() {
-        Path state = dir.resolve("etat");
-        Duration hour = Duration.ofHours(1);
-        URI one = URI.create("http://relais-1:8443/");
-        URI two = URI.create("http://relais-2:8443");
-        assertThatThrownBy(() -> new IuTransport.Settings(List.of(), state, hour, 1, hour, true, 0, 0))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new IuTransport.Settings(List.of(one), state, hour, 1, hour, true, 0, -1))
-                .isInstanceOf(IllegalArgumentException.class);
-        IuTransport.Settings all = new IuTransport.Settings(List.of(one, two, URI.create("http://relais-1:8443")),
-                state, hour, 1, hour, true, 0, 0);
-        assertThat(all.relays()).containsExactly(URI.create("http://relais-1:8443"), two);
-        assertThat(all.relay()).isEqualTo(URI.create("http://relais-1:8443"));
-        assertThat(all.copies()).isEqualTo(2);
-        assertThat(new IuTransport.Settings(List.of(one, two), state, hour, 1, hour, true, 0, 1).copies())
-                .isEqualTo(1);
-        assertThat(new IuTransport.Settings(List.of(one, two), state, hour, 1, hour, true, 0, 5).copies())
-                .isEqualTo(2);
-    }
-
-    @Test
-    void anOutboxCopyForARemovedQueueIsDropped() {
-        IuStore store = new IuStore(dir.resolve("boite"));
-        QueueAddress first = QueueAddress.parse(DEAD + "/iu/v1/queues/" + "a".repeat(43));
-        QueueAddress second = QueueAddress.parse(DEAD + "/iu/v1/queues/" + "b".repeat(43));
-        List<QueueAddress> addresses = new ArrayList<>(List.of(first, second));
-        IuOutbox outbox = new IuOutbox(store, new IuMsgClient(http, Clock.systemUTC()), RelayHarness.A,
-                RelayHarness.A_KEYS, id -> List.copyOf(addresses), Clock.systemUTC(), Duration.ofDays(1));
-        outbox.enqueue(RelayHarness.B, new byte[] {1});
-        assertThat(store.pending()).extracting(IuStore.Pending::slot).containsExactly(0, 1);
-        addresses.remove(second);
-        assertThat(outbox.flush()).as("première file injoignable : gardé").isFalse();
-        assertThat(store.pending()).extracting(IuStore.Pending::slot).containsExactly(0);
-    }
 }

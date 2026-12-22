@@ -26,24 +26,24 @@ import org.springframework.context.ConfigurableApplicationContext;
  * Vrai relais IU-T démarré en mémoire (H2) pour les tests du client, avec un annuaire simulé : deux box enrôlées,
  * A et B, avec leurs clés de chiffrement (données synthétiques). Démarré une fois pour toute la JVM de test.
  */
-final class RelayHarness {
+public final class RelayHarness {
 
-    static final HybridKeyPair ORG = HybridKeyPair.generate();
-    static final HybridKeyPair A_KEYS = HybridKeyPair.generate();
-    static final HybridKemKeyPair A_KEM = HybridKemKeyPair.generate();
-    static final UUID A = UUID.randomUUID();
-    static final HybridKeyPair B_KEYS = HybridKeyPair.generate();
-    static final HybridKemKeyPair B_KEM = HybridKemKeyPair.generate();
-    static final UUID B = UUID.randomUUID();
-    static Path organizationKey;
-    static URI relayUrl;
-    static URI directoryUrl;
+    public static final HybridKeyPair ORG = HybridKeyPair.generate();
+    public static final HybridKeyPair A_KEYS = HybridKeyPair.generate();
+    public static final HybridKemKeyPair A_KEM = HybridKemKeyPair.generate();
+    public static final UUID A = UUID.randomUUID();
+    public static final HybridKeyPair B_KEYS = HybridKeyPair.generate();
+    public static final HybridKemKeyPair B_KEM = HybridKemKeyPair.generate();
+    public static final UUID B = UUID.randomUUID();
+    public static Path organizationKey;
+    public static URI relayUrl;
+    public static URI directoryUrl;
     private static ConfigurableApplicationContext relay;
 
     private RelayHarness() {
     }
 
-    static synchronized void start() throws Exception {
+    public static synchronized void start() throws Exception {
         if (relay != null) {
             return;
         }
@@ -76,7 +76,7 @@ final class RelayHarness {
      * Relais supplémentaire, indépendant (sa base, son stockage), sur le même annuaire : pour les essais à plusieurs
      * relais. À refermer par l'essai (arrêt simulé d'un relais).
      */
-    static ConfigurableApplicationContext relay(String name) throws Exception {
+    public static ConfigurableApplicationContext relay(String name) throws Exception {
         return relay(name, Files.createTempDirectory("relais"), name);
     }
 
@@ -84,7 +84,7 @@ final class RelayHarness {
      * Instance de relais sur une base et un dossier de morceaux donnés : deux instances sur la même base et le même
      * dossier simulent un relais réparti (spécification § 6.8).
      */
-    static ConfigurableApplicationContext relay(String database, Path storage, String instance) throws Exception {
+    public static ConfigurableApplicationContext relay(String database, Path storage, String instance) throws Exception {
         ConfigurableApplicationContext context = new SpringApplicationBuilder(RelayApplication.class).run(
                 "--server.port=0", "--spring.jmx.enabled=false",
                 "--spring.datasource.url=jdbc:h2:mem:" + database + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -103,7 +103,7 @@ final class RelayHarness {
         return context;
     }
 
-    static URI url(ConfigurableApplicationContext relay) {
+    public static URI url(ConfigurableApplicationContext relay) {
         return URI.create("http://127.0.0.1:" + relay.getEnvironment().getProperty("local.server.port"));
     }
 }

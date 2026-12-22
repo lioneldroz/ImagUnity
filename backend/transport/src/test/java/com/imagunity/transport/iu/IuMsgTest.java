@@ -6,20 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.protocol.MessageEnvelope;
 import com.imagunity.protocol.SignedMessage;
 import com.imagunity.transport.TransportException;
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
 import java.net.http.HttpClient;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -194,36 +188,5 @@ class IuMsgTest {
                 .isInstanceOfSatisfying(RelayRefusedException.class, e -> assertThat(e.status()).isEqualTo(401));
         assertThatThrownBy(() -> client.receive(RelayHarness.relayUrl, rotated.recvId(),
                 HybridKeyPair.generate().ed25519().getPrivate(), Duration.ZERO)).isInstanceOf(RelayRefusedException.class);
-    }
-
-    @Test
-    void commandLineToolCreatesSendsAndReceives() throws Exception {
-        String phrase = "phrase des box d'essai";
-        Path a = dir.resolve("a.json");
-        Path b = dir.resolve("b.json");
-        KeyFiles.writePrivate(a, RelayHarness.A_KEYS, phrase.toCharArray());
-        KeyFiles.writeEncryptionPrivate(Path.of(a + ".chiffrement"), RelayHarness.A_KEM, phrase.toCharArray());
-        Files.writeString(Path.of(a + ".id"), RelayHarness.A.toString());
-        KeyFiles.writePrivate(b, RelayHarness.B_KEYS, phrase.toCharArray());
-        KeyFiles.writeEncryptionPrivate(Path.of(b + ".chiffrement"), RelayHarness.B_KEM, phrase.toCharArray());
-        Files.writeString(Path.of(b + ".id"), RelayHarness.B.toString());
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ByteArrayOutputStream err = new ByteArrayOutputStream();
-        IuFileTool tool = new IuFileTool(new PrintStream(out, true, StandardCharsets.UTF_8),
-                new PrintStream(err, true, StandardCharsets.UTF_8), Map.of("IMAGUNITY_PHRASE_BOX", phrase), http, quick);
-        Path queue = dir.resolve("file-b.json");
-
-        assertThat(tool.run(new String[] {"file-creer", "--relais", RelayHarness.relayUrl.toString(), "--cles",
-            b.toString(), "--sortie", queue.toString()})).as(err.toString(StandardCharsets.UTF_8)).isZero();
-        String address = out.toString(StandardCharsets.UTF_8).replaceAll("(?s).*annuaire : ", "").strip();
-        assertThat(tool.run(new String[] {"message-envoyer", "--adresse", address, "--cles", a.toString(),
-            "--destinataire-box", RelayHarness.B.toString(), "--destinataire-chiffrement", b + ".chiffrement",
-            "--type", "ping", "--corps", "bonjour B"}))
-                .as(err.toString(StandardCharsets.UTF_8)).isZero();
-        assertThat(tool.run(new String[] {"message-relever", "--file", queue.toString(), "--cles", b.toString(),
-            "--annuaire", RelayHarness.directoryUrl.toString(), "--organisation", RelayHarness.organizationKey.toString(),
-            "--attente", "0"})).as(err.toString(StandardCharsets.UTF_8)).isZero();
-        assertThat(out.toString(StandardCharsets.UTF_8)).contains("Reçu de " + RelayHarness.A + " : ping « bonjour B »")
-                .contains("1 message(s) relevé(s)");
     }
 }

@@ -9,6 +9,7 @@ import java.net.http.HttpClient;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -80,5 +81,20 @@ class IuOutboxTest {
         for (int i = 0; i < 400 && deposited.size() < count; i++) {
             Thread.sleep(20);
         }
+    }
+
+    @Test
+    void anOutboxCopyForARemovedQueueIsDropped() {
+        IuStore store = new IuStore(dir.resolve("boite"));
+        QueueAddress first = QueueAddress.parse("http://127.0.0.1:1/iu/v1/queues/" + "a".repeat(43));
+        QueueAddress second = QueueAddress.parse("http://127.0.0.1:1/iu/v1/queues/" + "b".repeat(43));
+        List<QueueAddress> addresses = new ArrayList<>(List.of(first, second));
+        IuOutbox outbox = new IuOutbox(store, new IuMsgClient(HttpClient.newHttpClient(), Clock.systemUTC()),
+                UUID.randomUUID(), HybridKeyPair.generate(), id -> List.copyOf(addresses), Clock.systemUTC(), Duration.ofDays(1));
+        outbox.enqueue(UUID.randomUUID(), new byte[] {1});
+        assertThat(store.pending()).extracting(IuStore.Pending::slot).containsExactly(0, 1);
+        addresses.remove(second);
+        assertThat(outbox.flush()).as("première file injoignable : gardé").isFalse();
+        assertThat(store.pending()).extracting(IuStore.Pending::slot).containsExactly(0);
     }
 }
