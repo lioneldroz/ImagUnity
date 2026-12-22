@@ -17,7 +17,7 @@
     <dependencies>
         <dependency>
             <groupId>com.imagunity</groupId>
-            <artifactId>imagunity-domain</artifactId>
+            <artifactId>imagunity-directory</artifactId>
         </dependency>
         <dependency>
             <groupId>com.imagunity</groupId>
