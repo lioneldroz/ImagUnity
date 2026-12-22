@@ -306,6 +306,47 @@ class SendOrchestratorTest {
         assertThat(transport.files).hasSize(2);
     }
 
+    /** Étude signalée après le renvoi, par le PACS, d'une image dont l'empaquetage a depuis supprimé le fichier. */
+    private ReceivedStudy withoutFirstFile(ReceivedStudy study) throws IOException {
+        Files.delete(study.instances().getFirst().file());
+        return study;
+    }
+
+    @Test
+    void instanceSentAgainWhileBeingPackagedDoesNotBlockTheNewOnes() throws IOException {
+        orchestrator.handleStudy(study("box-b", 1, 1));
+        Transfer first = transfers.only();
+        receive(BOX_B, ack(first, TransferAck.Result.RESTORED, null));
+        assertThat(transfers.only().state()).isEqualTo(TransferState.ACKNOWLEDGED);
+
+        ReceivedStudy again = withoutFirstFile(study("box-b", 1, 2));
+        orchestrator.handleStudy(again);
+
+        Transfer second = transfers.transfers.values().stream().filter(t -> !t.id().equals(first.id())).findFirst()
+                .orElseThrow();
+        assertThat(second.state()).isEqualTo(TransferState.ANNOUNCED);
+        assertThat(transfers.instances(second.id())).as("la nouvelle image seule").containsExactly(STUDY + ".1.2");
+        assertThat(again.instances().getLast().file()).as("prise en charge").doesNotExist();
+    }
+
+    @Test
+    void studyWhoseInstancesWereAllPackagedGivesNoTransfer() throws IOException {
+        orchestrator.handleStudy(study("box-b", 1, 1));
+        receive(BOX_B, ack(transfers.only(), TransferAck.Result.RESTORED, null));
+
+        orchestrator.handleStudy(withoutFirstFile(study("box-b", 1, 1)));
+
+        assertThat(transfers.only().state()).as("pas de transfert en échec").isEqualTo(TransferState.ACKNOWLEDGED);
+    }
+
+    @Test
+    void aFileLostBeforePackagingStillFailsTheTransfer() throws IOException {
+        orchestrator.handleStudy(withoutFirstFile(study("box-b", 1, 2)));
+
+        assertThat(transfers.only().state()).as("jamais envoyée : perte signalée").isEqualTo(TransferState.FAILED);
+        assertThat(transfers.only().errorMessage()).startsWith("Empaquetage impossible");
+    }
+
     @Test
     void sameStudyRoutedToTwoPartnersGivesTwoTransfers() throws IOException {
         peers.save(new Peer("box-c", 6, "box-c", clock.instant()));

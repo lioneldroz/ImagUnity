@@ -103,4 +103,9 @@ public final class NotifyingTransferRepository implements TransferRepository {
     public Set<String> instances(UUID transferId) {
         return delegate.instances(transferId);
     }
+
+    @Override
+    public Set<String> packagedInstances(String studyInstanceUid, String calledAet, String destination) {
+        return delegate.packagedInstances(studyInstanceUid, calledAet, destination);
+    }
 }
