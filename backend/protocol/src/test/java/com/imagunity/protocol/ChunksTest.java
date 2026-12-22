@@ -3,6 +3,7 @@ package com.imagunity.protocol;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.directory.Digests;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,7 +55,7 @@ class ChunksTest {
         assertThat(Chunks.read(source, layout, 0, key)).as("morceau plein : pas de remplissage")
                 .isEqualTo(Chunks.read(source, layout, 0));
         List<String> digests = Chunks.digests(source, layout, key);
-        assertThat(digests.get(1)).isEqualTo(Codec.sha256Hex(last)).isNotEqualTo(Chunks.digests(source, layout).get(1));
+        assertThat(digests.get(1)).isEqualTo(Digests.hex(last)).isNotEqualTo(Chunks.digests(source, layout).get(1));
 
         Path target = dir.resolve("aleatoire-recu.iu1");
         for (int i = 0; i < layout.chunkCount(); i++) {

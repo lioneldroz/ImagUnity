@@ -1,18 +1,18 @@
 package com.imagunity.protocol;
 
-import java.security.GeneralSecurityException;
-import javax.crypto.Cipher;
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
-
+import com.imagunity.directory.Digests;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Lecture des morceaux d'un paquet, et réassemblage vérifié (spécification § 5.3) : chaque morceau complété a son
@@ -88,7 +88,7 @@ public final class Chunks {
     public static List<String> digests(Path packet, ChunkLayout layout, byte[] paddingKey) throws IOException {
         List<String> digests = new ArrayList<>(layout.chunkCount());
         for (int i = 0; i < layout.chunkCount(); i++) {
-            digests.add(Codec.sha256Hex(read(packet, layout, i, paddingKey)));
+            digests.add(Digests.hex(read(packet, layout, i, paddingKey)));
         }
         return digests;
     }
@@ -104,7 +104,7 @@ public final class Chunks {
         if (chunk.length != layout.chunkSize()) {
             throw new ProtocolException("Morceau " + index + " de taille inattendue");
         }
-        if (!MessageDigest.isEqual(Codec.utf8(Codec.sha256Hex(chunk)), Codec.utf8(expectedDigest))) {
+        if (!MessageDigest.isEqual(Codec.utf8(Digests.hex(chunk)), Codec.utf8(expectedDigest))) {
             throw new ProtocolException("Morceau " + index + " altéré : empreinte différente de la description");
         }
         int payload = layout.payload(index);

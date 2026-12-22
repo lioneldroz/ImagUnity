@@ -2,6 +2,7 @@ package com.imagunity.relay.chunks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.directory.Digests;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.protocol.ChunkLayout;
@@ -136,7 +137,7 @@ class ChunkApiTest {
 
     private JsonNode create(long ttl) throws Exception {
         HttpResponse<byte[]> created = send(deposit(RelayFixture.ACTIVE, RelayFixture.ACTIVE_KEYS,
-                createBody(SIZE, Codec.sha256Hex(content), List.of(recipient), ttl)));
+                createBody(SIZE, Digests.hex(content), List.of(recipient), ttl)));
         assertThat(created.statusCode()).as(new String(created.body(), StandardCharsets.UTF_8)).isEqualTo(201);
         return Codec.json().readTree(created.body());
     }
@@ -197,7 +198,7 @@ class ChunkApiTest {
 
     @Test
     void depositIsReservedToActiveEnrolledBoxes() throws Exception {
-        String body = createBody(SIZE, Codec.sha256Hex(content), List.of(recipient), 3600);
+        String body = createBody(SIZE, Digests.hex(content), List.of(recipient), 3600);
 
         assertThat(send(deposit(RelayFixture.REVOKED, RelayFixture.REVOKED_KEYS, body)).body())
                 .asString(StandardCharsets.UTF_8).contains("non active").contains("REVOKED");
@@ -218,7 +219,7 @@ class ChunkApiTest {
 
     @Test
     void malformedCreationsAndQuotasAreRefused() throws Exception {
-        String sha = Codec.sha256Hex(content);
+        String sha = Digests.hex(content);
         assertThat(send(deposit(RelayFixture.ACTIVE, RelayFixture.ACTIVE_KEYS,
                 createBody(1000, sha, List.of(recipient), 0))).statusCode()).isEqualTo(400);
         assertThat(send(deposit(RelayFixture.ACTIVE, RelayFixture.ACTIVE_KEYS,
@@ -282,7 +283,7 @@ class ChunkApiTest {
         assertThat(send(deposit(RelayFixture.ACTIVE, RelayFixture.ACTIVE_KEYS, huge)).statusCode()).isEqualTo(413);
 
         int seen = jdbc.sql("SELECT COUNT(*) FROM request_seen").query(Integer.class).single();
-        String body = createBody(SIZE, Codec.sha256Hex(content), List.of(recipient), 3600);
+        String body = createBody(SIZE, Digests.hex(content), List.of(recipient), 3600);
         for (int i = 0; i < 5; i++) {
             assertThat(send(deposit(RelayFixture.ACTIVE, HybridKeyPair.generate(), body)).statusCode()).isEqualTo(401);
         }

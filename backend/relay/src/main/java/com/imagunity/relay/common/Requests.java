@@ -1,5 +1,6 @@
 package com.imagunity.relay.common;
 
+import com.imagunity.directory.Digests;
 import com.imagunity.protocol.Codec;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -9,7 +10,7 @@ import org.springframework.http.HttpStatus;
 public final class Requests {
 
     /** Empreinte d'un corps vide. */
-    public static final String EMPTY = Codec.sha256Hex(new byte[0]);
+    public static final String EMPTY = Digests.hex(new byte[0]);
     /** Demande de création : quelques champs et au plus 16 clés de retrait. */
     public static final int MAX_CREATE = 16 * 1024;
 

@@ -1,6 +1,7 @@
 package com.imagunity.transport.iu.file;
 
 import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.Suite;
 import com.imagunity.protocol.Codec;
 import com.imagunity.transport.iu.relay.RelayHttp;
 import com.imagunity.transport.iu.relay.RelayRefusedException;
@@ -60,7 +61,7 @@ public final class IuFileClient {
     public Created create(UUID boxId, HybridKeyPair identity, int size, String digest, PublicKey senderKey,
                           List<PublicKey> recipientKeys, Duration ttl) throws IOException {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("suite", "IU1");
+        body.put("suite", Suite.ID);
         body.put("size", size);
         body.put("digest", digest);
         body.put("senderKey", Codec.base64Url(senderKey.getEncoded()));

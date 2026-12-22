@@ -1,6 +1,6 @@
 package com.imagunity.relay.chunks;
 
-import com.imagunity.protocol.Codec;
+import com.imagunity.directory.Digests;
 import com.imagunity.relay.access.RequestAuthenticator;
 import com.imagunity.relay.common.RelayException;
 import com.imagunity.relay.common.Requests;
@@ -54,7 +54,7 @@ public class ChunkController {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ChunkService.Created> create(HttpServletRequest request) throws IOException {
         byte[] body = Requests.creation(request);
-        UUID box = auth.localDepositor(request, Codec.sha256Hex(body));
+        UUID box = auth.localDepositor(request, Digests.hex(body));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(chunks.create(box, Requests.parse(body, ChunkService.CreateRequest.class)));
     }

@@ -1,6 +1,7 @@
 package com.imagunity.transport.iu.message;
 
 import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.Suite;
 import com.imagunity.protocol.Codec;
 import com.imagunity.transport.iu.relay.RelayHttp;
 import com.imagunity.transport.iu.relay.RelayRefusedException;
@@ -64,7 +65,7 @@ public final class IuMsgClient {
     public Ids createQueue(URI relay, UUID boxId, HybridKeyPair identity, PublicKey queueKey, String sendId)
             throws IOException {
         Map<String, String> fields = new LinkedHashMap<>();
-        fields.put("suite", "IU1");
+        fields.put("suite", Suite.ID);
         fields.put("queueKey", Codec.base64Url(queueKey.getEncoded()));
         if (sendId != null) {
             fields.put("sendId", sendId);

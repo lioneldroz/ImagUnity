@@ -1,8 +1,10 @@
 package com.imagunity.protocol;
 
+import com.imagunity.directory.Digests;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.HybridSignature;
+import com.imagunity.directory.Suite;
 import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
 import java.security.PublicKey;
@@ -66,7 +68,7 @@ public record SignedRequest(String method, String path, long timestamp, String r
         byte[] id = new byte[16];
         RANDOM.nextBytes(id);
         return new SignedRequest(method.toUpperCase(Locale.ROOT), path, now.getEpochSecond(), Codec.base64Url(id),
-                Codec.sha256Hex(body == null ? new byte[0] : body));
+                Digests.hex(body == null ? new byte[0] : body));
     }
 
     /**
@@ -87,7 +89,7 @@ public record SignedRequest(String method, String path, long timestamp, String r
 
     /** Chaîne canonique signée. */
     public byte[] canonical() {
-        return Codec.utf8("IU1-req\n" + method + "\n" + path + "\n" + timestamp + "\n" + requestId + "\n"
+        return Codec.utf8(Suite.ID + "-req\n" + method + "\n" + path + "\n" + timestamp + "\n" + requestId + "\n"
                 + bodySha256);
     }
 
@@ -118,7 +120,7 @@ public record SignedRequest(String method, String path, long timestamp, String r
             return false;
         }
         try {
-            return HybridKeyPair.verify(identity, canonical(), new HybridSignature("IU1",
+            return HybridKeyPair.verify(identity, canonical(), new HybridSignature(Suite.ID,
                     Base64.getEncoder().encodeToString(Base64.getUrlDecoder().decode(parts[0])),
                     Base64.getEncoder().encodeToString(Base64.getUrlDecoder().decode(parts[1]))));
         } catch (IllegalArgumentException e) {

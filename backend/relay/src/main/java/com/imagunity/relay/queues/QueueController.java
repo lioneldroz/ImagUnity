@@ -1,6 +1,6 @@
 package com.imagunity.relay.queues;
 
-import com.imagunity.protocol.Codec;
+import com.imagunity.directory.Digests;
 import com.imagunity.relay.access.RequestAuthenticator;
 import com.imagunity.relay.common.Requests;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,7 +45,7 @@ public class QueueController {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<QueueService.Ids> create(HttpServletRequest request) throws IOException {
         byte[] body = Requests.creation(request);
-        UUID box = auth.localDepositor(request, Codec.sha256Hex(body));
+        UUID box = auth.localDepositor(request, Digests.hex(body));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(queues.create(box, Requests.parse(body, QueueService.CreateRequest.class)));
     }
@@ -55,7 +55,7 @@ public class QueueController {
             throws IOException {
         QueueStore.Queue queue = queues.bySendId(sendId);
         byte[] envelope = request.getInputStream().readNBytes(QueueService.MAX_ENVELOPE + 1);
-        UUID box = auth.depositor(request, Codec.sha256Hex(envelope));
+        UUID box = auth.depositor(request, Digests.hex(envelope));
         auth.requireExchange(queue.boxId(), box);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(queues.deposit(queue, box, envelope));
     }

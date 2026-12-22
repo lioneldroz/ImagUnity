@@ -1,7 +1,9 @@
 package com.imagunity.protocol;
 
+import com.imagunity.directory.Digests;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKemPublicKey;
+import com.imagunity.directory.Suite;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -69,12 +71,12 @@ public final class MessageEnvelope {
         try {
             KEM.Encapsulated x25519 = KEM.getInstance("DHKEM").newEncapsulator(recipient.x25519()).encapsulate();
             KEM.Encapsulated mlKem = KEM.getInstance("ML-KEM").newEncapsulator(recipient.mlKem768()).encapsulate();
-            Header header = new Header("IU1", recipient.fingerprint(),
+            Header header = new Header(Suite.ID, recipient.fingerprint(),
                     Base64.getEncoder().encodeToString(x25519.encapsulation()),
                     Base64.getEncoder().encodeToString(mlKem.encapsulation()));
             byte[] prefix = prefix(Codec.utf8(Codec.toJson(header)));
-            SecretKey key = derive(mlKem.key(), x25519.key(), Codec.sha256(prefix));
-            byte[] sealed = gcm(Cipher.ENCRYPT_MODE, key, Codec.sha256(prefix), padded);
+            SecretKey key = derive(mlKem.key(), x25519.key(), Digests.sha256(prefix));
+            byte[] sealed = gcm(Cipher.ENCRYPT_MODE, key, Digests.sha256(prefix), padded);
             return ByteBuffer.allocate(prefix.length + sealed.length).put(prefix).put(sealed).array();
         } catch (GeneralSecurityException e) {
             throw new ProtocolException("Chiffrement du message impossible : " + e.getMessage(), e);
@@ -104,7 +106,7 @@ public final class MessageEnvelope {
         in.get(headerBytes);
         Header header = Codec.fromJson(new String(headerBytes, StandardCharsets.UTF_8), Header.class,
                 "En-tête d'enveloppe");
-        if (!"IU1".equals(header.suite())) {
+        if (!Suite.ID.equals(header.suite())) {
             throw new ProtocolException("Suite non prise en charge : " + header.suite());
         }
         if (!keys.publicKey().fingerprint().equals(header.recipient())) {
@@ -115,8 +117,8 @@ public final class MessageEnvelope {
         in.get(sealed);
         try {
             SecretKey key = derive(decapsulate("ML-KEM", keys.mlKem768(), header.mlKem768()),
-                    decapsulate("DHKEM", keys.x25519(), header.x25519()), Codec.sha256(prefix));
-            byte[] padded = gcm(Cipher.DECRYPT_MODE, key, Codec.sha256(prefix), sealed);
+                    decapsulate("DHKEM", keys.x25519(), header.x25519()), Digests.sha256(prefix));
+            byte[] padded = gcm(Cipher.DECRYPT_MODE, key, Digests.sha256(prefix), sealed);
             // Moins de 4 octets : pas de longueur à lire. Le chiffrement authentifié ne prouve pas l'expéditeur (sa
             // clé éphémère n'est pas une signature) : n'importe qui peut sceller ce contenu pour cette box.
             if (padded.length < 4) {

@@ -3,6 +3,7 @@ package com.imagunity.protocol;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.directory.Digests;
 import com.imagunity.directory.HybridKeyPair;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
@@ -24,23 +25,23 @@ class SignedRequestTest {
         assertThat(request.method()).isEqualTo("PUT");
         assertThat(request.verifyCapability(key.getPublic(), signature)).isTrue();
         assertThat(SignedRequest.received("PUT", "/iu/v1/chunks/abc", Long.toString(NOW.getEpochSecond()),
-                request.requestId(), Codec.sha256Hex(BODY)).verifyCapability(key.getPublic(), signature)).isTrue();
+                request.requestId(), Digests.hex(BODY)).verifyCapability(key.getPublic(), signature)).isTrue();
         // Chaque élément compte.
         assertThat(SignedRequest.received("POST", "/iu/v1/chunks/abc", "" + NOW.getEpochSecond(), request.requestId(),
-                Codec.sha256Hex(BODY)).verifyCapability(key.getPublic(), signature)).isFalse();
+                Digests.hex(BODY)).verifyCapability(key.getPublic(), signature)).isFalse();
         assertThat(SignedRequest.received("PUT", "/iu/v1/chunks/abd", "" + NOW.getEpochSecond(), request.requestId(),
-                Codec.sha256Hex(BODY)).verifyCapability(key.getPublic(), signature)).isFalse();
+                Digests.hex(BODY)).verifyCapability(key.getPublic(), signature)).isFalse();
         assertThat(SignedRequest.received("PUT", "/iu/v1/chunks/abc", "" + (NOW.getEpochSecond() + 1),
-                request.requestId(), Codec.sha256Hex(BODY)).verifyCapability(key.getPublic(), signature)).isFalse();
+                request.requestId(), Digests.hex(BODY)).verifyCapability(key.getPublic(), signature)).isFalse();
         assertThat(SignedRequest.received("PUT", "/iu/v1/chunks/abc", "" + NOW.getEpochSecond(), request.requestId(),
-                Codec.sha256Hex(Codec.utf8("autre"))).verifyCapability(key.getPublic(), signature)).isFalse();
+                Digests.hex(Codec.utf8("autre"))).verifyCapability(key.getPublic(), signature)).isFalse();
         assertThat(request.verifyCapability(KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic(),
                 signature)).isFalse();
         assertThat(request.verifyCapability(key.getPublic(), null)).isFalse();
         assertThat(request.verifyCapability(key.getPublic(), "%%%")).isFalse();
-        assertThat(SignedRequest.of("GET", "/iu/v1/queues/x", null, NOW).bodySha256()).isEqualTo(Codec.sha256Hex(new byte[0]));
-        assertThat(SignedRequest.received("GET", "/x", "1", request.requestId(), Codec.sha256Hex(new byte[0])).bodySha256())
-                .isEqualTo(Codec.sha256Hex(new byte[0]));
+        assertThat(SignedRequest.of("GET", "/iu/v1/queues/x", null, NOW).bodySha256()).isEqualTo(Digests.hex(new byte[0]));
+        assertThat(SignedRequest.received("GET", "/x", "1", request.requestId(), Digests.hex(new byte[0])).bodySha256())
+                .isEqualTo(Digests.hex(new byte[0]));
     }
 
     @Test
@@ -63,7 +64,7 @@ class SignedRequestTest {
     @Test
     void malformedRequestsAreRefused() {
         String id = "AAECAwQFBgcICQoLDA0ODw";
-        String sha = Codec.sha256Hex(BODY);
+        String sha = Digests.hex(BODY);
         assertThatThrownBy(() -> new SignedRequest("get", "/x", 1, id, sha)).hasMessageContaining("Méthode");
         assertThatThrownBy(() -> new SignedRequest(null, "/x", 1, id, sha)).hasMessageContaining("Méthode");
         assertThatThrownBy(() -> new SignedRequest("GET", "x", 1, id, sha)).hasMessageContaining("Chemin");
@@ -74,9 +75,9 @@ class SignedRequestTest {
         assertThatThrownBy(() -> new SignedRequest("GET", "/x", 1, null, sha)).hasMessageContaining("Identifiant");
         assertThatThrownBy(() -> new SignedRequest("GET", "/x", 1, id, "zz")).hasMessageContaining("Empreinte");
         assertThatThrownBy(() -> new SignedRequest("GET", "/x", 1, id, null)).hasMessageContaining("Empreinte");
-        assertThatThrownBy(() -> SignedRequest.received("GET", "/x", "hier", id, Codec.sha256Hex(BODY)))
+        assertThatThrownBy(() -> SignedRequest.received("GET", "/x", "hier", id, Digests.hex(BODY)))
                 .hasMessageContaining("Horodatage");
-        assertThatThrownBy(() -> SignedRequest.received("GET", "/x", null, id, Codec.sha256Hex(BODY)))
+        assertThatThrownBy(() -> SignedRequest.received("GET", "/x", null, id, Digests.hex(BODY)))
                 .hasMessageContaining("Horodatage");
     }
 }

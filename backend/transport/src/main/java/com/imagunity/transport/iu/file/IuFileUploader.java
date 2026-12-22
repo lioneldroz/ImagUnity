@@ -1,6 +1,8 @@
 package com.imagunity.transport.iu.file;
 
+import com.imagunity.directory.Digests;
 import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.Suite;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Chunks;
 import com.imagunity.protocol.Codec;
@@ -215,7 +217,7 @@ public final class IuFileUploader {
                 continue;
             }
             byte[] content = Chunks.read(packet, layout, chunk.index(), state.padding());
-            if (!Codec.sha256Hex(content).equals(chunk.digest())) {
+            if (!Digests.hex(content).equals(chunk.digest())) {
                 throw new TransportException("Paquet modifié depuis la préparation de l'envoi : " + packet);
             }
             PrivateKey key = CapabilityKeys.decode(chunk.senderKey());
@@ -249,7 +251,7 @@ public final class IuFileUploader {
             }
             chunks.add(new FileDescription.Chunk(i, first.chunks().get(i).digest(), replicas));
         }
-        return new FileDescription("IU1", first.transferId(), early ? FileDescription.EARLY : FileDescription.COMPLETE,
+        return new FileDescription(Suite.ID, first.transferId(), early ? FileDescription.EARLY : FileDescription.COMPLETE,
                 first.fileName(), first.chunkSize(), first.chunks().size(), first.size(), first.digest(), chunks,
                 first.expiresAt());
     }

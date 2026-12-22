@@ -2,6 +2,7 @@ package com.imagunity.protocol;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.directory.Digests;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridPublicKey;
 import java.io.IOException;
@@ -48,7 +49,7 @@ class VectorsTest {
         JsonNode v = vectors().get("capabilityRequest");
         SignedRequest request = SignedRequest.received(v.get("method").asString(), v.get("path").asString(),
                 v.get("timestamp").asString(), v.get("requestId").asString(),
-                Codec.sha256Hex(Codec.utf8(v.get("body").asString())));
+                Digests.hex(Codec.utf8(v.get("body").asString())));
         PrivateKey key = KeyFactory.getInstance("Ed25519").generatePrivate(new PKCS8EncodedKeySpec(
                 b64(v.get("ed25519Pkcs8"))));
 
@@ -61,7 +62,7 @@ class VectorsTest {
         JsonNode v = vectors().get("depositRequest");
         SignedRequest request = SignedRequest.received(v.get("method").asString(), v.get("path").asString(),
                 v.get("timestamp").asString(), v.get("requestId").asString(),
-                Codec.sha256Hex(Codec.utf8(v.get("body").asString())));
+                Digests.hex(Codec.utf8(v.get("body").asString())));
         HybridPublicKey key = HybridPublicKey.decode(new HybridPublicKey.Encoded(
                 v.get("signingKeys").get("ed25519").asString(), v.get("signingKeys").get("mlDsa65").asString()));
 
@@ -81,7 +82,7 @@ class VectorsTest {
         assertThat(layout.chunkCount()).isEqualTo(v.get("chunkCount").asInt());
         List<String> expected = v.get("chunkDigests").valueStream().map(JsonNode::asString).toList();
         assertThat(Chunks.digests(file, layout)).containsExactlyElementsOf(expected);
-        assertThat(Codec.sha256Hex(packet)).isEqualTo(v.get("packetDigest").asString());
+        assertThat(Digests.hex(packet)).isEqualTo(v.get("packetDigest").asString());
     }
 
     @Test

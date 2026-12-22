@@ -6,6 +6,7 @@ import com.imagunity.directory.HybridKemPublicKey;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.Suite;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -48,7 +49,7 @@ public record SignedMessage(String suite, String messageId, Instant createdAt, S
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public SignedMessage {
-        if (!"IU1".equals(suite)) {
+        if (!Suite.ID.equals(suite)) {
             throw new ProtocolException("Suite non prise en charge : " + suite);
         }
         if (messageId == null || !ID16.matcher(messageId).matches()) {
@@ -69,7 +70,7 @@ public record SignedMessage(String suite, String messageId, Instant createdAt, S
     public static SignedMessage of(String type, UUID boxId, UUID to, String body, Instant now) {
         byte[] id = new byte[16];
         RANDOM.nextBytes(id);
-        return new SignedMessage("IU1", Codec.base64Url(id), now, type, boxId, to, body);
+        return new SignedMessage(Suite.ID, Codec.base64Url(id), now, type, boxId, to, body);
     }
 
     /** Signe ce message avec l'identité de la box, puis le chiffre pour le destinataire. */

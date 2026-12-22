@@ -1,5 +1,6 @@
 package com.imagunity.relay.queues;
 
+import com.imagunity.directory.Suite;
 import com.imagunity.protocol.Codec;
 import com.imagunity.relay.RelayProperties;
 import com.imagunity.relay.access.CapabilityKeys;
@@ -76,7 +77,7 @@ public final class QueueService {
     }
 
     public Ids create(UUID boxId, CreateRequest request) {
-        if (request == null || !"IU1".equals(request.suite())) {
+        if (request == null || !Suite.ID.equals(request.suite())) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Suite non prise en charge");
         }
         CapabilityKeys.decode(request.queueKey());

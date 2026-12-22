@@ -1,5 +1,6 @@
 package com.imagunity.relay.chunks;
 
+import com.imagunity.directory.Suite;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.relay.RelayProperties;
 import com.imagunity.relay.access.CapabilityKeys;
@@ -72,7 +73,7 @@ public final class ChunkService {
     }
 
     public Created create(UUID boxId, CreateRequest request) throws IOException {
-        if (!"IU1".equals(request.suite())) {
+        if (!Suite.ID.equals(request.suite())) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Suite non prise en charge : " + request.suite());
         }
         if (!ChunkLayout.SIZES.contains(request.size())) {

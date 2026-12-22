@@ -1,5 +1,6 @@
 package com.imagunity.protocol;
 
+import com.imagunity.directory.Suite;
 import java.net.URI;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
@@ -38,7 +39,7 @@ public record FileDescription(String suite, String transferId, String mode, Stri
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");
 
     public FileDescription {
-        if (!"IU1".equals(suite)) {
+        if (!Suite.ID.equals(suite)) {
             throw new ProtocolException("Suite non prise en charge : " + suite);
         }
         require(transferId != null && ID16.matcher(transferId).matches(), "identifiant de transfert");

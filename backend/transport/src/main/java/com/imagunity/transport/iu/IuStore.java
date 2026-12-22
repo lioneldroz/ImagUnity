@@ -1,5 +1,6 @@
 package com.imagunity.transport.iu;
 
+import com.imagunity.directory.Digests;
 import com.imagunity.protocol.Codec;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportException;
@@ -198,7 +199,7 @@ final class IuStore {
 
     /** Nom de fichier propre à un relais. */
     private static String key(URI relay) {
-        return Codec.sha256Hex(RelayUrl.normalize(relay.toString()).getBytes(StandardCharsets.UTF_8))
+        return Digests.hex(RelayUrl.normalize(relay.toString()).getBytes(StandardCharsets.UTF_8))
                 .substring(0, 16);
     }
 

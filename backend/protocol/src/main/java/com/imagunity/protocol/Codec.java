@@ -1,20 +1,15 @@
 package com.imagunity.protocol;
 
+import com.imagunity.directory.Json;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
-import java.util.HexFormat;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Encodages communs : base64url sans remplissage, hexadécimal, SHA-256, JSON strict. */
+/** Encodages communs : base64url sans remplissage, JSON strict. */
 public final class Codec {
 
-    static final JsonMapper JSON = JsonMapper.builder()
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .build();
+    static final JsonMapper JSON = Json.MAPPER;
 
     private Codec() {
     }
@@ -33,18 +28,6 @@ public final class Codec {
             return Base64.getUrlDecoder().decode(text);
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new ProtocolException(what + " : base64url invalide", e);
-        }
-    }
-
-    public static String sha256Hex(byte[] bytes) {
-        return HexFormat.of().formatHex(sha256(bytes));
-    }
-
-    public static byte[] sha256(byte[] bytes) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(bytes);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
         }
     }
 
