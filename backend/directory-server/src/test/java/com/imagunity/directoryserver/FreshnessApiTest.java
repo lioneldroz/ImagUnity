@@ -134,6 +134,17 @@ class FreshnessApiTest {
         federation.refreshPartners();
         assertThat(Freshness.fromJson(get("/directory/v1/partners/" + partner.fingerprint() + "/freshness").body()))
                 .as("falsifiée : écartée").isEqualTo(proofB);
+        HybridKeyPair replacement = HybridKeyPair.generate();
+        Freshness replaced = new Freshness(B.delegateFreshness(replacement.publicKey(), Instant.now(),
+                Duration.ofDays(5), 1), FreshnessProof.sign(replacement, B.id(), Instant.now().plusSeconds(1), Map.of(),
+                Map.of()));
+        served[0] = replaced;
+        federation.refreshPartners();
+        served[0] = new Freshness(proofB.delegation(), FreshnessProof.sign(freshB, B.id(),
+                Instant.now().plusSeconds(60), Map.of(), Map.of()));
+        federation.refreshPartners();
+        assertThat(Freshness.fromJson(get("/directory/v1/partners/" + partner.fingerprint() + "/freshness").body()))
+                .as("clé remplacée : écartée").isEqualTo(replaced);
         assertThat(get("/directory/v1/partners/inconnu/freshness").statusCode()).isEqualTo(404);
         assertThat(get("/directory/v1/partners/" + "0".repeat(64) + "/freshness").statusCode()).isEqualTo(404);
     }

@@ -222,6 +222,9 @@ public class FederationService {
                 partnerFreshness.apply(URI.create(p.directory())).ifPresent(f -> {
                     com.imagunity.directory.FreshnessProof proof = f.verify(p.organization(), p.publicKey(),
                             clock.instant());
+                    if (store.partnerFreshness(p.fingerprint()).filter(f::replacedBy).isPresent()) {
+                        throw new DirectoryException("signée par une clé déléguée depuis remplacée");
+                    }
                     store.savePartnerFreshness(p.fingerprint(), f, proof.issuedAt(), clock.instant());
                 });
             } catch (DirectoryException e) {
