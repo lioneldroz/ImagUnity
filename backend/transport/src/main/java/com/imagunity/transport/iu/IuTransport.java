@@ -158,7 +158,6 @@ public final class IuTransport implements TransportPort {
 
     private final Settings settings;
     private final UUID boxId;
-    private final HybridKeyPair identity;
     private final IuDirectory directory;
     private final Clock clock;
     private final IuStore store;
@@ -170,6 +169,7 @@ public final class IuTransport implements TransportPort {
     private final IuFileDownloader downloader;
     /** Pour un fichier annoncé tôt : un morceau pas encore téléversé est attendu jusqu'à l'expiration du fichier. */
     private final IuFileDownloader patientDownloader;
+    private final MessageSealer sealer;
     private final IuOutbox outbox;
     private final ReceiveQueues queues;
     private final Listeners listeners = new Listeners();
@@ -198,7 +198,6 @@ public final class IuTransport implements TransportPort {
                        IuDirectory directory, HttpClient http, Clock clock, Retry retry) {
         this.settings = settings;
         this.boxId = boxId;
-        this.identity = identity;
         this.directory = directory;
         this.clock = clock;
         this.store = new IuStore(settings.stateDir());
@@ -212,6 +211,7 @@ public final class IuTransport implements TransportPort {
         }
         this.downloader = new IuFileDownloader(http, clock, retry);
         this.patientDownloader = new IuFileDownloader(http, clock, retry.withPatience(settings.ttl()));
+        this.sealer = new MessageSealer(boxId, identity, directory, clock);
         this.outbox = new IuOutbox(store, messages, boxId, identity, this::addressesOf, clock,
                 settings.keepState(), id -> !directory.partnerRelays(id).isEmpty());
         this.queues = new ReceiveQueues(settings.relays(), store, messages, boxId, identity, retry,
@@ -299,7 +299,7 @@ public final class IuTransport implements TransportPort {
         if (partner.boxId().equals(boxId)) {
             throw new TransportException("Adresse de cette box");
         }
-        byte[] envelope = seal(partner.boxId(), CONTACT, "");
+        byte[] envelope = sealer.seal(partner.boxId(), CONTACT, "");
         boolean[] created = new boolean[1];
         IuStore.Contact contact = store.addContact(partner.boxId(), created);
         outbox.enqueue(partner.boxId(), envelope);
@@ -311,39 +311,12 @@ public final class IuTransport implements TransportPort {
     @Override
     public void sendMessage(PeerId peer, String text) {
         UUID to = boxOf(peer);
-        outbox.enqueue(to, seal(to, TEXT, text));
+        outbox.enqueue(to, sealer.seal(to, TEXT, text));
     }
 
     private UUID boxOf(PeerId peer) {
         return store.contact(peer.value()).map(IuStore.Contact::boxId)
                 .orElseThrow(() -> new TransportException("Contact IU-T inconnu : " + peer));
-    }
-
-    /** Scelle un message pour une box active de l'annuaire, avec clés de chiffrement et adresse de file. */
-    private byte[] seal(UUID to, String type, String body) {
-        IuDirectory.Partner partner = sendable(to);
-        try {
-            return SignedMessage.of(type, boxId, to, body, clock.instant()).seal(identity, partner.encryptionKey());
-        } catch (ProtocolException e) {
-            throw new TransportException("Message pour « " + partner.displayName() + " » : " + e.getMessage(), e);
-        }
-    }
-
-    private IuDirectory.Partner sendable(UUID to) {
-        IuDirectory.Partner partner = directory.partner(to).orElseThrow(() -> new TransportException(
-                directory.refusal(boxId, to).orElse("Box " + to + " absente de l'annuaire")));
-        if (!partner.active()) {
-            throw new TransportException("Box « " + partner.displayName() + " » non active dans l'annuaire");
-        }
-        Optional<String> refusal = directory.refusal(boxId, to);
-        if (refusal.isPresent()) {
-            throw new TransportException(refusal.get());
-        }
-        if (partner.encryptionKey() == null || partner.address() == null) {
-            throw new TransportException("Box « " + partner.displayName()
-                    + " » sans clés de chiffrement ou sans adresse IU-T dans l'annuaire");
-        }
-        return partner;
     }
 
     /** Adresses des files d'une box active de l'annuaire, une par relais (vide : inconnue ou inactive). */
@@ -459,7 +432,7 @@ public final class IuTransport implements TransportPort {
             throw new TransportException("Fichier à envoyer introuvable : " + file);
         }
         UUID to = boxOf(peer);
-        sendable(to);
+        sealer.sendable(to);
         long fileId = store.nextId();
         IuStore.Outgoing outgoing = new IuStore.Outgoing(fileId, peer.value(), to, file.toAbsolutePath().toString(),
                 null, false, clock.instant());
@@ -703,7 +676,7 @@ public final class IuTransport implements TransportPort {
         String transferId = outgoing.state().transferId();
         for (int i = 0; i < parts; i++) {
             String data = json.substring(i * fragmentSize, Math.min(json.length(), (i + 1) * fragmentSize));
-            outbox.enqueue(outgoing.boxId(), seal(outgoing.boxId(), FILE,
+            outbox.enqueue(outgoing.boxId(), sealer.seal(outgoing.boxId(), FILE,
                     Codec.json().writeValueAsString(new Fragment(transferId, i, parts, data))));
         }
     }
