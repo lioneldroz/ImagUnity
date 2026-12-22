@@ -26,6 +26,8 @@ public final class ChunkService {
     private static final System.Logger LOG = System.getLogger(ChunkService.class.getName());
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     static final int MAX_RECIPIENTS = 16;
+    /** Secondes avant de redemander un morceau pas encore téléversé. */
+    private static final long RETRY_DOWNLOAD = 2;
 
     /**
      * Création demandée par une box.
@@ -151,7 +153,7 @@ public final class ChunkService {
                 return files.open(chunk.senderId(), chunk.size());
             }
             if (!clock.instant().isBefore(deadline)) {
-                throw new RelayException(HttpStatus.TOO_EARLY, "Morceau pas encore téléversé");
+                throw new RelayException(HttpStatus.TOO_EARLY, "Morceau pas encore téléversé", RETRY_DOWNLOAD);
             }
             Thread.sleep(200);
         }

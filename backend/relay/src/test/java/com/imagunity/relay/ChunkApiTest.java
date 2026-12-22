@@ -270,7 +270,7 @@ class ChunkApiTest {
     @Test
     void anOversizedCreationOrAnUnsignedRequestLeavesNothingBehind() throws Exception {
         var jdbc = JdbcClient.create(dataSource);
-        String huge = "{\"x\":\"" + "a".repeat(ChunkController.MAX_CREATE) + "\"}";
+        String huge = "{\"x\":\"" + "a".repeat(Requests.MAX_CREATE) + "\"}";
         assertThat(send(deposit(RelayFixture.ACTIVE, RelayFixture.ACTIVE_KEYS, huge)).statusCode()).isEqualTo(413);
 
         int seen = jdbc.sql("SELECT COUNT(*) FROM request_seen").query(Integer.class).single();
