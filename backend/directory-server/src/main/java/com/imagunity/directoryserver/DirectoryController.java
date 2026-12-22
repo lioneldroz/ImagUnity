@@ -7,7 +7,6 @@ import com.imagunity.directory.SignedDocument;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -88,14 +87,6 @@ class DirectoryController {
 
     @PostMapping(path = "/entries", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> publish(@RequestBody String body) {
-        SignedDocument document;
-        try {
-            document = SignedDocument.fromJson(body);
-        } catch (RuntimeException e) {
-            throw new InvalidDocumentException("Document signé illisible : " + e.getMessage());
-        }
-        Outcome outcome = publication.publish(document);
-        return ResponseEntity.status(outcome == Outcome.PUBLISHED ? HttpStatus.CREATED
-                : HttpStatus.OK).build();
+        return Deposits.answer(publication.publish(Deposits.document(body)));
     }
 }

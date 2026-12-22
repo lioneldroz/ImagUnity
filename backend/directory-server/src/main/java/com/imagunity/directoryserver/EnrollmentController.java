@@ -3,7 +3,6 @@ package com.imagunity.directoryserver;
 import com.imagunity.directory.EnrollmentSubmission;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.MediaType;
@@ -35,12 +34,7 @@ class EnrollmentController {
 
     @PostMapping(path = "/directory/v1/enrollment-requests", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> submit(HttpServletRequest request) throws IOException {
-        // Lu avec une limite, avant tout traitement : ce dépôt est ouvert à toutes les box, sans compte.
-        byte[] body = request.getInputStream().readNBytes(EnrollmentSubmission.MAX_SIZE + 1);
-        if (body.length > EnrollmentSubmission.MAX_SIZE) {
-            throw new InvalidDocumentException("Demande d'enrôlement trop longue");
-        }
-        enrollments.submit(new String(body, StandardCharsets.UTF_8));
+        enrollments.submit(Deposits.read(request, EnrollmentSubmission.MAX_SIZE, "Demande d'enrôlement trop longue"));
         return ResponseEntity.accepted().build();
     }
 

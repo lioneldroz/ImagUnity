@@ -9,10 +9,8 @@ import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.TestRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,14 +51,11 @@ class TestRequestController {
 
     @PostMapping(path = "/directory/v1/test-requests", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> deposit(HttpServletRequest request) throws IOException {
-        byte[] body = request.getInputStream().readNBytes(MAX_REQUEST + 1);
-        if (body.length > MAX_REQUEST) {
-            throw new InvalidDocumentException("Demande d'essai trop longue");
-        }
+        String body = Deposits.read(request, MAX_REQUEST, "Demande d'essai trop longue");
         SignedDocument document;
         TestRequest test;
         try {
-            document = SignedDocument.fromJson(new String(body, StandardCharsets.UTF_8));
+            document = SignedDocument.fromJson(body);
             test = TestRequest.verify(document, key.organization(), key.key(), clock.instant());
         } catch (DirectoryException | IllegalArgumentException e) {
             throw new InvalidDocumentException("Demande d'essai refusée : " + e.getMessage());
@@ -79,7 +74,7 @@ class TestRequestController {
         }
         store.save(test.boxId(), document, test.requestedAt(), clock.instant());
         events.testRequested(test.boxId());
-        return ResponseEntity.status(HttpStatus.CREATED).build();
+        return Deposits.answer(true);
     }
 
     @GetMapping(path = "/directory/v1/test-requests/{boxId}", produces = MediaType.APPLICATION_JSON_VALUE)

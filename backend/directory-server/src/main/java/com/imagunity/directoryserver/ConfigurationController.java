@@ -6,11 +6,9 @@ import com.imagunity.directory.SignedDocument;
 import com.imagunity.rules.RuleSet;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -59,9 +57,7 @@ class ConfigurationController {
 
     @PostMapping(path = "/directory/v1/configurations", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> publish(@RequestBody String body) {
-        Outcome outcome = service.publish(read(body));
-        return ResponseEntity.status(outcome == Outcome.PUBLISHED ? HttpStatus.CREATED
-                : HttpStatus.OK).build();
+        return Deposits.answer(service.publish(Deposits.document(body)));
     }
 
     /** Plus long compte rendu admis ; lu avec cette limite, avant toute vérification (l'appel est public). */
@@ -76,12 +72,8 @@ class ConfigurationController {
 
     @PostMapping(path = "/directory/v1/configurations/reports", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> report(HttpServletRequest request) throws IOException {
-        byte[] body = request.getInputStream().readNBytes(MAX_REPORT + 1);
-        if (body.length > MAX_REPORT) {
-            throw new InvalidDocumentException("Compte rendu trop long");
-        }
-        return ResponseEntity.status(service.report(read(new String(body, StandardCharsets.UTF_8)))
-                ? HttpStatus.CREATED : HttpStatus.OK).build();
+        return Deposits.answer(service.report(Deposits.document(Deposits.read(request, MAX_REPORT,
+                "Compte rendu trop long"))));
     }
 
     @GetMapping("/admin/api/state")
@@ -102,13 +94,5 @@ class ConfigurationController {
     @PostMapping(path = "/admin/api/publish", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> publishFromInterface(@RequestBody String body) {
         return publish(body);
-    }
-
-    private static SignedDocument read(String body) {
-        try {
-            return SignedDocument.fromJson(body);
-        } catch (RuntimeException e) {
-            throw new InvalidDocumentException("Document signé illisible : " + e.getMessage());
-        }
     }
 }

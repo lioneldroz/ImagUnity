@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.imagunity.directory.SignedDocument;
 import java.util.List;
 import java.util.NoSuchElementException;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -70,14 +69,7 @@ class FederationController {
 
     @PostMapping(path = "/recognitions", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> publish(@RequestBody String body) {
-        SignedDocument document;
-        try {
-            document = SignedDocument.fromJson(body);
-        } catch (RuntimeException e) {
-            throw new InvalidDocumentException("Document signé illisible : " + e.getMessage());
-        }
-        return ResponseEntity.status(federation.publish(document) == Outcome.PUBLISHED
-                ? HttpStatus.CREATED : HttpStatus.OK).build();
+        return Deposits.answer(federation.publish(Deposits.document(body)));
     }
 
     @GetMapping("/partners/{partner}/entries")
