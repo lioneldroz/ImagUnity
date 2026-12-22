@@ -1,5 +1,6 @@
 package com.imagunity.directory;
 
+import com.imagunity.directory.PublishedDirectory.Published;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
@@ -281,6 +282,9 @@ final class LocalInterface implements AutoCloseable {
             } catch (Refusal e) {
                 send(exchange, e.status, "application/json", error(e.getMessage()));
                 return;
+            } catch (PublishedDirectory.ReadRefused e) {
+                send(exchange, 502, "application/json", error(e.getMessage()));
+                return;
             } catch (DirectoryException | IllegalArgumentException e) {
                 send(exchange, 422, "application/json", error(e.getMessage()));
                 return;
@@ -468,36 +472,33 @@ final class LocalInterface implements AutoCloseable {
 
     // --- Configuration des box : nœuds et routes DICOM, signés ici et publiés ---
 
-    /** Document de configuration publié, vérifié avec la clé de l'organisation. */
-    private record PublishedConfiguration(CentralConfiguration configuration, SignedDocument document) {
+    private PublishedDirectory directory() {
+        return new PublishedDirectory(calls, publicKey.organization(), publicKey.key(), clock);
     }
 
-    /** Documents de configuration publiés, vérifiés (un document daté du futur ou d'une autre clé est ignoré). */
-    private List<PublishedConfiguration> publishedConfigurations() throws IOException {
-        HttpResponse<String> response = calls.read("/directory/v1/configurations");
-        if (response.statusCode() == 404) {
-            return List.of();
-        }
-        if (response.statusCode() != 200) {
-            throw new Refusal(502, "Lecture des configurations refusée par l'annuaire (HTTP " + response.statusCode()
-                    + ")");
-        }
-        List<PublishedConfiguration> list = new ArrayList<>();
-        for (JsonNode item : Json.MAPPER.readTree(response.body()).path("configurations")) {
-            try {
-                SignedDocument document = SignedDocument.fromJson(item.toString());
-                list.add(new PublishedConfiguration(CentralConfiguration.verify(document, publicKey.organization(),
-                        publicKey.key(), clock), document));
-            } catch (DirectoryException | IllegalArgumentException e) {
-                // signé par une autre clé, ou altéré : ignoré
+    /** Documents d'une sorte que l'annuaire ne connaît peut-être pas encore (404) : aucun, dans ce cas. */
+    private static <T> List<T> ifKnown(Reading<List<T>> reading) throws IOException {
+        try {
+            return reading.read();
+        } catch (PublishedDirectory.ReadRefused e) {
+            if (e.status == 404) {
+                return List.of();
             }
+            throw e;
         }
-        return list;
+    }
+
+    private interface Reading<T> {
+        T read() throws IOException;
+    }
+
+    private List<Published<CentralConfiguration>> publishedConfigurations() throws IOException {
+        return ifKnown(directory()::configurations);
     }
 
     /** Document en vigueur pour une box : celui de numéro le plus haut qui la vise (comme la box le choisit). */
-    private static Optional<CentralConfiguration> effective(List<PublishedConfiguration> all, BoxEntry entry) {
-        return all.stream().map(PublishedConfiguration::configuration)
+    private static Optional<CentralConfiguration> effective(List<Published<CentralConfiguration>> all, BoxEntry entry) {
+        return all.stream().map(Published::content)
                 .filter(c -> c.target().includes(entry.boxId(), entry.groups()))
                 .max(Comparator.comparingLong(CentralConfiguration::sequence));
     }
@@ -524,12 +525,12 @@ final class LocalInterface implements AutoCloseable {
      */
     private Map<String, Object> configurations() throws IOException {
         Instant now = clock.instant();
-        List<PublishedConfiguration> all = publishedConfigurations();
+        List<Published<CentralConfiguration>> all = publishedConfigurations();
         Map<String, JsonNode> reports = reports();
         List<Map<String, Object>> boxes = new ArrayList<>();
         List<Map<String, Object>> targets = new ArrayList<>();
-        for (Published p : published().values()) {
-            BoxEntry e = p.entry();
+        for (Published<BoxEntry> p : directory().entries().values()) {
+            BoxEntry e = p.content();
             if (e.statusAt(now) != BoxEntry.Status.ACTIVE) {
                 continue;
             }
@@ -558,28 +559,17 @@ final class LocalInterface implements AutoCloseable {
             }
             boxes.add(box);
         }
-        for (PublishedRecognition pr : recognitions()) {
-            Recognition rec = pr.recognition();
+        for (Published<Recognition> pr : recognitions()) {
+            Recognition rec = pr.content();
             if (rec.statusAt(now) != BoxEntry.Status.ACTIVE) {
                 continue;
             }
             try {
-                HttpResponse<String> response = calls.read("/directory/v1/partners/" + rec.partner().fingerprint()
-                        + "/entries");
-                if (response.statusCode() != 200) {
-                    continue;
-                }
-                EntryVerifier verifier = new EntryVerifier(rec.partner().organization(), rec.partner().publicKey(),
-                        SerialMemory.inMemory(), clock);
-                for (JsonNode item : Json.MAPPER.readTree(response.body()).path("entries")) {
-                    try {
-                        BoxEntry e = verifier.verify(SignedDocument.fromJson(item.toString())).entry();
-                        if (e.statusAt(now) == BoxEntry.Status.ACTIVE) {
-                            targets.add(Map.of("boxId", e.boxId().toString(), "nom", e.displayName(), "organisation",
-                                    rec.partner().organization()));
-                        }
-                    } catch (DirectoryException | IllegalArgumentException ignored) {
-                        // entrée altérée : non proposée
+                for (Published<BoxEntry> p : directory().entries(rec.partner()).values()) {
+                    BoxEntry e = p.content();
+                    if (e.statusAt(now) == BoxEntry.Status.ACTIVE) {
+                        targets.add(Map.of("boxId", e.boxId().toString(), "nom", e.displayName(), "organisation",
+                                rec.partner().organization()));
                     }
                 }
             } catch (IOException | RuntimeException e) {
@@ -589,7 +579,7 @@ final class LocalInterface implements AutoCloseable {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("box", boxes);
         result.put("destinations", targets);
-        result.put("prochainNumero", all.stream().mapToLong(c -> c.configuration().sequence()).max().orElse(0) + 1);
+        result.put("prochainNumero", all.stream().mapToLong(c -> c.content().sequence()).max().orElse(0) + 1);
         return result;
     }
 
@@ -634,8 +624,8 @@ final class LocalInterface implements AutoCloseable {
      */
     private Map<String, Object> requestTest(JsonNode body) throws IOException {
         UUID boxId = boxId(body);
-        Published p = published().get(boxId);
-        if (p == null || p.entry().statusAt(clock.instant()) != BoxEntry.Status.ACTIVE) {
+        Published<BoxEntry> p = directory().entries().get(boxId);
+        if (p == null || p.content().statusAt(clock.instant()) != BoxEntry.Status.ACTIVE) {
             throw new Refusal(404, "Box " + boxId + " absente de l'annuaire ou inactive");
         }
         Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
@@ -646,11 +636,11 @@ final class LocalInterface implements AutoCloseable {
             throw new Refusal(502, "L'annuaire ne connaît pas les demandes d'essai : mettez-le à jour. La box essaie "
                     + "de toute façon ses destinations toutes les 30 minutes.");
         }
-        if (response.statusCode() != 201 && response.statusCode() != 200) {
+        if (!DirectoryCalls.accepted(response)) {
             throw new Refusal(502, "Demande d'essai refusée par l'annuaire (HTTP " + response.statusCode() + ")");
         }
         TestRequest sent = Json.read(request.payload(), TestRequest.class, "Demande d'essai");
-        String message = "Essai de connexion demandé à « " + p.entry().displayName() + " » : elle répond dans "
+        String message = "Essai de connexion demandé à « " + p.content().displayName() + " » : elle répond dans "
                 + "quelques secondes (au plus à sa prochaine lecture de l'annuaire)";
         out.println(message);
         Map<String, Object> answer = new LinkedHashMap<>();
@@ -705,8 +695,8 @@ final class LocalInterface implements AutoCloseable {
      */
     private Map<String, Object> publishConfiguration(JsonNode body) throws IOException {
         UUID boxId = boxId(body);
-        Published p = published().get(boxId);
-        if (p == null || p.entry().statusAt(clock.instant()) != BoxEntry.Status.ACTIVE) {
+        Published<BoxEntry> p = directory().entries().get(boxId);
+        if (p == null || p.content().statusAt(clock.instant()) != BoxEntry.Status.ACTIVE) {
             throw new Refusal(404, "Box " + boxId + " absente de l'annuaire ou inactive");
         }
         CentralConfiguration.Dicom dicom;
@@ -718,9 +708,9 @@ final class LocalInterface implements AutoCloseable {
         if (dicom == null) {
             throw new Refusal(422, "Configuration DICOM absente");
         }
-        List<PublishedConfiguration> all = publishedConfigurations();
-        Optional<CentralConfiguration> current = effective(all, p.entry());
-        long sequence = all.stream().mapToLong(c -> c.configuration().sequence()).max().orElse(0) + 1;
+        List<Published<CentralConfiguration>> all = publishedConfigurations();
+        Optional<CentralConfiguration> current = effective(all, p.content());
+        long sequence = all.stream().mapToLong(c -> c.content().sequence()).max().orElse(0) + 1;
         String comment = body.path("motif").asString("").strip();
         CentralConfiguration draft = CentralConfiguration.draft(publicKey.organization(),
                 CentralConfiguration.Target.of(List.of(boxId)), sequence, clock.instant(), "responsable",
@@ -730,7 +720,7 @@ final class LocalInterface implements AutoCloseable {
                 .asBoolean(false));
         HttpResponse<String> response = calls.post("/directory/v1/configurations", organization
                 .signConfiguration(draft));
-        if (response.statusCode() != 201 && response.statusCode() != 200) {
+        if (!DirectoryCalls.accepted(response)) {
             String detail = response.body();
             try {
                 detail = Json.MAPPER.readTree(response.body()).path("detail").asString(detail);
@@ -740,7 +730,7 @@ final class LocalInterface implements AutoCloseable {
             throw new Refusal(response.statusCode() == 422 ? 422 : 502, "Publication refusée par l'annuaire : "
                     + detail);
         }
-        String message = "Configuration n° " + sequence + " de « " + p.entry().displayName() + " » signée et "
+        String message = "Configuration n° " + sequence + " de « " + p.content().displayName() + " » signée et "
                 + "publiée : la box l'applique à sa prochaine lecture de l'annuaire";
         out.println(message);
         return Map.of("message", message, "phrase", phraseState());
@@ -990,7 +980,7 @@ final class LocalInterface implements AutoCloseable {
         SignedDocument entry = organization.enroll(p.submission().request(), clock.instant(), Duration.ofDays(days),
                 serial, groups, name);
         HttpResponse<String> published = calls.post("/directory/v1/entries", entry);
-        if (published.statusCode() != 201 && published.statusCode() != 200) {
+        if (!DirectoryCalls.accepted(published)) {
             throw new Refusal(502, "Publication refusée par l'annuaire (HTTP " + published.statusCode() + ") : "
                     + published.body());
         }
@@ -1019,36 +1009,11 @@ final class LocalInterface implements AutoCloseable {
 
     // --- Box de l'organisation : renouvellement, révocation ---
 
-    /** Entrée publiée d'une box, vérifiée avec la clé de l'organisation. */
-    private record Published(SignedDocument document, BoxEntry entry) {
-    }
-
-    /** Entrées publiées dans l'annuaire et signées par cette organisation (les autres sont ignorées). */
-    private Map<UUID, Published> published() throws IOException {
-        HttpResponse<String> response = calls.read("/directory/v1/entries");
-        if (response.statusCode() != 200) {
-            throw new Refusal(502, "Lecture de l'annuaire refusée (HTTP " + response.statusCode() + ")");
-        }
-        EntryVerifier verifier = new EntryVerifier(publicKey.organization(), publicKey.key(),
-                SerialMemory.inMemory(), clock);
-        Map<UUID, Published> all = new LinkedHashMap<>();
-        for (JsonNode item : Json.MAPPER.readTree(response.body()).path("entries")) {
-            try {
-                SignedDocument document = SignedDocument.fromJson(item.toString());
-                BoxEntry entry = verifier.verify(document).entry();
-                all.put(entry.boxId(), new Published(document, entry));
-            } catch (DirectoryException | IllegalArgumentException e) {
-                // entrée d'un autre responsable, ou altérée : ni montrée ni réémise
-            }
-        }
-        return all;
-    }
-
     private List<Map<String, Object>> boxes() throws IOException {
         Instant now = clock.instant();
         List<Map<String, Object>> list = new ArrayList<>();
-        for (Published p : published().values()) {
-            BoxEntry e = p.entry();
+        for (Published<BoxEntry> p : directory().entries().values()) {
+            BoxEntry e = p.content();
             BoxEntry.Status status = e.statusAt(now);
             Map<String, Object> b = new LinkedHashMap<>();
             b.put("boxId", e.boxId().toString());
@@ -1087,14 +1052,14 @@ final class LocalInterface implements AutoCloseable {
     /** Renouvelle les entrées choisies (mêmes clés, adresses et groupes), relues dans l'annuaire à l'instant. */
     private Map<String, Object> renew(JsonNode body) throws IOException {
         List<UUID> ids = boxIds(body);
-        Map<UUID, Published> all = published();
+        Map<UUID, Published<BoxEntry>> all = directory().entries();
         for (UUID id : ids) {
-            Published p = all.get(id);
+            Published<BoxEntry> p = all.get(id);
             if (p == null) {
                 throw new Refusal(404, "Box " + id + " absente de l'annuaire");
             }
-            if (p.entry().revoked()) {
-                throw new Refusal(409, "Box « " + p.entry().displayName() + " » révoquée : pas de renouvellement");
+            if (p.content().revoked()) {
+                throw new Refusal(409, "Box « " + p.content().displayName() + " » révoquée : pas de renouvellement");
             }
         }
         Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
@@ -1102,14 +1067,14 @@ final class LocalInterface implements AutoCloseable {
         List<String> done = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         for (UUID id : ids) {
-            Published p = all.get(id);
+            Published<BoxEntry> p = all.get(id);
             HttpResponse<String> response = calls.post("/directory/v1/entries",
                     organization.renew(p.document(), clock.instant(), Duration.ofDays(days),
-                            calls.reportedProtocols(p.entry())));
-            if (response.statusCode() == 201 || response.statusCode() == 200) {
-                done.add(p.entry().displayName());
+                            calls.reportedProtocols(p.content())));
+            if (DirectoryCalls.accepted(response)) {
+                done.add(p.content().displayName());
             } else {
-                failed.add(p.entry().displayName() + " (HTTP " + response.statusCode() + " : " + response.body()
+                failed.add(p.content().displayName() + " (HTTP " + response.statusCode() + " : " + response.body()
                         + ")");
             }
         }
@@ -1129,25 +1094,25 @@ final class LocalInterface implements AutoCloseable {
         if (reason.isEmpty() || reason.length() > 500) {
             throw new Refusal(422, "Motif de révocation obligatoire (500 caractères au plus)");
         }
-        Published p = published().get(boxId);
+        Published<BoxEntry> p = directory().entries().get(boxId);
         if (p == null) {
             throw new Refusal(404, "Box " + boxId + " absente de l'annuaire");
         }
-        if (p.entry().revoked()) {
-            throw new Refusal(409, "Box « " + p.entry().displayName() + " » déjà révoquée");
+        if (p.content().revoked()) {
+            throw new Refusal(409, "Box « " + p.content().displayName() + " » déjà révoquée");
         }
-        if (!p.entry().displayName().equals(body.path("confirmation").asString(""))) {
+        if (!p.content().displayName().equals(body.path("confirmation").asString(""))) {
             throw new Refusal(422, "Recopier exactement le nom de la box pour confirmer la révocation");
         }
         Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
                 .asBoolean(false));
         HttpResponse<String> response = calls.post("/directory/v1/entries",
                 organization.revoke(p.document(), clock.instant(), reason));
-        if (response.statusCode() != 201 && response.statusCode() != 200) {
+        if (!DirectoryCalls.accepted(response)) {
             throw new Refusal(502, "Révocation refusée par l'annuaire (HTTP " + response.statusCode() + ") : "
                     + response.body());
         }
-        String message = "Box « " + p.entry().displayName() + " » révoquée : les autres box cessent d'échanger avec "
+        String message = "Box « " + p.content().displayName() + " » révoquée : les autres box cessent d'échanger avec "
                 + "elle à leur prochaine lecture de l'annuaire";
         out.println(message + " (" + boxId + ", motif : " + reason + ")");
         return Map.of("message", message, "phrase", phraseState());
@@ -1215,43 +1180,21 @@ final class LocalInterface implements AutoCloseable {
 
     // --- Organisations partenaires (fédération) ---
 
-    /** Reconnaissance publiée, vérifiée avec la clé publique de l'organisation. */
-    private record PublishedRecognition(Recognition recognition, SignedDocument document) {
+    private List<Published<Recognition>> recognitions() throws IOException {
+        return ifKnown(directory()::recognitions);
     }
 
-    private List<PublishedRecognition> recognitions() throws IOException {
-        HttpResponse<String> response = calls.read("/directory/v1/recognitions");
-        if (response.statusCode() == 404) {
-            return List.of();
-        }
-        if (response.statusCode() != 200) {
-            throw new Refusal(502, "Lecture des reconnaissances refusée par l'annuaire (HTTP " + response.statusCode()
-                    + ")");
-        }
-        List<PublishedRecognition> list = new ArrayList<>();
-        for (JsonNode item : Json.MAPPER.readTree(response.body()).path("recognitions")) {
-            try {
-                SignedDocument document = SignedDocument.fromJson(item.toString());
-                list.add(new PublishedRecognition(new RecognitionVerifier(publicKey.organization(), publicKey.key(),
-                        SerialMemory.inMemory()).verify(document), document));
-            } catch (DirectoryException | IllegalArgumentException e) {
-                // publiée par une autre clé, ou altérée : ni montrée ni réémise
-            }
-        }
-        return list;
-    }
-
-    private PublishedRecognition recognition(JsonNode body) throws IOException {
+    private Published<Recognition> recognition(JsonNode body) throws IOException {
         String fingerprint = body.path("empreinte").asString("");
-        return recognitions().stream().filter(r -> r.recognition().partner().fingerprint().equals(fingerprint))
+        return recognitions().stream().filter(r -> r.content().partner().fingerprint().equals(fingerprint))
                 .findFirst().orElseThrow(() -> new Refusal(404, "Organisation partenaire inconnue"));
     }
 
     private List<Map<String, Object>> partners() throws IOException {
         Instant now = clock.instant();
         List<Map<String, Object>> list = new ArrayList<>();
-        for (PublishedRecognition p : recognitions()) {
-            Recognition r = p.recognition();
+        for (Published<Recognition> p : recognitions()) {
+            Recognition r = p.content();
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("organisation", r.partner().organization());
             m.put("empreinte", r.partner().fingerprint());
@@ -1319,8 +1262,8 @@ final class LocalInterface implements AutoCloseable {
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new Refusal(422, e.getMessage());
         }
-        Optional<PublishedRecognition> current = recognitions().stream()
-                .filter(r -> r.recognition().partner().fingerprint().equals(partner.fingerprint())).findFirst();
+        Optional<Published<Recognition>> current = recognitions().stream()
+                .filter(r -> r.content().partner().fingerprint().equals(partner.fingerprint())).findFirst();
         Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
                 .asBoolean(false));
         SignedDocument document = current.isEmpty()
@@ -1336,8 +1279,8 @@ final class LocalInterface implements AutoCloseable {
     }
 
     private Map<String, Object> renewRecognition(JsonNode body) throws IOException {
-        PublishedRecognition p = recognition(body);
-        Recognition r = p.recognition();
+        Published<Recognition> p = recognition(body);
+        Recognition r = p.content();
         Organization organization = organization(body.path("phrase").asString(""), body.path("garder")
                 .asBoolean(false));
         publishRecognition(organization.renewRecognition(p.document(), r.partner(), r.scope(), clock.instant(),
@@ -1348,8 +1291,8 @@ final class LocalInterface implements AutoCloseable {
     }
 
     private Map<String, Object> revokeRecognition(JsonNode body) throws IOException {
-        PublishedRecognition p = recognition(body);
-        Recognition r = p.recognition();
+        Published<Recognition> p = recognition(body);
+        Recognition r = p.content();
         String reason = body.path("motif").asString("").strip();
         if (reason.isEmpty() || reason.length() > 500) {
             throw new Refusal(422, "Motif de révocation obligatoire (500 caractères au plus)");
@@ -1371,7 +1314,7 @@ final class LocalInterface implements AutoCloseable {
 
     private void publishRecognition(SignedDocument document) throws IOException {
         HttpResponse<String> response = calls.post("/directory/v1/recognitions", document);
-        if (response.statusCode() != 201 && response.statusCode() != 200) {
+        if (!DirectoryCalls.accepted(response)) {
             throw new Refusal(502, "Publication refusée par l'annuaire (HTTP " + response.statusCode() + ") : "
                     + response.body());
         }

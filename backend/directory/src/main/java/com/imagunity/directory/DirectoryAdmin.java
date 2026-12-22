@@ -1,5 +1,6 @@
 package com.imagunity.directory;
 
+import com.imagunity.directory.PublishedDirectory.Published;
 import java.awt.Desktop;
 import java.io.Console;
 import java.io.IOException;
@@ -326,7 +327,7 @@ public final class DirectoryAdmin {
         UUID box = UUID.fromString(require(o, "box-id"));
         SignedDocument request = organization.signTestRequest(box, clock.instant());
         HttpResponse<String> response = post(o, "/directory/v1/test-requests", request);
-        if (response.statusCode() != 201 && response.statusCode() != 200) {
+        if (!DirectoryCalls.accepted(response)) {
             err.println("Demande d'essai refusée (HTTP " + response.statusCode() + ") : " + response.body());
             return 1;
         }
@@ -404,7 +405,7 @@ public final class DirectoryAdmin {
             SignedDocument entry = organization.enroll(submission.request(), clock.instant(), Duration.ofDays(days),
                     serial, c.groups(), c.name());
             HttpResponse<String> published = post(o, "/directory/v1/entries", entry);
-            if (published.statusCode() != 201 && published.statusCode() != 200) {
+            if (!DirectoryCalls.accepted(published)) {
                 err.println("  Publication refusée (HTTP " + published.statusCode() + ") : " + published.body());
                 skipped++;
                 continue;
@@ -465,28 +466,15 @@ public final class DirectoryAdmin {
 
     // --- Fédération ---
 
-    /** Reconnaissance publiée, vérifiée, avec son document signé. */
-    record Published(Recognition recognition, SignedDocument document) {
+    /** Annuaire publié, vérifié avec la clé publique de l'organisation. */
+    private PublishedDirectory published(Map<String, String> o) throws IOException {
+        KeyFiles.OrganizationPublicKey own = KeyFiles.readOrganizationPublic(Path.of(require(o, "cles") + ".pub.json"));
+        return new PublishedDirectory(calls(o), own.organization(), own.key(), clock);
     }
 
-    /** Reconnaissances courantes publiées sur l'annuaire, vérifiées avec la clé publique de l'organisation. */
-    private List<Published> recognitions(Map<String, String> o) throws IOException {
-        KeyFiles.OrganizationPublicKey own = KeyFiles.readOrganizationPublic(Path.of(require(o, "cles") + ".pub.json"));
-        HttpResponse<String> response = calls(o).read("/directory/v1/recognitions");
-        if (response.statusCode() != 200) {
-            throw new DirectoryException("Lecture des reconnaissances refusée (HTTP " + response.statusCode() + ")");
-        }
-        List<Published> list = new ArrayList<>();
-        for (JsonNode item : Json.MAPPER.readTree(response.body()).path("recognitions")) {
-            SignedDocument document = SignedDocument.fromJson(item.toString());
-            try {
-                list.add(new Published(new RecognitionVerifier(own.organization(), own.key(), SerialMemory.inMemory())
-                        .verify(document), document));
-            } catch (DirectoryException e) {
-                err.println("Reconnaissance écartée : " + e.getMessage());
-            }
-        }
-        return list;
+    /** Reconnaissances courantes publiées sur l'annuaire ; celles qui ne se vérifient pas sont signalées. */
+    private List<Published<Recognition>> recognitions(Map<String, String> o) throws IOException {
+        return published(o).recognitions(reason -> err.println("Reconnaissance écartée : " + reason));
     }
 
     /**
@@ -504,14 +492,14 @@ public final class DirectoryAdmin {
         if (days < 1 || days > 365) {
             throw new IllegalArgumentException("Validité de la reconnaissance : de 1 à 365 jours");
         }
-        Optional<Published> current = recognitions(o).stream()
-                .filter(p -> p.recognition().partner().fingerprint().equals(partner.fingerprint())).findFirst();
+        Optional<Published<Recognition>> current = recognitions(o).stream()
+                .filter(p -> p.content().partner().fingerprint().equals(partner.fingerprint())).findFirst();
         out.println("Organisation partenaire « " + partner.organization() + " », empreinte " + partner.shortCode());
         out.println("  relais autorisés : " + String.join(", ", partner.relays()));
         out.println("  groupes locaux : " + describe(scope.localGroups()) + " ; groupes du partenaire : "
                 + describe(scope.partnerGroups()) + (scope.empty() ? " (aucun échange possible)" : ""));
         out.println("  " + (current.isEmpty() ? "nouvelle reconnaissance" : "réémission (n° "
-                + (current.get().recognition().serial() + 1) + ")") + ", valable " + days + " jours");
+                + (current.get().content().serial() + 1) + ")") + ", valable " + days + " jours");
         if (!confirmed(o, "Empreinte vérifiée avec le responsable partenaire, hors bande ? Tapez « oui »")) {
             err.println("Reconnaissance abandonnée");
             return 1;
@@ -522,7 +510,7 @@ public final class DirectoryAdmin {
                 : organization.renewRecognition(current.get().document(), partner, scope, clock.instant(),
                 Duration.ofDays(days));
         HttpResponse<String> published = post(o, "/directory/v1/recognitions", document);
-        if (published.statusCode() != 201 && published.statusCode() != 200) {
+        if (!DirectoryCalls.accepted(published)) {
             err.println("Publication refusée (HTTP " + published.statusCode() + ") : " + published.body());
             return 1;
         }
@@ -532,12 +520,12 @@ public final class DirectoryAdmin {
     }
 
     private int listRecognitions(Map<String, String> o) throws IOException {
-        List<Published> list = recognitions(o);
+        List<Published<Recognition>> list = recognitions(o);
         if (list.isEmpty()) {
             out.println("Aucune organisation partenaire reconnue");
         }
-        for (Published p : list) {
-            Recognition r = p.recognition();
+        for (Published<Recognition> p : list) {
+            Recognition r = p.content();
             out.println("« " + r.partner().organization() + " », empreinte " + r.partner().shortCode() + " : "
                     + switch (r.statusAt(clock.instant())) {
                         case ACTIVE -> "active jusqu'au " + day(r.validUntil());
@@ -554,22 +542,22 @@ public final class DirectoryAdmin {
     private int revokeRecognition(Map<String, String> o) throws IOException {
         String wanted = require(o, "empreinte").strip();
         String reason = require(o, "motif");
-        Published p = recognitions(o).stream().filter(r -> r.recognition().partner().fingerprint().equals(wanted)
-                        || r.recognition().partner().shortCode().equalsIgnoreCase(wanted)).findFirst()
+        Published<Recognition> p = recognitions(o).stream().filter(r -> r.content().partner().fingerprint().equals(wanted)
+                        || r.content().partner().shortCode().equalsIgnoreCase(wanted)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Aucune reconnaissance de l'organisation d'empreinte "
                         + wanted));
-        if (!confirmed(o, "Révoquer la reconnaissance de « " + p.recognition().partner().organization()
+        if (!confirmed(o, "Révoquer la reconnaissance de « " + p.content().partner().organization()
                 + " » ? Les échanges avec ses box cesseront. Tapez « oui »")) {
             err.println("Révocation abandonnée");
             return 1;
         }
         HttpResponse<String> published = post(o, "/directory/v1/recognitions", organization(o).revokeRecognition(
                 p.document(), clock.instant(), reason));
-        if (published.statusCode() != 201 && published.statusCode() != 200) {
+        if (!DirectoryCalls.accepted(published)) {
             err.println("Publication refusée (HTTP " + published.statusCode() + ") : " + published.body());
             return 1;
         }
-        out.println("Reconnaissance de « " + p.recognition().partner().organization() + " » révoquée");
+        out.println("Reconnaissance de « " + p.content().partner().organization() + " » révoquée");
         return 0;
     }
 
@@ -645,11 +633,11 @@ public final class DirectoryAdmin {
                 problems++;
             }
         }
-        for (Published p : recognitions(o)) {
-            Long announced = proof.recognitions().get(p.recognition().partner().fingerprint());
-            if (announced == null || announced != p.recognition().serial()) {
-                out.println("Écart : reconnaissance de « " + p.recognition().partner().organization() + " » publiée au n° "
-                        + p.recognition().serial() + ", preuve au n° " + announced);
+        for (Published<Recognition> p : recognitions(o)) {
+            Long announced = proof.recognitions().get(p.content().partner().fingerprint());
+            if (announced == null || announced != p.content().serial()) {
+                out.println("Écart : reconnaissance de « " + p.content().partner().organization() + " » publiée au n° "
+                        + p.content().serial() + ", preuve au n° " + announced);
                 problems++;
             }
         }
@@ -673,26 +661,13 @@ public final class DirectoryAdmin {
         Organization organization = organization(o);
         long before = Long.parseLong(o.getOrDefault("avant-jours", "15"));
         long days = Long.parseLong(o.getOrDefault("validite-jours", "90"));
-        HttpResponse<String> response = calls(o).read("/directory/v1/entries");
-        if (response.statusCode() != 200) {
-            err.println("Lecture de l'annuaire refusée (HTTP " + response.statusCode() + ") : " + response.body());
-            return 1;
-        }
-        EntryVerifier verifier = new EntryVerifier(organization.id(), organization.publicKey(),
-                SerialMemory.inMemory(), clock);
         Instant limit = clock.instant().plus(Duration.ofDays(before));
-        List<SignedDocument> due = new ArrayList<>();
-        for (JsonNode item : Json.MAPPER.readTree(response.body()).path("entries")) {
-            SignedDocument document = SignedDocument.fromJson(item.toString());
-            BoxEntry e;
-            try {
-                e = verifier.verify(document).entry();
-            } catch (DirectoryException ex) {
-                continue; // entrée d'un autre responsable, ou altérée : jamais renouvelée
-            }
+        List<Published<BoxEntry>> due = new ArrayList<>();
+        for (Published<BoxEntry> p : published(o).entries().values()) {
+            BoxEntry e = p.content();
             if (e.statusAt(clock.instant()) == BoxEntry.Status.ACTIVE && e.validUntil().isBefore(limit)) {
                 out.println("« " + e.displayName() + " » (" + e.boxId() + ") : expire le " + day(e.validUntil()));
-                due.add(document);
+                due.add(p);
             }
         }
         if (due.isEmpty()) {
@@ -704,13 +679,12 @@ public final class DirectoryAdmin {
             return 1;
         }
         int failures = 0;
-        for (SignedDocument document : due) {
+        for (Published<BoxEntry> p : due) {
             // Versions du protocole : celles du dernier compte rendu de la box (une box mise à jour les annonce ainsi).
-            List<String> protocols = calls(o).reportedProtocols(Json.read(document.payload(), BoxEntry.class,
-                    "Entrée de box"));
+            List<String> protocols = calls(o).reportedProtocols(p.content());
             HttpResponse<String> published = post(o, "/directory/v1/entries",
-                    organization.renew(document, clock.instant(), Duration.ofDays(days), protocols));
-            if (published.statusCode() != 201 && published.statusCode() != 200) {
+                    organization.renew(p.document(), clock.instant(), Duration.ofDays(days), protocols));
+            if (!DirectoryCalls.accepted(published)) {
                 err.println("Publication refusée (HTTP " + published.statusCode() + ") : " + published.body());
                 failures++;
             }

@@ -46,11 +46,7 @@ final class DirectoryCalls {
         } catch (RuntimeException e) {
             known = null;
         }
-        if (known != null) {
-            request.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(known
-                    .getBytes(StandardCharsets.UTF_8)));
-        }
-        return send(request, "Lecture");
+        return send(known == null ? request : authorized(request, known), "Lecture");
     }
 
     /** Dépôt d'un document signé, avec le compte du responsable. */
@@ -58,6 +54,11 @@ final class DirectoryCalls {
         return send(authorized(HttpRequest.newBuilder(URI.create(directory + path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(document.toJson()))), "Publication");
+    }
+
+    /** Vrai si l'annuaire a accepté le document déposé : nouveau (201), ou déjà publié à l'identique (200). */
+    static boolean accepted(HttpResponse<String> response) {
+        return response.statusCode() == 201 || response.statusCode() == 200;
     }
 
     /** Suppression, avec le compte du responsable. */
@@ -129,7 +130,11 @@ final class DirectoryCalls {
     }
 
     private HttpRequest.Builder authorized(HttpRequest.Builder request) {
-        return request.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(account.get()
+        return authorized(request, account.get());
+    }
+
+    private static HttpRequest.Builder authorized(HttpRequest.Builder request, String account) {
+        return request.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(account
                 .getBytes(StandardCharsets.UTF_8)));
     }
 
