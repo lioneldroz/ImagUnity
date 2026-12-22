@@ -33,6 +33,12 @@ public record PackageManifest(
     public static final String FORMAT = "imagunity-package";
     public static final int VERSION = 1;
 
+    /**
+     * Instances par paquet, au plus : le manifeste reste ainsi sous la taille que le lecteur accepte
+     * ({@link PackageReader#MAX_MANIFEST_SIZE}), même avec les plus longs UID et une série par instance.
+     */
+    static final int MAX_INSTANCES = 20_000;
+
     /** Nom de l'entrée du manifeste dans l'archive. */
     public static final String ENTRY_NAME = "manifest.json";
 

@@ -8,7 +8,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Répartit les instances d'une étude en paquets d'au plus {@code maxPartSize} octets.
+ * Répartit les instances d'une étude en paquets d'au plus {@code maxPartSize} octets et
+ * {@link PackageManifest#MAX_INSTANCES} instances.
  *
  * <p>Règles, par ordre de priorité :
  * <ol>
@@ -72,8 +73,9 @@ final class PartPlanner {
             }
             currentPriority = r.priority();
             long seriesSize = series.stream().mapToLong(ReceivedInstance::size).sum();
-            if (seriesSize <= maxPartSize) {
-                if (currentSize + seriesSize > maxPartSize && !current.isEmpty()) {
+            if (seriesSize <= maxPartSize && series.size() <= PackageManifest.MAX_INSTANCES) {
+                if ((currentSize + seriesSize > maxPartSize
+                        || current.size() + series.size() > PackageManifest.MAX_INSTANCES) && !current.isEmpty()) {
                     parts.add(current);
                     priorities.add(currentPriority);
                     current = new ArrayList<>();
@@ -84,7 +86,8 @@ final class PartPlanner {
                 continue;
             }
             for (ReceivedInstance instance : series) {
-                if (currentSize + instance.size() > maxPartSize && !current.isEmpty()) {
+                if ((currentSize + instance.size() > maxPartSize
+                        || current.size() == PackageManifest.MAX_INSTANCES) && !current.isEmpty()) {
                     parts.add(current);
                     priorities.add(currentPriority);
                     current = new ArrayList<>();

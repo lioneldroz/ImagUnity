@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.imagunity.domain.exam.ReceivedInstance;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class PartPlannerTest {
 
@@ -122,5 +124,31 @@ class PartPlannerTest {
         PartPlanner bounded = new PartPlanner(1000, s -> s.getFirst().seriesInstanceUid().equals("1.1") ? -3 : 42);
         assertThat(bounded.planWithPriorities(all).priorities()).as("ramenées entre 1 et 9").containsExactly(1, 9);
     }
-}
 
+    @Test
+    void aPartNeverHoldsMoreInstancesThanItsManifestCanDescribe() {
+        int max = PackageManifest.MAX_INSTANCES;
+        List<ReceivedInstance> all = new ArrayList<>(series("1.1", max - 1, 1));
+        all.addAll(series("1.2", 2, 1));
+        all.addAll(series("1.3", max + 5, 1));
+
+        var parts = new PartPlanner(Long.MAX_VALUE).plan(all);
+
+        assertThat(parts).extracting(List::size).containsExactly(max - 1, max, 7);
+        assertThat(seriesOf(parts.get(1))).as("série trop nombreuse : coupée").containsExactly("1.2", "1.3");
+    }
+
+    @Test
+    void theLargestManifestIsStillReadable() {
+        String uid = "1".repeat(64);
+        var instance = new PackageManifest.InstanceEntry(uid, uid, uid, PackageManifest.entryPath(uid, uid),
+                Long.MAX_VALUE, "0".repeat(64));
+        var series = new PackageManifest.SeriesEntry(uid, List.of(instance));
+        var manifest = new PackageManifest(PackageManifest.FORMAT, PackageManifest.VERSION, "groupe", 1, 1, uid,
+                "2026-11-11T12:00:00Z", new PackageManifest.Totals(1, 1),
+                Collections.nCopies(PackageManifest.MAX_INSTANCES, series));
+
+        assertThat(JsonMapper.builder().build().writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest))
+                .hasSizeLessThan(PackageReader.MAX_MANIFEST_SIZE);
+    }
+}
