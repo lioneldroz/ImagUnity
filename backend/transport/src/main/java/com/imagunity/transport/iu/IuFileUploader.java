@@ -130,24 +130,7 @@ public final class IuFileUploader {
         // Paquet lu en entier avant de créer quoi que ce soit : illisible, il ne laisse pas de morceau sur le relais.
         List<String> digests = Chunks.digests(packet, layout, padding);
         String packetDigest = PacketDigest.sha256(packet);
-        List<ChunkState> chunks = new ArrayList<>();
-        List<PrivateKey> senderKeys = new ArrayList<>();
-        try {
-            for (int i = 0; i < layout.chunkCount(); i++) {
-                KeyPair sender = CapabilityKeys.generate();
-                KeyPair recipient = CapabilityKeys.generate();
-                String digest = digests.get(i);
-                IuFileClient.Created created = retry.run("Création du morceau " + i, () -> client.create(boxId,
-                        identity, chunkSize, digest, sender.getPublic(), List.of(recipient.getPublic()), ttl));
-                senderKeys.add(sender.getPrivate());
-                chunks.add(new ChunkState(i, digest, created.senderId(),
-                        CapabilityKeys.encode(sender.getPrivate()), created.recipientIds().getFirst(),
-                        CapabilityKeys.encode(recipient.getPrivate()), false));
-            }
-        } catch (RuntimeException e) {
-            abandon(chunks, senderKeys);
-            throw e;
-        }
+        List<ChunkState> chunks = createChunks(digests, chunkSize, ttl);
         byte[] id = new byte[16];
         random.nextBytes(id);
         return new UploadState(Codec.base64Url(id), packet.getFileName().toString(), client.relay().toString(),
@@ -165,40 +148,34 @@ public final class IuFileUploader {
         if (ttl.isNegative() || ttl.isZero()) {
             throw new TransportException("Envoi expiré, copie impossible");
         }
-        List<ChunkState> chunks = new ArrayList<>();
-        List<PrivateKey> senderKeys = new ArrayList<>();
-        try {
-            for (ChunkState original : of.chunks()) {
-                KeyPair sender = CapabilityKeys.generate();
-                KeyPair recipient = CapabilityKeys.generate();
-                IuFileClient.Created created = retry.run("Création de la copie du morceau " + original.index(),
-                        () -> client.create(boxId, identity, of.chunkSize(), original.digest(), sender.getPublic(),
-                                List.of(recipient.getPublic()), ttl));
-                senderKeys.add(sender.getPrivate());
-                chunks.add(new ChunkState(original.index(), original.digest(), created.senderId(),
-                        CapabilityKeys.encode(sender.getPrivate()), created.recipientIds().getFirst(),
-                        CapabilityKeys.encode(recipient.getPrivate()), false));
-            }
-        } catch (RuntimeException e) {
-            abandon(chunks, senderKeys);
-            throw e;
-        }
+        List<ChunkState> chunks = createChunks(of.chunks().stream().map(ChunkState::digest).toList(), of.chunkSize(),
+                ttl);
         return new UploadState(of.transferId(), of.fileName(), client.relay().toString(), of.chunkSize(), of.size(),
                 of.digest(), of.expiresAt(), chunks, of.paddingKey());
     }
 
     /**
-     * Préparation interrompue (relais injoignable en cours de route) : les morceaux déjà créés, que plus personne ne
-     * connaît, sont supprimés du relais, au lieu d'occuper le quota de la box jusqu'à leur expiration.
+     * Crée les morceaux sur le relais, un par empreinte, chacun avec ses propres clés. Interrompue (relais injoignable
+     * en cours de route), la création supprime ceux déjà créés : plus personne ne les connaît, et ils occuperaient le
+     * quota de la box jusqu'à leur expiration.
      */
-    private void abandon(List<ChunkState> chunks, List<PrivateKey> senderKeys) {
-        for (int i = 0; i < chunks.size(); i++) {
-            try {
-                client.delete(chunks.get(i).senderId(), senderKeys.get(i));
-            } catch (IOException | RuntimeException e) {
-                LOG.log(System.Logger.Level.DEBUG, "Morceau abandonné non supprimé : {0}", e.getMessage());
+    private List<ChunkState> createChunks(List<String> digests, int chunkSize, Duration ttl) {
+        List<ChunkState> chunks = new ArrayList<>();
+        try {
+            for (String digest : digests) {
+                int index = chunks.size();
+                KeyPair sender = CapabilityKeys.generate();
+                KeyPair recipient = CapabilityKeys.generate();
+                IuFileClient.Created created = retry.run("Création du morceau " + index, () -> client.create(boxId,
+                        identity, chunkSize, digest, sender.getPublic(), List.of(recipient.getPublic()), ttl));
+                chunks.add(new ChunkState(index, digest, created.senderId(), CapabilityKeys.encode(sender.getPrivate()),
+                        created.recipientIds().getFirst(), CapabilityKeys.encode(recipient.getPrivate()), false));
             }
+        } catch (RuntimeException e) {
+            delete(chunks);
+            throw e;
         }
+        return chunks;
     }
 
     /**
@@ -285,11 +262,16 @@ public final class IuFileUploader {
 
     /** Retire du relais tous les morceaux de l'envoi (après l'accusé du destinataire, ou abandon). */
     public void delete(UploadState state) {
-        for (ChunkState chunk : state.chunks()) {
+        delete(state.chunks());
+    }
+
+    private void delete(List<ChunkState> chunks) {
+        for (ChunkState chunk : chunks) {
             try {
                 client.delete(chunk.senderId(), CapabilityKeys.decode(chunk.senderKey()));
-            } catch (IOException | RelayRefusedException e) {
-                // déjà supprimé (acquitté par le destinataire, ou expiré) : sans effet
+            } catch (IOException | RuntimeException e) {
+                // Au mieux : déjà supprimé (acquitté par le destinataire, ou expiré), ou il expirera.
+                LOG.log(System.Logger.Level.DEBUG, "Morceau non supprimé : {0}", Retry.reason(e));
             }
         }
     }
