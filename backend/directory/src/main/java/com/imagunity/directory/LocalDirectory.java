@@ -11,9 +11,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Vue locale de l'annuaire, côté box et relais : entrées vérifiées avec la clé épinglée du responsable, gardées en
@@ -64,9 +64,6 @@ public final class LocalDirectory {
     public record Collision(UUID boxId, String claimant, String holder, Instant at) {
     }
 
-    private record Foreign(BoxEntry entry, String partner) {
-    }
-
     /** Fraîcheur par défaut au-delà de laquelle les échanges avec une organisation s'arrêtent. */
     public static final Duration DEFAULT_FRESHNESS_MAX_AGE = Duration.ofHours(48);
 
@@ -74,22 +71,18 @@ public final class LocalDirectory {
     private final EntryCache cache;
     private final Clock clock;
     private final Map<UUID, BoxEntry> entries = new ConcurrentHashMap<>();
-    private final Map<UUID, Foreign> foreign = new ConcurrentHashMap<>();
-    private final Map<String, Recognition> recognitions = new ConcurrentHashMap<>();
-    private final Map<String, EntryVerifier> partnerVerifiers = new ConcurrentHashMap<>();
+    private final PartnerBoxes partners;
     private final Map<String, SyncStatus> partnerSyncs = new ConcurrentHashMap<>();
-    private final List<Collision> collisions = new CopyOnWriteArrayList<>();
     private volatile SyncStatus lastSync = new SyncStatus(null, 0, 0, null);
     private volatile SyncStatus recognitionSync = new SyncStatus(null, 0, 0, null);
-    private volatile RecognitionVerifier recognitionVerifier;
-    private volatile SerialMemory serials;
     private final DirectoryFreshness freshness;
 
     public LocalDirectory(EntryVerifier verifier, EntryCache cache, Clock clock) {
         this.verifier = verifier;
         this.cache = cache;
         this.clock = clock;
-        this.freshness = new DirectoryFreshness(cache, clock, recognitions::values);
+        this.partners = new PartnerBoxes(cache, clock, entries::containsKey);
+        this.freshness = new DirectoryFreshness(cache, clock, partners::recognitions);
     }
 
     /**
@@ -98,13 +91,12 @@ public final class LocalDirectory {
      * {@link #load}.
      */
     public LocalDirectory federate(RecognitionVerifier recognitionVerifier, SerialMemory serials) {
-        this.recognitionVerifier = recognitionVerifier;
-        this.serials = serials;
+        partners.enable(recognitionVerifier, serials);
         return this;
     }
 
     public boolean federated() {
-        return recognitionVerifier != null;
+        return partners.enabled();
     }
 
     /**
@@ -135,8 +127,7 @@ public final class LocalDirectory {
             if (RecognitionVerifier.isRecognition(document)) {
                 if (federated()) {
                     try {
-                        Recognition r = recognitionVerifier.verify(document);
-                        recognitions.put(r.partner().fingerprint(), r);
+                        partners.recognize(document, false);
                     } catch (DirectoryException e) {
                         LOG.log(Level.WARNING, "Reconnaissance en cache écartée : {0}", e.getMessage());
                     }
@@ -152,14 +143,13 @@ public final class LocalDirectory {
         }
         freshness.load(delegations, proofs);
         for (SignedDocument document : others) {
-            Optional<Recognition> signer = recognitions.values().stream()
-                    .filter(r -> document.isSignedBy(r.partner().publicKey())).findFirst();
+            Optional<Recognition> signer = partners.signerOf(document);
             if (signer.isEmpty()) {
                 LOG.log(Level.WARNING, "Entrée en cache écartée : signée par une organisation non reconnue");
                 continue;
             }
             try {
-                acceptForeign(signer.get(), document, false);
+                partners.accept(signer.get(), document, false);
             } catch (DirectoryException e) {
                 LOG.log(Level.WARNING, "Entrée de partenaire en cache écartée : {0}", e.getMessage());
             }
@@ -172,10 +162,7 @@ public final class LocalDirectory {
             BoxEntry entry = verifier.verify(document).entry();
             cache.save(entry.boxId(), entry.serial(), document, clock.instant());
             entries.put(entry.boxId(), entry);
-            Foreign displaced = foreign.remove(entry.boxId());
-            if (displaced != null) {
-                collision(entry.boxId(), displaced.partner(), LOCAL);
-            }
+            partners.yieldToLocal(entry.boxId());
         });
         return lastSync;
     }
@@ -217,15 +204,8 @@ public final class LocalDirectory {
      */
     public synchronized SyncStatus synchronizeRecognitions(Supplier<List<SignedDocument>> fetch) {
         requireFederated();
-        recognitionSync = read(fetch, "Lecture des reconnaissances", "Reconnaissance", document -> {
-            Recognition r = recognitionVerifier.verify(document);
-            String partner = r.partner().fingerprint();
-            cache.save(RecognitionVerifier.key(partner), r.serial(), document, clock.instant());
-            Recognition before = recognitions.put(partner, r);
-            if (before != null && before.serial() != r.serial()) {
-                partnerVerifiers.remove(partner);
-            }
-        });
+        recognitionSync = read(fetch, "Lecture des reconnaissances", "Reconnaissance",
+                document -> partners.recognize(document, true));
         return recognitionSync;
     }
 
@@ -238,14 +218,14 @@ public final class LocalDirectory {
      */
     public synchronized SyncStatus synchronizePartner(String partner, Supplier<List<SignedDocument>> fetch) {
         requireFederated();
-        Recognition recognition = recognitions.get(partner);
+        Recognition recognition = partners.recognition(partner);
         SyncStatus status;
         if (recognition == null) {
             status = unknownOrganization();
         } else {
             String name = "« " + recognition.partner().organization() + " »";
             status = read(fetch, "Lecture des entrées de " + name, "Entrée de " + name,
-                    document -> acceptForeign(recognition, document, true));
+                    document -> partners.accept(recognition, document, true));
         }
         partnerSyncs.put(partner, status);
         return status;
@@ -269,7 +249,7 @@ public final class LocalDirectory {
 
     /** Lit la preuve de fraîcheur d'un partenaire reconnu, relayée par l'annuaire de l'organisation. */
     public synchronized SyncStatus synchronizePartnerFreshness(String partner, Supplier<Optional<Freshness>> fetch) {
-        if (!recognitions.containsKey(partner)) {
+        if (partners.recognition(partner) == null) {
             return freshness.noted(partner, unknownOrganization());
         }
         return freshness.synchronize(partner, fetch);
@@ -321,7 +301,7 @@ public final class LocalDirectory {
                 continue;
             }
             boolean missing = p.getValue().entries().entrySet().stream().anyMatch(e -> {
-                Foreign f = foreign.get(e.getKey());
+                PartnerBoxes.Box f = partners.box(e.getKey());
                 if (f == null) {
                     // Absente de la vue : un manque, sauf si l'identifiant est celui d'une box locale (collision
                     // écartée).
@@ -332,45 +312,11 @@ public final class LocalDirectory {
                 }
                 return f.entry().serial() < e.getValue();
             });
-            if (missing && recognitions.containsKey(p.getKey())) {
+            if (missing && partners.recognition(p.getKey()) != null) {
                 return true;
             }
         }
         return false;
-    }
-
-    private void acceptForeign(Recognition recognition, SignedDocument document, boolean save) {
-        String partner = recognition.partner().fingerprint();
-        BoxEntry entry = partnerVerifier(recognition).verify(document).entry();
-        UUID boxId = entry.boxId();
-        if (entries.containsKey(boxId)) {
-            collision(boxId, partner, LOCAL);
-            throw new DirectoryException("Identifiant de box " + boxId + " déjà tenu par une box de l'organisation");
-        }
-        Foreign held = foreign.get(boxId);
-        if (held != null && !held.partner().equals(partner)) {
-            collision(boxId, partner, held.partner());
-            throw new DirectoryException("Identifiant de box " + boxId + " déjà tenu par une autre organisation");
-        }
-        if (save) {
-            cache.save(boxId, entry.serial(), document, clock.instant());
-        }
-        foreign.put(boxId, new Foreign(entry, partner));
-    }
-
-    private EntryVerifier partnerVerifier(Recognition recognition) {
-        Recognition.Partner p = recognition.partner();
-        return partnerVerifiers.computeIfAbsent(p.fingerprint(), fp -> new EntryVerifier(p.organization(),
-                p.publicKey(), serials.scoped(fp), clock));
-    }
-
-    private void collision(UUID boxId, String claimant, String holder) {
-        LOG.log(Level.WARNING, "Identifiant de box {0} revendiqué par deux organisations : {1} écartée, tenu par {2}",
-                boxId, claimant, holder);
-        collisions.add(new Collision(boxId, claimant, holder, clock.instant()));
-        while (collisions.size() > MAX_COLLISIONS) {
-            collisions.removeFirst();
-        }
     }
 
     private void requireFederated() {
@@ -388,12 +334,12 @@ public final class LocalDirectory {
         if (local != null) {
             return freshness.lagging(freshness.localOwner(), local) ? Optional.empty() : Optional.of(local);
         }
-        Foreign f = foreign.get(boxId);
+        PartnerBoxes.Box f = partners.box(boxId);
         return f != null && usable(f) ? Optional.of(f.entry()) : Optional.empty();
     }
 
-    private boolean usable(Foreign f) {
-        Recognition r = recognitions.get(f.partner());
+    private boolean usable(PartnerBoxes.Box f) {
+        Recognition r = partners.recognition(f.partner());
         return r != null && r.statusAt(clock.instant()) == BoxEntry.Status.ACTIVE && !freshness.lagging(r)
                 && r.scope().allowsPartner(f.entry().groups()) && r.relaysAllowed(f.entry())
                 && !freshness.lagging(f.partner(), f.entry());
@@ -401,9 +347,9 @@ public final class LocalDirectory {
 
     /** Entrées utilisables : celles de l'organisation, puis celles des partenaires (voir {@link #entry}). */
     public Collection<BoxEntry> entries() {
-        List<BoxEntry> all = new ArrayList<>(entries.values().stream().filter(e -> !freshness.lagging(freshness.localOwner(), e)).toList());
-        foreign.values().stream().filter(this::usable).map(Foreign::entry).forEach(all::add);
-        return List.copyOf(all);
+        String local = freshness.localOwner();
+        return Stream.concat(entries.values().stream().filter(e -> !freshness.lagging(local, e)),
+                partners.boxes().stream().filter(this::usable).map(PartnerBoxes.Box::entry)).toList();
     }
 
     /** État d'une box maintenant ; {@code null} si elle est inconnue de l'annuaire (ou hors des accords). */
@@ -418,8 +364,8 @@ public final class LocalDirectory {
 
     /** Reconnaissance du partenaire auquel appartient cette box, si elle en est une (accord actif ou non). */
     public Optional<Recognition> partnerOf(UUID boxId) {
-        Foreign f = foreign.get(boxId);
-        return f == null ? Optional.empty() : Optional.ofNullable(recognitions.get(f.partner()));
+        PartnerBoxes.Box f = partners.box(boxId);
+        return f == null ? Optional.empty() : Optional.ofNullable(partners.recognition(f.partner()));
     }
 
     /**
@@ -453,7 +399,7 @@ public final class LocalDirectory {
         if (local != null) {
             return Optional.of(local);
         }
-        Foreign f = foreign.get(boxId);
+        PartnerBoxes.Box f = partners.box(boxId);
         return f == null ? Optional.empty() : Optional.of(f.entry());
     }
 
@@ -495,11 +441,11 @@ public final class LocalDirectory {
             }
             return freshness.stale(freshness.localOwner(), "de l'organisation").map(Refusal::temporary);
         }
-        Foreign f = foreign.get(other);
+        PartnerBoxes.Box f = partners.box(other);
         if (f == null) {
             return Optional.of(Refusal.lasting("Box " + other + " absente de l'annuaire"));
         }
-        Recognition r = recognitions.get(f.partner());
+        Recognition r = partners.recognition(f.partner());
         if (r == null) {
             return Optional.of(Refusal.lasting("Box " + other + " d'une organisation non reconnue"));
         }
@@ -542,23 +488,23 @@ public final class LocalDirectory {
 
     /** Reconnaissances vérifiées, tous états confondus. */
     public List<Recognition> recognitions() {
-        return List.copyOf(recognitions.values());
+        return List.copyOf(partners.recognitions());
     }
 
     /** Reconnaissances actives maintenant : partenaires dont il faut lire les entrées. */
     public List<Recognition> activeRecognitions() {
         Instant now = clock.instant();
-        return recognitions.values().stream().filter(r -> r.statusAt(now) == BoxEntry.Status.ACTIVE).toList();
+        return partners.recognitions().stream().filter(r -> r.statusAt(now) == BoxEntry.Status.ACTIVE).toList();
     }
 
     /** Entrées en cache d'un partenaire, utilisables ou non (affichage). */
     public List<BoxEntry> partnerEntries(String partner) {
-        return foreign.values().stream().filter(f -> f.partner().equals(partner)).map(Foreign::entry).toList();
+        return partners.boxes().stream().filter(f -> f.partner().equals(partner)).map(PartnerBoxes.Box::entry).toList();
     }
 
     /** Dernières revendications d'identifiant écartées, de la plus ancienne à la plus récente. */
     public List<Collision> collisions() {
-        return List.copyOf(collisions);
+        return partners.collisions();
     }
 
     public SyncStatus lastSync() {
