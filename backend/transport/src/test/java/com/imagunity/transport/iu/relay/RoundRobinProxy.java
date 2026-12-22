@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.relay;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -20,18 +20,18 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Répartiteur des essais : chaque requête va à l'instance suivante, une instance injoignable est sautée (comme un
  * répartiteur qui retire une instance en panne). Compte les requêtes servies par chaque instance.
  */
-final class RoundRobinProxy implements AutoCloseable {
+public final class RoundRobinProxy implements AutoCloseable {
 
     private static final Set<String> HOP = Set.of("connection", "content-length", "host", "transfer-encoding",
             "upgrade", "expect", "keep-alive");
 
     final List<URI> backends = new CopyOnWriteArrayList<>();
-    final Map<URI, AtomicInteger> served = new ConcurrentHashMap<>();
+    public final Map<URI, AtomicInteger> served = new ConcurrentHashMap<>();
     private final AtomicInteger next = new AtomicInteger();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private final HttpServer server;
 
-    RoundRobinProxy(List<URI> backends) throws IOException {
+    public RoundRobinProxy(List<URI> backends) throws IOException {
         this.backends.addAll(backends);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
@@ -39,7 +39,7 @@ final class RoundRobinProxy implements AutoCloseable {
         server.start();
     }
 
-    URI url() {
+    public URI url() {
         return URI.create("http://127.0.0.1:" + server.getAddress().getPort());
     }
 

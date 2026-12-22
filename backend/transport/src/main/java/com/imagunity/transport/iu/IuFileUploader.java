@@ -6,6 +6,8 @@ import com.imagunity.protocol.Chunks;
 import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.FileDescription;
 import com.imagunity.transport.TransportException;
+import com.imagunity.transport.iu.relay.CapabilityKeys;
+import com.imagunity.transport.iu.relay.Retry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

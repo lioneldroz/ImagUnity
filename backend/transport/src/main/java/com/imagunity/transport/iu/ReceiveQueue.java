@@ -1,6 +1,7 @@
 package com.imagunity.transport.iu;
 
 import com.imagunity.protocol.Codec;
+import com.imagunity.transport.iu.relay.CapabilityKeys;
 import java.net.URI;
 import java.security.PrivateKey;
 

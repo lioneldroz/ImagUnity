@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.relay;
 
 import com.imagunity.transport.TransportException;
 import java.io.IOException;
@@ -33,7 +33,7 @@ public record Retry(Duration patience, Duration maxDelay, Sleeper sleeper) {
     }
 
     /** Mêmes attentes, autre patience ; zéro : un seul essai. */
-    Retry withPatience(Duration other) {
+    public Retry withPatience(Duration other) {
         return new Retry(other, maxDelay, sleeper);
     }
 
@@ -67,7 +67,7 @@ public record Retry(Duration patience, Duration maxDelay, Sleeper sleeper) {
     }
 
     /** Message d'une erreur, ou son type s'il n'en a pas (nom d'hôte introuvable, par exemple). */
-    static String reason(Exception failure) {
+    public static String reason(Exception failure) {
         return failure.getMessage() != null ? failure.getMessage() : failure.getClass().getSimpleName();
     }
 }

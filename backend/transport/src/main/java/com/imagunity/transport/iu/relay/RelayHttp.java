@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.relay;
 
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.protocol.Codec;
@@ -29,14 +29,14 @@ import tools.jackson.databind.JsonNode;
  * surveillées, refus du relais. Erreurs réseau en {@link IOException} (à réessayer), refus en
  * {@link RelayRefusedException}.
  */
-final class RelayHttp {
+public final class RelayHttp {
 
     private final HttpClient http;
     private final Clock clock;
     private final Duration timeout;
 
     /** @param timeout délai d'une requête simple, jusqu'aux en-têtes de sa réponse */
-    RelayHttp(HttpClient http, Clock clock, Duration timeout) {
+    public RelayHttp(HttpClient http, Clock clock, Duration timeout) {
         this.http = http;
         this.clock = clock;
         this.timeout = timeout;
@@ -48,20 +48,21 @@ final class RelayHttp {
      * Requête de dépôt, signée par l'identité de la box. La méthode et le corps, qui sont signés, restent à poser par
      * l'appelant.
      */
-    HttpRequest.Builder deposit(URI relay, String method, String path, byte[] body, UUID boxId,
-                                HybridKeyPair identity) {
+    public HttpRequest.Builder deposit(URI relay, String method, String path, byte[] body, UUID boxId,
+                                       HybridKeyPair identity) {
         SignedRequest signed = SignedRequest.of(method, path, body, clock.instant());
         return request(relay + path, timeout, signed, boxId.toString(), signed.signDeposit(identity));
     }
 
     /** Requête sur un morceau ou une file, signée par la clé de son identifiant {@code id} ; sinon comme un dépôt. */
-    HttpRequest.Builder capability(URI relay, String method, String path, byte[] body, String id, PrivateKey key) {
+    public HttpRequest.Builder capability(URI relay, String method, String path, byte[] body, String id,
+                                          PrivateKey key) {
         SignedRequest signed = SignedRequest.of(method, path, body, clock.instant());
         return request(relay + path, timeout, signed, id, signed.signCapability(key));
     }
 
     /** Lecture ({@code GET}) en attente longue : le relais répond au plus tard après {@code wait}. */
-    HttpRequest.Builder longPoll(URI relay, String path, String id, PrivateKey key, Duration wait) {
+    public HttpRequest.Builder longPoll(URI relay, String path, String id, PrivateKey key, Duration wait) {
         SignedRequest signed = SignedRequest.of("GET", path, null, clock.instant());
         return request(relay + path + "?wait=" + wait.toSeconds(), wait.plusSeconds(60), signed, id,
                 signed.signCapability(key)).GET();
@@ -79,11 +80,11 @@ final class RelayHttp {
     // --- Envoi et réponses ---
 
     /** Réponse lue en entier. */
-    record Response(int status, byte[] body) {
+    public record Response(int status, byte[] body) {
     }
 
     /** Envoie une requête à réponse courte ; tout autre code que {@code expected} est un refus. */
-    byte[] send(HttpRequest request, int expected) throws IOException {
+    public byte[] send(HttpRequest request, int expected) throws IOException {
         Response response = exchange(request, MAX_SMALL_RESPONSE);
         if (response.status() != expected) {
             throw refused(response.status(), response.body());
@@ -92,7 +93,7 @@ final class RelayHttp {
     }
 
     /** Réponse lue au plus jusqu'à {@code limit} octets (relais hostile : pas d'épuisement de la mémoire). */
-    Response exchange(HttpRequest request, int limit) throws IOException {
+    public Response exchange(HttpRequest request, int limit) throws IOException {
         HttpResponse<InputStream> response = open(request);
         try (InputStream in = response.body()) {
             return new Response(response.statusCode(), bounded(in, limit));
@@ -100,7 +101,7 @@ final class RelayHttp {
     }
 
     /** Envoie la requête et rend la réponse dès ses en-têtes ; l'appelant lit et ferme le corps. */
-    HttpResponse<InputStream> open(HttpRequest request) throws IOException {
+    public HttpResponse<InputStream> open(HttpRequest request) throws IOException {
         try {
             return http.send(request, HttpResponse.BodyHandlers.ofInputStream());
         } catch (InterruptedException e) {
@@ -115,20 +116,20 @@ final class RelayHttp {
             Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
 
     /** Relais muet : la connexion est abandonnée, sans reprise sur le même relais. */
-    static final class Stalled extends IOException {
+    public static final class Stalled extends IOException {
         Stalled(Duration idle) {
             super("Relais muet depuis " + idle.toMillis() + " ms");
         }
     }
 
     /** Réponse courte du relais (JSON, refus) : au-delà, elle est refusée. */
-    static final int MAX_SMALL_RESPONSE = 64 * 1024;
+    public static final int MAX_SMALL_RESPONSE = 64 * 1024;
 
     /**
      * Lit au plus {@code limit} octets ; au-delà, le relais répond anormalement (relais hostile qui tenterait
      * d'épuiser la mémoire de la box) : la lecture est abandonnée. Elle l'est aussi si le corps n'arrive plus.
      */
-    static byte[] bounded(InputStream in, int limit) throws IOException {
+    public static byte[] bounded(InputStream in, int limit) throws IOException {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         copyWatched(in, body, limit, "Réponse du relais trop longue (plus de " + limit + " octets)");
         return body.toByteArray();
@@ -138,7 +139,7 @@ final class RelayHttp {
      * Copie le corps reçu, en le fermant s'il ne progresse plus pendant {@link #idleTimeout} : le délai d'une requête
      * ne couvre que l'arrivée des en-têtes, et un relais disparu sans fermer la connexion bloquerait la lecture.
      */
-    static void copyWatched(InputStream body, ByteArrayOutputStream received, int limit, String tooLong)
+    public static void copyWatched(InputStream body, ByteArrayOutputStream received, int limit, String tooLong)
             throws IOException {
         long idle = idleTimeout.toNanos();
         Thread reader = Thread.currentThread();
@@ -190,7 +191,7 @@ final class RelayHttp {
      * Lit une réponse JSON du relais. Illisible ou incomplète (page HTML d'un proxy, par exemple), elle vaut une erreur
      * réseau : {@link IOException}, à réessayer.
      */
-    static <T> T parse(byte[] body, Function<JsonNode, T> reader) throws IOException {
+    public static <T> T parse(byte[] body, Function<JsonNode, T> reader) throws IOException {
         try {
             return reader.apply(Codec.json().readTree(body));
         } catch (RuntimeException e) {
@@ -199,7 +200,7 @@ final class RelayHttp {
     }
 
     /** Refus du relais, avec le détail de sa réponse (problème JSON) quand il est lisible. */
-    static RelayRefusedException refused(int status, byte[] body) {
+    public static RelayRefusedException refused(int status, byte[] body) {
         Function<byte[], String> detail = bytes -> {
             try {
                 JsonNode node = Codec.json().readTree(bytes);

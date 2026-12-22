@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.FileDescription;
 import com.imagunity.transport.TransportException;
+import com.imagunity.transport.iu.relay.RelayHarness;
+import com.imagunity.transport.iu.relay.RelayRefusedException;
+import com.imagunity.transport.iu.relay.Retry;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -147,8 +150,7 @@ class IuFileReplicasTest {
             exchange.close();
         });
         silent.start();
-        Duration before = RelayHttp.idleTimeout;
-        RelayHttp.idleTimeout = Duration.ofMillis(400);
+        Duration before = RelayHarness.idleTimeout(Duration.ofMillis(400));
         try {
             Path packet = packet("paquet.iu1", 5);
             IuFileUploader uploader = uploader();
@@ -159,7 +161,7 @@ class IuFileReplicasTest {
             assertThat(Files.mismatch(packet, download(List.of(elsewhere(first, silentUrl), first)))).isEqualTo(-1);
             assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(8));
         } finally {
-            RelayHttp.idleTimeout = before;
+            RelayHarness.idleTimeout(before);
             silent.stop(0);
         }
     }

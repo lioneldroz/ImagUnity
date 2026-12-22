@@ -5,6 +5,7 @@ import com.imagunity.directory.KeyFiles;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.FileDescription;
 import com.imagunity.transport.TransportException;
+import com.imagunity.transport.iu.relay.Retry;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URI;

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.protocol.ChunkLayout;
+import com.imagunity.transport.iu.relay.RelayHarness;
+import com.imagunity.transport.iu.relay.Retry;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.net.http.HttpClient;

@@ -6,6 +6,8 @@ import com.imagunity.protocol.ProtocolException;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportException;
+import com.imagunity.transport.iu.relay.RelayUrl;
+import com.imagunity.transport.iu.relay.Retry;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.net.http.HttpClient;

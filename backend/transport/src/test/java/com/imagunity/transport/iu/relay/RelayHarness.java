@@ -1,4 +1,4 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.relay;
 
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKemKeyPair;
@@ -70,6 +70,13 @@ public final class RelayHarness {
         relay = relay("relais-client");
         relayUrl = URI.create("http://127.0.0.1:" + relay.getEnvironment().getProperty("local.server.port"));
         // Contexte refermé par le crochet d'arrêt de Spring à la fin de la JVM de test.
+    }
+
+    /** Change le délai d'une réponse muette ; rend l'ancien, à remettre à la fin de l'essai. */
+    public static Duration idleTimeout(Duration timeout) {
+        Duration before = RelayHttp.idleTimeout;
+        RelayHttp.idleTimeout = timeout;
+        return before;
     }
 
     /**

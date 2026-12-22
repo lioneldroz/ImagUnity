@@ -1,13 +1,13 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.relay;
 
 import java.time.Duration;
 import java.util.Collection;
 
 /** Arrêt des fils d'arrière-plan : interrompus, puis attendus pour qu'aucun n'écrive plus dans l'état de la box. */
-final class Threads {
+public final class Threads {
 
     /** Attente maximale d'un arrêt : un fil bloqué ne retient pas indéfiniment la fermeture. */
-    static final Duration STOP_WAIT = Duration.ofSeconds(10);
+    public static final Duration STOP_WAIT = Duration.ofSeconds(10);
 
     private Threads() {
     }
@@ -17,7 +17,7 @@ final class Threads {
      * attendu. Une interruption de l'appelant déjà posée n'empêche pas l'attente ; une interruption pendant l'attente
      * l'abrège. Dans les deux cas, elle est rétablie au retour.
      */
-    static void stop(Collection<Thread> threads, Duration timeout) {
+    public static void stop(Collection<Thread> threads, Duration timeout) {
         Thread self = Thread.currentThread();
         for (Thread thread : threads) {
             if (thread != self) {

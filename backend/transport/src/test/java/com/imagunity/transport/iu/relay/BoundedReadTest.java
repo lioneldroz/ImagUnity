@@ -1,9 +1,11 @@
-package com.imagunity.transport.iu;
+package com.imagunity.transport.iu.relay;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import com.imagunity.transport.iu.IuFileClient;
+import com.imagunity.transport.iu.IuMsgClient;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -46,8 +48,7 @@ class BoundedReadTest {
             exchange.close();
         });
         silent.start();
-        Duration before = RelayHttp.idleTimeout;
-        RelayHttp.idleTimeout = Duration.ofMillis(300);
+        Duration before = RelayHarness.idleTimeout(Duration.ofMillis(300));
         try {
             URI relay = URI.create("http://127.0.0.1:" + silent.getAddress().getPort());
             PrivateKey key = CapabilityKeys.generate().getPrivate();
@@ -61,7 +62,7 @@ class BoundedReadTest {
                 assertThat(Thread.currentThread().isInterrupted()).as("interruption du chien de garde effacée").isFalse();
             });
         } finally {
-            RelayHttp.idleTimeout = before;
+            RelayHarness.idleTimeout(before);
             end.countDown();
             silent.stop(0);
         }

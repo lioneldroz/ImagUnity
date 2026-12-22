@@ -2,6 +2,7 @@ package com.imagunity.transport.iu;
 
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Codec;
+import com.imagunity.transport.iu.relay.Retry;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.nio.charset.StandardCharsets;

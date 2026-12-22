@@ -6,7 +6,7 @@ import com.imagunity.transport.DisabledTransport;
 import com.imagunity.transport.TransportPort;
 import com.imagunity.transport.iu.IuDirectory;
 import com.imagunity.transport.iu.IuTransport;
-import com.imagunity.transport.iu.Retry;
+import com.imagunity.transport.iu.relay.Retry;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;

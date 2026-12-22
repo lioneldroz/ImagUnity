@@ -16,6 +16,8 @@ import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.SignedMessage;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
+import com.imagunity.transport.iu.relay.RelayHarness;
+import com.imagunity.transport.iu.relay.Retry;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
