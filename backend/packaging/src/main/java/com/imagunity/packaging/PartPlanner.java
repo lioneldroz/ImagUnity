@@ -3,9 +3,11 @@ package com.imagunity.packaging;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.SeriesPriority;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Répartit les instances d'une étude en paquets d'au plus {@code maxPartSize} octets et
@@ -24,8 +26,36 @@ import java.util.Map;
  */
 final class PartPlanner {
 
-    /** Paquets prévus, avec la priorité de chacun. */
-    record Plan(List<List<ReceivedInstance>> parts, List<Integer> priorities) {
+    /** Paquet prévu : ses instances, toutes de séries de cette priorité. */
+    static final class Part {
+
+        private final int priority;
+        private final List<ReceivedInstance> instances = new ArrayList<>();
+        private long size;
+
+        private Part(int priority) {
+            this.priority = priority;
+        }
+
+        int priority() {
+            return priority;
+        }
+
+        List<ReceivedInstance> instances() {
+            return instances;
+        }
+
+        private void add(ReceivedInstance instance) {
+            instances.add(instance);
+            size += instance.size();
+        }
+    }
+
+    private record RankedSeries(int priority, List<ReceivedInstance> instances) {
+
+        long size() {
+            return instances.stream().mapToLong(ReceivedInstance::size).sum();
+        }
     }
 
     private final long maxPartSize;
@@ -40,67 +70,44 @@ final class PartPlanner {
         this.priority = priority;
     }
 
-    List<List<ReceivedInstance>> plan(List<ReceivedInstance> instances) {
-        return planWithPriorities(instances).parts();
+    List<Part> plan(List<ReceivedInstance> instances) {
+        List<Part> parts = new ArrayList<>();
+        for (RankedSeries series : ranked(instances)) {
+            Part part = parts.isEmpty() ? null : parts.getLast();
+            boolean fitsInOnePart = fits(new Part(series.priority()), series.instances().size(), series.size());
+            if (part == null || part.priority() != series.priority()
+                    || fitsInOnePart && !fits(part, series.instances().size(), series.size())) {
+                part = open(parts, series.priority());
+            }
+            // Une série trop grande complète le paquet en cours, puis en ouvre d'autres.
+            for (ReceivedInstance instance : series.instances()) {
+                if (!part.instances().isEmpty() && !fits(part, 1, instance.size())) {
+                    part = open(parts, series.priority());
+                }
+                part.add(instance);
+            }
+        }
+        return parts;
     }
 
-    Plan planWithPriorities(List<ReceivedInstance> instances) {
-        Map<String, List<ReceivedInstance>> bySeries = new LinkedHashMap<>();
-        for (ReceivedInstance instance : instances) {
-            bySeries.computeIfAbsent(instance.seriesInstanceUid(), k -> new ArrayList<>()).add(instance);
-        }
-        record Ranked(int priority, List<ReceivedInstance> series) {
-        }
-        List<Ranked> ranked = new ArrayList<>();
-        for (List<ReceivedInstance> series : bySeries.values()) {
-            int p = Math.clamp(priority.of(series), SeriesPriority.HIGHEST, SeriesPriority.LOWEST);
-            ranked.add(new Ranked(p, series));
-        }
-        ranked.sort(java.util.Comparator.comparingInt(Ranked::priority)); // tri stable : ordre d'arrivée conservé
+    /** Séries par priorité, puis dans l'ordre d'arrivée. */
+    private List<RankedSeries> ranked(List<ReceivedInstance> instances) {
+        Map<String, List<ReceivedInstance>> bySeries = instances.stream().collect(
+                Collectors.groupingBy(ReceivedInstance::seriesInstanceUid, LinkedHashMap::new, Collectors.toList()));
+        return bySeries.values().stream()
+                .map(s -> new RankedSeries(
+                        Math.clamp(priority.of(s), SeriesPriority.HIGHEST, SeriesPriority.LOWEST), s))
+                .sorted(Comparator.comparingInt(RankedSeries::priority)) // tri stable : ordre d'arrivée conservé
+                .toList();
+    }
 
-        List<List<ReceivedInstance>> parts = new ArrayList<>();
-        List<Integer> priorities = new ArrayList<>();
-        List<ReceivedInstance> current = new ArrayList<>();
-        long currentSize = 0;
-        int currentPriority = -1;
-        for (Ranked r : ranked) {
-            List<ReceivedInstance> series = r.series();
-            if (r.priority() != currentPriority && !current.isEmpty()) {
-                parts.add(current);
-                priorities.add(currentPriority);
-                current = new ArrayList<>();
-                currentSize = 0;
-            }
-            currentPriority = r.priority();
-            long seriesSize = series.stream().mapToLong(ReceivedInstance::size).sum();
-            if (seriesSize <= maxPartSize && series.size() <= PackageManifest.MAX_INSTANCES) {
-                if ((currentSize + seriesSize > maxPartSize
-                        || current.size() + series.size() > PackageManifest.MAX_INSTANCES) && !current.isEmpty()) {
-                    parts.add(current);
-                    priorities.add(currentPriority);
-                    current = new ArrayList<>();
-                    currentSize = 0;
-                }
-                current.addAll(series);
-                currentSize += seriesSize;
-                continue;
-            }
-            for (ReceivedInstance instance : series) {
-                if ((currentSize + instance.size() > maxPartSize
-                        || current.size() == PackageManifest.MAX_INSTANCES) && !current.isEmpty()) {
-                    parts.add(current);
-                    priorities.add(currentPriority);
-                    current = new ArrayList<>();
-                    currentSize = 0;
-                }
-                current.add(instance);
-                currentSize += instance.size();
-            }
-        }
-        if (!current.isEmpty()) {
-            parts.add(current);
-            priorities.add(currentPriority);
-        }
-        return new Plan(parts, priorities);
+    private boolean fits(Part part, int count, long size) {
+        return part.size + size <= maxPartSize && part.instances.size() + count <= PackageManifest.MAX_INSTANCES;
+    }
+
+    private static Part open(List<Part> parts, int priority) {
+        Part part = new Part(priority);
+        parts.add(part);
+        return part;
     }
 }

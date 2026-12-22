@@ -24,6 +24,10 @@ class PartPlannerTest {
         return list;
     }
 
+    private static List<List<ReceivedInstance>> instancesOf(List<PartPlanner.Part> plan) {
+        return plan.stream().map(PartPlanner.Part::instances).toList();
+    }
+
     private static List<String> seriesOf(List<ReceivedInstance> part) {
         return part.stream().map(ReceivedInstance::seriesInstanceUid).distinct().toList();
     }
@@ -33,7 +37,7 @@ class PartPlannerTest {
         List<ReceivedInstance> all = new ArrayList<>(series("1.1", 3, 10));
         all.addAll(series("1.2", 2, 10));
 
-        var parts = new PartPlanner(1000).plan(all);
+        var parts = instancesOf(new PartPlanner(1000).plan(all));
 
         assertThat(parts).hasSize(1);
         assertThat(parts.getFirst()).hasSize(5);
@@ -45,7 +49,7 @@ class PartPlannerTest {
         all.addAll(series("1.2", 6, 10));                                    // 60
         all.addAll(series("1.3", 3, 10));                                    // 30
 
-        var parts = new PartPlanner(100).plan(all);
+        var parts = instancesOf(new PartPlanner(100).plan(all));
 
         assertThat(parts).hasSize(2);
         assertThat(seriesOf(parts.get(0))).containsExactly("1.1");
@@ -57,7 +61,7 @@ class PartPlannerTest {
         List<ReceivedInstance> all = new ArrayList<>(series("1.1", 2, 10));  // 20
         all.addAll(series("1.2", 25, 10));                                    // 250 > 100
 
-        var parts = new PartPlanner(100).plan(all);
+        var parts = instancesOf(new PartPlanner(100).plan(all));
 
         assertThat(parts).allSatisfy(p -> assertThat(p.stream().mapToLong(ReceivedInstance::size).sum())
                 .isLessThanOrEqualTo(100));
@@ -69,7 +73,7 @@ class PartPlannerTest {
     void oversizedInstanceGetsItsOwnPart() {
         List<ReceivedInstance> all = List.of(instance("1.1", 1, 10), instance("1.2", 1, 500), instance("1.3", 1, 10));
 
-        var parts = new PartPlanner(100).plan(all);
+        var parts = instancesOf(new PartPlanner(100).plan(all));
 
         assertThat(parts).extracting(List::size).containsExactly(1, 1, 1);
         assertThat(parts.get(1).getFirst().size()).isEqualTo(500);
@@ -79,7 +83,7 @@ class PartPlannerTest {
     void keepsArrivalOrderOfSeries() {
         List<ReceivedInstance> all = List.of(instance("1.9", 1, 10), instance("1.1", 1, 10), instance("1.9", 2, 10));
 
-        var parts = new PartPlanner(1000).plan(all);
+        var parts = instancesOf(new PartPlanner(1000).plan(all));
 
         assertThat(parts.getFirst()).extracting(ReceivedInstance::sopInstanceUid)
                 .containsExactly("1.9.1", "1.9.2", "1.1.1");
@@ -105,11 +109,11 @@ class PartPlannerTest {
         all.addAll(series("1.2", 2, 10));     // défaut
         all.addAll(series("p1.2", 1, 10));    // prioritaire, arrivée plus tard
 
-        PartPlanner.Plan plan = new PartPlanner(1000, PartPlannerTest::priority).planWithPriorities(all);
+        List<PartPlanner.Part> plan = new PartPlanner(1000, PartPlannerTest::priority).plan(all);
 
-        assertThat(plan.parts()).extracting(PartPlannerTest::seriesOf).containsExactly(
+        assertThat(instancesOf(plan)).extracting(PartPlannerTest::seriesOf).containsExactly(
                 List.of("p1.1", "p1.2"), List.of("1.1", "1.2"), List.of("p9.1"));
-        assertThat(plan.priorities()).containsExactly(1, 5, 9);
+        assertThat(plan).extracting(PartPlanner.Part::priority).containsExactly(1, 5, 9);
     }
 
     @Test
@@ -117,12 +121,12 @@ class PartPlannerTest {
         List<ReceivedInstance> all = new ArrayList<>();
         all.addAll(series("1.1", 2, 40));
         all.addAll(series("p1.1", 5, 40));    // 200 octets : coupée en paquets de 100
-        PartPlanner.Plan plan = new PartPlanner(100, PartPlannerTest::priority).planWithPriorities(all);
-        assertThat(plan.priorities()).containsExactly(1, 1, 1, 5);
-        assertThat(plan.parts().getLast()).extracting(ReceivedInstance::seriesInstanceUid).containsOnly("1.1");
+        List<PartPlanner.Part> plan = new PartPlanner(100, PartPlannerTest::priority).plan(all);
+        assertThat(plan).extracting(PartPlanner.Part::priority).containsExactly(1, 1, 1, 5);
+        assertThat(plan.getLast().instances()).extracting(ReceivedInstance::seriesInstanceUid).containsOnly("1.1");
 
         PartPlanner bounded = new PartPlanner(1000, s -> s.getFirst().seriesInstanceUid().equals("1.1") ? -3 : 42);
-        assertThat(bounded.planWithPriorities(all).priorities()).as("ramenées entre 1 et 9").containsExactly(1, 9);
+        assertThat(bounded.plan(all)).extracting(PartPlanner.Part::priority).as("ramenées entre 1 et 9").containsExactly(1, 9);
     }
 
     @Test
@@ -132,7 +136,7 @@ class PartPlannerTest {
         all.addAll(series("1.2", 2, 1));
         all.addAll(series("1.3", max + 5, 1));
 
-        var parts = new PartPlanner(Long.MAX_VALUE).plan(all);
+        var parts = instancesOf(new PartPlanner(Long.MAX_VALUE).plan(all));
 
         assertThat(parts).extracting(List::size).containsExactly(max - 1, max, 7);
         assertThat(seriesOf(parts.get(1))).as("série trop nombreuse : coupée").containsExactly("1.2", "1.3");

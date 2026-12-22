@@ -98,8 +98,7 @@ public final class StudyPackager {
         Path top = existingAncestor(outputDir);
         Files.createDirectories(outputDir);
 
-        PartPlanner.Plan planned = planner.planWithPriorities(study.instances());
-        List<List<ReceivedInstance>> plan = planned.parts();
+        List<PartPlanner.Part> plan = planner.plan(study.instances());
         String groupId = UUID.randomUUID().toString();
         Instant createdAt = clock.instant();
         long studyBytes = 0;
@@ -111,7 +110,7 @@ public final class StudyPackager {
         List<PackagePart> parts = new ArrayList<>();
         try {
             for (int i = 0; i < plan.size(); i++) {
-                parts.add(writePart(study, plan.get(i), i + 1, plan.size(), groupId, createdAt, studyTotals, outputDir));
+                parts.add(writePart(study, plan.get(i).instances(), i + 1, plan.size(), groupId, createdAt, studyTotals, outputDir));
             }
             DurableFiles.forceDirectories(outputDir.toAbsolutePath(), top, flusher);
         } catch (IOException | RuntimeException e) {
@@ -122,7 +121,7 @@ public final class StudyPackager {
         }
         LOG.log(Level.INFO, "Étude empaquetée en {0} paquet(s) : {1} instance(s), {2} octets → {3} octets compressés ; "
                 + "priorités des paquets : {4}", parts.size(), studyTotals.instances(), studyTotals.bytes(),
-                parts.stream().mapToLong(PackagePart::size).sum(), planned.priorities());
+                parts.stream().mapToLong(PackagePart::size).sum(), plan.stream().map(PartPlanner.Part::priority).toList());
         return parts;
     }
 
