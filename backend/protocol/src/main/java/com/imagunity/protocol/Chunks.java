@@ -1,6 +1,7 @@
 package com.imagunity.protocol;
 
 import com.imagunity.directory.Digests;
+import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -91,6 +92,12 @@ public final class Chunks {
      */
     public static void write(Path target, ChunkLayout layout, int index, byte[] chunk, String expectedDigest)
             throws IOException {
+        write(target, layout, index, chunk, expectedDigest, DurableFiles::force);
+    }
+
+    /** Comme ci-dessus, avec l'écriture forcée remplaçable dans les tests. */
+    static void write(Path target, ChunkLayout layout, int index, byte[] chunk, String expectedDigest,
+                      DurableFiles.Flusher flusher) throws IOException {
         if (chunk.length != layout.chunkSize()) {
             throw new ProtocolException("Morceau " + index + " de taille inattendue");
         }
@@ -104,9 +111,11 @@ public final class Chunks {
             while (buffer.hasRemaining()) {
                 position += channel.write(buffer, position);
             }
-            // Sur le disque avant que le morceau soit noté reçu puis acquitté (le relais l'oublie alors) : sans cela,
-            // une coupure de courant laisserait un trou dans le paquet, que la reprise ne redemanderait pas.
-            channel.force(false);
         }
+        // Sur le disque avant que le morceau soit noté reçu puis acquitté (le relais l'oublie alors) : sans cela, une
+        // coupure de courant laisserait un trou dans le paquet, que la reprise ne redemanderait pas. Le dossier aussi :
+        // le fichier vient peut-être d'y être créé.
+        flusher.force(target);
+        flusher.force(target.toAbsolutePath().getParent());
     }
 }

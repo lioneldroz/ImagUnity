@@ -7,6 +7,7 @@ import com.imagunity.directory.Digests;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
@@ -103,5 +104,21 @@ class ChunksTest {
         ChunkLayout layout = ChunkLayout.of(10, ChunkLayout.MIB);
         assertThatThrownBy(() -> layout.offset(1)).hasMessageContaining("hors du paquet");
         assertThatThrownBy(() -> layout.payload(-1)).hasMessageContaining("hors du paquet");
+    }
+
+    @Test
+    void aReceivedChunkIsForcedToDiskWithItsFolder() throws IOException {
+        Path source = Files.write(dir.resolve("source.iu1"), new byte[] {1, 2, 3});
+        ChunkLayout layout = ChunkLayout.of(3, ChunkLayout.MIB);
+        byte[] chunk = Chunks.read(source, layout, 0, null);
+        Path target = dir.resolve("recu.iu1");
+        List<Path> forced = new ArrayList<>();
+
+        Chunks.write(target, layout, 0, chunk, Digests.hex(chunk), forced::add);
+
+        assertThat(forced).as("le contenu, puis le dossier qui désigne le fichier").containsExactly(target, dir);
+        assertThatThrownBy(() -> Chunks.write(target, layout, 0, chunk, Digests.hex(chunk), path -> {
+            throw new IOException("disque en panne");
+        })).as("jamais noté reçu").hasMessage("disque en panne");
     }
 }
