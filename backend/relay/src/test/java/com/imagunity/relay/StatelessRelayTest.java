@@ -93,6 +93,26 @@ class StatelessRelayTest {
     }
 
     @Test
+    void onlyATimestampInsideTheWindowIsAdmitted() {
+        MovableClock clock = new MovableClock();
+        ReplayStore replay = new ReplayStore(database(), clock);
+        long now = clock.instant().getEpochSecond();
+
+        assertThat(replay.outsideWindow(at(now + 300))).isEmpty();
+        assertThat(replay.outsideWindow(at(now - 300))).isEmpty();
+        assertThat(replay.outsideWindow(at(now + 301))).isPresent();
+        assertThat(replay.outsideWindow(at(now - 301))).isPresent();
+        // « maintenant - horodatage » déborderait : Math.abs(Long.MIN_VALUE) reste négatif.
+        assertThat(replay.outsideWindow(at(now + Long.MIN_VALUE))).as("horodatage extrême").isPresent();
+        assertThat(replay.admit(at(Long.MIN_VALUE))).isPresent();
+        assertThat(replay.admit(at(Long.MAX_VALUE))).isPresent();
+    }
+
+    private static SignedRequest at(long timestamp) {
+        return new SignedRequest("GET", "/iu/v1/chunks/x", timestamp, "CCCCCCCCCCCCCCCCCCCCCC", "0".repeat(64));
+    }
+
+    @Test
     void onlyOneInstanceHoldsTheLeaseUntilItExpires() {
         DataSource shared = database();
         MovableClock clock = new MovableClock();

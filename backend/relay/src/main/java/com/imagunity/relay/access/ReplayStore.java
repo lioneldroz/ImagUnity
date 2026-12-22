@@ -62,7 +62,10 @@ public final class ReplayStore {
      * rien en base.
      */
     public Optional<String> outsideWindow(SignedRequest request) {
-        if (Math.abs(clock.instant().getEpochSecond() - request.timestamp()) > window.toSeconds()) {
+        long now = clock.instant().getEpochSecond();
+        // Sans soustraire l'horodatage reçu : « now - timestamp » déborderait pour une valeur extrême, et la requête
+        // passerait pour récente.
+        if (request.timestamp() < now - window.toSeconds() || request.timestamp() > now + window.toSeconds()) {
             return Optional.of("horodatage hors de la fenêtre admise (horloge de la box à vérifier)");
         }
         return Optional.empty();
