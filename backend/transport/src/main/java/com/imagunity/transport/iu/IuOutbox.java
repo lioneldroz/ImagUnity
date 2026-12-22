@@ -6,8 +6,17 @@ import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
@@ -20,7 +29,8 @@ import java.util.function.Function;
  * <ul>
  *   <li>ordre de dépôt conservé pour chaque destinataire ; un destinataire injoignable ne retarde pas les autres ;</li>
  *   <li>le destinataire a une file par relais : le message est déposé dans chacune (un exemplaire par adresse), et le
- *       destinataire ne le traite qu'une fois ; un relais injoignable ne retarde pas le dépôt sur les autres ;</li>
+ *       destinataire ne le traite qu'une fois ; un relais injoignable ne retarde ni le dépôt sur les autres, ni
+ *       celui des messages suivants pour d'autres files ;</li>
  *   <li>l'adresse de la file est relue dans l'annuaire à chaque essai (file renouvelée, entrée réémise) ;</li>
  *   <li>refus définitif du relais (message mal formé ou trop long) : message abandonné et journalisé. Les refus « box
  *       absente ou inactive de l'annuaire du relais » sont réessayés : le relais peut ne pas avoir encore vu une
@@ -43,6 +53,9 @@ final class IuOutbox implements AutoCloseable {
     private final java.util.Map<UUID, java.time.Instant> oneWayWarned = new java.util.concurrent.ConcurrentHashMap<>();
     private final Duration maxAge;
     private final Semaphore signal = new Semaphore(0);
+    /** Dépôts en cours, par suite (box, rang de la file). */
+    private final Map<String, CompletableFuture<Void>> deposits = new ConcurrentHashMap<>();
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private volatile Thread sender;
     private volatile boolean running;
 
@@ -75,38 +88,54 @@ final class IuOutbox implements AutoCloseable {
     }
 
     /**
-     * Dépose les messages en attente une fois.
+     * Dépose les messages en attente une fois, et attend la fin des dépôts.
      *
      * @return vrai si tout a été déposé (ou abandonné), faux s'il en reste pour plus tard
      */
     boolean flush() {
-        // Une suite par file du destinataire (box, rang de la file), dans l'ordre d'enregistrement : chaque suite est
-        // déposée sur son propre fil, un relais injoignable (attente de connexion) ne retarde pas les autres.
-        java.util.Map<String, List<IuStore.Pending>> files = new java.util.LinkedHashMap<>();
+        launch().forEach(CompletableFuture::join);
+        return store.pending().isEmpty();
+    }
+
+    /**
+     * Lance le dépôt des messages en attente : une suite par file du destinataire (box, rang de la file), dans l'ordre
+     * d'enregistrement, chacune sur son propre fil. Une suite déjà en cours n'est pas relancée : un relais qui ne répond
+     * pas n'occupe que la sienne.
+     *
+     * @return les dépôts en cours ; vide s'il n'y a rien à déposer
+     */
+    private synchronized Collection<CompletableFuture<Void>> launch() {
+        // Suites en cours relevées avant la lecture des messages : une suite qui se termine entre les deux n'est pas
+        // relancée sur des messages qu'elle vient de déposer (elle réveille l'envoi, qui relira).
+        Map<String, CompletableFuture<Void>> running = new HashMap<>(deposits);
+        Map<String, List<IuStore.Pending>> files = new LinkedHashMap<>();
         for (IuStore.Pending pending : store.pending()) {
-            files.computeIfAbsent(pending.to() + "#" + pending.slot(), k -> new java.util.ArrayList<>()).add(pending);
+            files.computeIfAbsent(pending.to() + "#" + pending.slot(), k -> new ArrayList<>()).add(pending);
         }
-        if (files.size() <= 1) {
-            return files.values().stream().allMatch(this::flush);
-        }
-        List<java.util.concurrent.Future<Boolean>> results = new java.util.ArrayList<>();
-        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-            for (List<IuStore.Pending> file : files.values()) {
-                results.add(executor.submit(() -> flush(file)));
+        files.forEach((key, file) -> {
+            if (!running.containsKey(key)) {
+                CompletableFuture<Void> deposit = new CompletableFuture<>();
+                deposits.put(key, deposit);
+                running.put(key, deposit);
+                executor.execute(() -> deposit(key, file, deposit));
+            }
+        });
+        return running.values();
+    }
+
+    private void deposit(String key, List<IuStore.Pending> file, CompletableFuture<Void> end) {
+        boolean done = false;
+        try {
+            done = flush(file);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Boîte d''envoi IU-T : {0}", Retry.reason(e));
+        } finally {
+            deposits.remove(key);
+            end.complete(null);
+            if (done) {
+                signal.release(); // des messages ont pu être ajoutés à cette suite entre-temps
             }
         }
-        boolean done = true;
-        for (java.util.concurrent.Future<Boolean> result : results) {
-            try {
-                done &= result.get();
-            } catch (java.util.concurrent.ExecutionException e) {
-                throw e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
-        }
-        return done;
     }
 
     /** Dépose dans l'ordre les messages d'une même file ; s'arrête au premier à réessayer. */
@@ -179,7 +208,7 @@ final class IuOutbox implements AutoCloseable {
             while (running) {
                 boolean done;
                 try {
-                    done = flush();
+                    done = launch().isEmpty();
                 } catch (RuntimeException e) {
                     LOG.log(Level.WARNING, "Boîte d''envoi IU-T : {0}", e.getMessage());
                     done = false;
@@ -207,6 +236,12 @@ final class IuOutbox implements AutoCloseable {
         sender = null;
         if (thread != null) {
             Threads.stop(List.of(thread), Threads.STOP_WAIT);
+        }
+        executor.shutdownNow();
+        try {
+            executor.awaitTermination(Threads.STOP_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 }
