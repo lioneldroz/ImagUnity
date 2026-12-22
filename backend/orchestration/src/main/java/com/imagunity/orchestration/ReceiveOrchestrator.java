@@ -12,7 +12,6 @@ import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportPort;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -60,27 +59,26 @@ public final class ReceiveOrchestrator {
     private final InboundRepository inbound;
     private final PeerRepository peers;
     private final TransportPort transport;
-    private final PacketRestorer restorer;
-    private final Path inboxDir;
-    private final long maxFileSize;
     private final Executor executor;
     private final Clock clock;
     private final TransferMessages messages;
     private final PeerAuthorization authorization;
+    private final InboundPackets packets;
+    private final PacketRestorer restorer;
 
     public ReceiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
                                PackageReader reader, StudyRestorer restorer, Path inboxDir, long maxFileSize,
                                Executor executor, Clock clock, PeerSecurity security) {
-        this.authorization = security.authorization();
-        this.messages = new TransferMessages(security.signer());
         this.inbound = inbound;
         this.peers = peers;
         this.transport = transport;
-        this.restorer = new PacketRestorer(peers, reader, restorer, security.encryption(), inboxDir, clock);
-        this.inboxDir = inboxDir;
-        this.maxFileSize = maxFileSize;
         this.executor = executor;
         this.clock = clock;
+        this.messages = new TransferMessages(security.signer());
+        this.authorization = security.authorization();
+        this.packets = new InboundPackets(inbound, transport, inboxDir, maxFileSize, clock, messages,
+                this::tryComplete, this::fail);
+        this.restorer = new PacketRestorer(peers, reader, restorer, security.encryption(), inboxDir, clock);
     }
 
     /** S'abonne aux événements du transport, reprend les transferts annoncés et les accusés en attente. */
@@ -103,8 +101,8 @@ public final class ReceiveOrchestrator {
     void onTransportEvent(TransportEvent event) {
         switch (event) {
             case TransportEvent.FileOffered offered -> onFileOffered(offered);
-            case TransportEvent.FileReceived received -> onFileReceived(received);
-            case TransportEvent.FileFailed failed -> onFileFailed(failed);
+            case TransportEvent.FileReceived received -> packets.onReceived(received);
+            case TransportEvent.FileFailed failed -> packets.onFailed(failed);
             case TransportEvent.MessageReceived message -> onMessage(message);
             default -> {
                 // connexion, progression, fin d'envoi : sans objet pour la réception
@@ -112,132 +110,15 @@ public final class ReceiveOrchestrator {
         }
     }
 
-    // --- Fichiers ---
-
     private void onFileOffered(TransportEvent.FileOffered offered) {
         Optional<Peer> peer = peers.findByTransportPeerId(offered.peer().value());
         if (peer.isEmpty()) {
             LOG.log(Level.WARNING, "Fichier proposé par un contact non appairé : ignoré");
             return;
         }
-        if (refused(peer.get())) {
-            return;
+        if (!refused(peer.get())) {
+            packets.onOffered(peer.get(), offered);
         }
-        if (!PacketName.isValid(offered.fileName())) {
-            LOG.log(Level.WARNING, "Fichier de {0} au nom non conforme : ignoré", peer.get().name());
-            return;
-        }
-        if (offered.size() <= 0 || offered.size() > maxFileSize) {
-            LOG.log(Level.WARNING, "Fichier de {0} de taille non admise ({1} octets) : ignoré", peer.get().name(),
-                    offered.size());
-            return;
-        }
-        Optional<InboundFile> known = inbound.findFile(offered.fileId());
-        if (known.isPresent()) {
-            if (known.get().state() == InboundFile.State.DOWNLOADING) {
-                // Offre rejouée au redémarrage : le fichier a pu être noté sans que son téléchargement soit lancé
-                // (arrêt entre les deux). Le transport ne relance pas deux fois un téléchargement en cours.
-                try {
-                    transport.receiveFile(offered.fileId(), known.get().file());
-                } catch (RuntimeException e) { // voir plus bas
-                    fileFailed(known.get(), "Téléchargement impossible : " + e.getMessage());
-                }
-            }
-            return;
-        }
-        if (inbound.findTransferByGroup(peer.get().name(), PacketName.groupOf(offered.fileName()))
-                .filter(t -> t.state() == InboundTransfer.State.RESTORED).isPresent()) {
-            LOG.log(Level.INFO, "Paquet {0} d''un transfert déjà restitué : ignoré", offered.fileName());
-            return;
-        }
-        Path target = inboxDir.resolve(peer.get().name()).resolve(offered.fileId() + "-" + offered.fileName());
-        InboundFile file = new InboundFile(offered.fileId(), peer.get().name(), offered.fileName(), offered.size(),
-                InboundFile.State.DOWNLOADING, target, clock.instant());
-        inbound.saveFile(file);
-        try {
-            Files.createDirectories(target.getParent());
-            transport.receiveFile(offered.fileId(), target);
-            LOG.log(Level.INFO, "Téléchargement de {0} depuis {1}", offered.fileName(), peer.get().name());
-        } catch (IOException | RuntimeException e) {
-            // TransportException, mais aussi état du transport non enregistré (disque plein, fichier verrouillé) : non
-            // rattrapée, elle laisserait le fichier « en téléchargement », et l'émetteur sans accusé.
-            fileFailed(file, "Téléchargement impossible : " + e.getMessage());
-        }
-    }
-
-    private void onFileReceived(TransportEvent.FileReceived received) {
-        Optional<InboundFile> file = inbound.findFile(received.fileId())
-                .filter(f -> f.state() == InboundFile.State.DOWNLOADING);
-        if (file.isEmpty()) {
-            return;
-        }
-        Path path = received.path() != null ? received.path() : file.get().file();
-        inbound.saveFile(file.get().downloaded(path, clock.instant()));
-        tryComplete(file.get().peerName(), PacketName.groupOf(file.get().fileName()));
-        discardIfAlreadyRestored(file.get());
-    }
-
-    /**
-     * Copie en double d'un paquet déjà restitué (le même paquet proposé deux fois, par exemple après un redémarrage de
-     * l'émetteur) : supprimée dès son arrivée, sinon elle resterait sur le disque.
-     *
-     * <p>Les rangs déjà restitués ne comptent que pour un transfert en cours ({@code ANNOUNCED}). Pour un transfert
-     * {@code FAILED}, la copie reçue est celle d'une relance dont l'annonce n'est pas encore arrivée : cette annonce
-     * remettra les rangs restitués à zéro et aura besoin de la copie.
-     */
-    private void discardIfAlreadyRestored(InboundFile received) {
-        Optional<InboundTransfer> transfer = inbound.findTransferByGroup(received.peerName(),
-                PacketName.groupOf(received.fileName()));
-        if (transfer.isEmpty()) {
-            return;
-        }
-        boolean restored = transfer.get().state() == InboundTransfer.State.RESTORED
-                || (transfer.get().state() == InboundTransfer.State.ANNOUNCED
-                        && messages.decodeAnnouncement(transfer.get().announcement()).stream()
-                                .flatMap(a -> a.parts().stream())
-                                .anyMatch(p -> p.fileName().equals(received.fileName())
-                                        && transfer.get().restoredParts().contains(p.index())));
-        if (restored) {
-            discardCopies(received.peerName(), received.fileName());
-        }
-    }
-
-    /** Supprime les copies reçues, et pas encore utilisées, d'un paquet déjà restitué. */
-    private void discardCopies(String peerName, String fileName) {
-        for (InboundFile copy : inbound.findFiles(peerName, fileName)) {
-            if (copy.state() != InboundFile.State.DOWNLOADED) {
-                continue;
-            }
-            inbound.saveFile(copy.with(InboundFile.State.CONSUMED, clock.instant()));
-            LocalFiles.delete(copy.file());
-            LOG.log(Level.INFO, "Copie en double du paquet {0} supprimée", fileName);
-        }
-    }
-
-    private void onFileFailed(TransportEvent.FileFailed failed) {
-        inbound.findFile(failed.fileId())
-                .filter(f -> f.state() == InboundFile.State.DOWNLOADING)
-                .ifPresent(f -> fileFailed(f, "Transport : " + failed.reason()));
-    }
-
-    private void fileFailed(InboundFile file, String rawReason) {
-        // Motif venu du relais ou du pair : sans caractère de contrôle (journaux), longueur bornée (base).
-        String reason = Reasons.clean(rawReason);
-        inbound.saveFile(file.with(InboundFile.State.FAILED, clock.instant()));
-        if (file.file() != null) {
-            LocalFiles.delete(file.file()); // téléchargement partiel : ne pas encombrer le disque
-        }
-        LOG.log(Level.WARNING, "Réception de {0} en échec : {1}", file.fileName(), reason);
-        // Une autre copie du même paquet, reçue ou en cours, peut encore servir : le transfert attend.
-        boolean otherCopy = inbound.findFiles(file.peerName(), file.fileName()).stream()
-                .anyMatch(f -> f.transportFileId() != file.transportFileId()
-                        && (f.state() == InboundFile.State.DOWNLOADED || f.state() == InboundFile.State.DOWNLOADING));
-        if (otherCopy) {
-            return;
-        }
-        inbound.findTransferByGroup(file.peerName(), PacketName.groupOf(file.fileName()))
-                .filter(t -> t.state() == InboundTransfer.State.ANNOUNCED)
-                .ifPresent(t -> fail(t, reason));
     }
 
     // --- Annonces ---
@@ -317,7 +198,7 @@ public final class ReceiveOrchestrator {
         for (TransferAnnouncement.Part part : parts) {
             if (transfer.restoredParts().contains(part.index())) {
                 // Copie restée sur le disque si la box s'est arrêtée juste après la restitution du paquet.
-                discardCopies(peerName, part.fileName());
+                packets.discardCopies(peerName, part.fileName());
                 continue;
             }
             Optional<InboundFile> file = inbound.findFiles(peerName, part.fileName()).stream()
@@ -359,7 +240,7 @@ public final class ReceiveOrchestrator {
         inbound.saveTransfer(progressed);
         inbound.saveFile(file.with(InboundFile.State.CONSUMED, clock.instant()));
         LocalFiles.delete(file.file());
-        discardCopies(transfer.peerName(), part.fileName());
+        packets.discardCopies(transfer.peerName(), part.fileName());
         LOG.log(Level.INFO, "Transfert {0} de {1} : paquet {2}/{3} restitué au PACS local ({4} instance(s), {5}/{3} "
                 + "paquet(s))", transfer.transferId(), transfer.peerName(), part.index(), part.count(),
                 progressed.restoredInstances() - transfer.restoredInstances(), progressed.restoredParts().size());
@@ -421,21 +302,7 @@ public final class ReceiveOrchestrator {
         inbound.saveTransfer(failed);
         LOG.log(Level.WARNING, "Transfert {0} de {1} en échec : {2}", transfer.transferId(), transfer.peerName(),
                 reason);
-        discardFiles(failed);
+        packets.discardAll(failed);
         sendAck(failed);
-    }
-
-    /** Écarte les paquets reçus d'un transfert en échec : une relance repartira de paquets neufs. */
-    private void discardFiles(InboundTransfer transfer) {
-        TransferAnnouncement a = messages.decodeAnnouncement(transfer.announcement()).orElseThrow();
-        for (TransferAnnouncement.Part part : a.parts()) {
-            for (InboundFile file : inbound.findFiles(transfer.peerName(), part.fileName())) {
-                if (file.state() != InboundFile.State.DOWNLOADED) {
-                    continue;
-                }
-                inbound.saveFile(file.with(InboundFile.State.FAILED, clock.instant()));
-                LocalFiles.delete(file.file());
-            }
-        }
     }
 }
