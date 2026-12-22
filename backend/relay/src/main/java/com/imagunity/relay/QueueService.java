@@ -73,7 +73,7 @@ public final class QueueService {
         if (request == null || !"IU1".equals(request.suite())) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Suite non prise en charge");
         }
-        RequestAuthenticator.publicKey(request.queueKey());
+        CapabilityKeys.decode(request.queueKey());
         if (request.sendId() != null) {
             Optional<QueueStore.Queue> existing = store.bySendId(request.sendId());
             if (existing.isPresent() && existing.get().boxId().equals(boxId)) {

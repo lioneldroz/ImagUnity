@@ -15,8 +15,4 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record RateLimitProperties(@DefaultValue("600") int depositsPerMinute,
                                   @DefaultValue("120") int partnerDepositsPerMinute,
                                   @DefaultValue("30") int failedPerMinute) {
-
-    public static RateLimitProperties defaults() {
-        return new RateLimitProperties(600, 120, 30);
-    }
 }

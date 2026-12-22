@@ -74,12 +74,12 @@ public final class ChunkService {
         if (request.digest() == null || !SHA256.matcher(request.digest()).matches()) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Empreinte invalide");
         }
-        RequestAuthenticator.publicKey(request.senderKey());
+        CapabilityKeys.decode(request.senderKey());
         List<String> keys = request.recipientKeys() == null ? List.of() : request.recipientKeys();
         if (keys.isEmpty() || keys.size() > MAX_RECIPIENTS) {
             throw new RelayException(HttpStatus.BAD_REQUEST, "Entre 1 et " + MAX_RECIPIENTS + " destinataires");
         }
-        keys.forEach(RequestAuthenticator::publicKey);
+        keys.forEach(CapabilityKeys::decode);
         if (store.bytesOf(boxId) + request.size() > properties.quotaPerBox().toBytes()) {
             throw new RelayException(HttpStatus.INSUFFICIENT_STORAGE, "Volume maximal déposé par cette box atteint");
         }

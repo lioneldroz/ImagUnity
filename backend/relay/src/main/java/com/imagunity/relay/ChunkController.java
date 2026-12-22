@@ -52,7 +52,8 @@ public class ChunkController {
     public ResponseEntity<ChunkService.Created> create(HttpServletRequest request) throws IOException {
         byte[] body = Requests.creation(request);
         UUID box = auth.localDepositor(request, Codec.sha256Hex(body));
-        return ResponseEntity.status(HttpStatus.CREATED).body(chunks.create(box, Requests.parse(body, ChunkService.CreateRequest.class)));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(chunks.create(box, Requests.parse(body, ChunkService.CreateRequest.class)));
     }
 
     @PutMapping("/{senderId}")

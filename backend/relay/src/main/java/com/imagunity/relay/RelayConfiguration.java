@@ -88,7 +88,7 @@ class RelayConfiguration {
         LOG.log(Level.INFO, "Limites de débit : {0} dépôts par minute et par box, {1} pour une box d''une organisation "
                 + "partenaire, {2} requêtes mal signées par minute et par adresse", limits.depositsPerMinute(),
                 limits.partnerDepositsPerMinute(), limits.failedPerMinute());
-        return new RequestAuthenticator(directory, replay, clock, new RateLimiter(clock), limits);
+        return new RequestAuthenticator(directory, replay, clock, new RequestLimits(new RateLimiter(clock), limits));
     }
 
     @Bean

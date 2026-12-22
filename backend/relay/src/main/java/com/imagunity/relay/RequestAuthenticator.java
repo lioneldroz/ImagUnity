@@ -2,14 +2,9 @@ package com.imagunity.relay;
 
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.LocalDirectory;
-import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.ProtocolException;
 import com.imagunity.protocol.SignedRequest;
 import jakarta.servlet.http.HttpServletRequest;
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
-import java.security.PublicKey;
-import java.security.spec.X509EncodedKeySpec;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,41 +18,25 @@ import org.springframework.http.HttpStatus;
  *       couvre l'accord ;</li>
  *   <li>capacité : signature Ed25519 de la clé du morceau ou de la file, sans identité.</li>
  * </ul>
- * Limites de débit ({@link RateLimitProperties}) : requêtes de dépôt par box, plus basses pour les box des partenaires ;
- * une adresse qui envoie trop de requêtes mal signées est refusée avant toute vérification de signature.
+ * Les limites de débit ({@link RequestLimits}) s'appliquent en chemin.
  */
 public final class RequestAuthenticator {
 
     private final LocalDirectory directory;
     private final ReplayStore replay;
     private final Clock clock;
-    private final RateLimiter limiter;
-    private final RateLimitProperties limits;
+    private final RequestLimits limits;
 
-    public RequestAuthenticator(LocalDirectory directory, ReplayStore replay, Clock clock) {
-        this(directory, replay, clock, new RateLimiter(clock), RateLimitProperties.defaults());
-    }
-
-    public RequestAuthenticator(LocalDirectory directory, ReplayStore replay, Clock clock, RateLimiter limiter,
-                                RateLimitProperties limits) {
+    public RequestAuthenticator(LocalDirectory directory, ReplayStore replay, Clock clock, RequestLimits limits) {
         this.directory = directory;
         this.replay = replay;
         this.clock = clock;
-        this.limiter = limiter;
         this.limits = limits;
     }
 
-    /** Adresse ayant envoyé trop de requêtes mal signées : refusée avant toute vérification (coûteuse). */
-    private void checkFailures(HttpServletRequest request) {
-        long wait = limiter.peek("echecs:" + request.getRemoteAddr(), limits.failedPerMinute());
-        if (wait > 0) {
-            throw new RelayException(HttpStatus.TOO_MANY_REQUESTS, "Trop de requêtes mal signées depuis cette adresse",
-                    wait);
-        }
-    }
-
+    /** Refus à lever, compté parmi les échecs de cette adresse. */
     private RelayException failed(HttpServletRequest request, RelayException e) {
-        limiter.acquire("echecs:" + request.getRemoteAddr(), limits.failedPerMinute());
+        limits.failed(request);
         return e;
     }
 
@@ -68,7 +47,7 @@ public final class RequestAuthenticator {
      * @throws RelayException 401 si la requête est mal signée ou rejouée, 403 si la box n'est pas active
      */
     public UUID depositor(HttpServletRequest request, String bodySha256) {
-        checkFailures(request);
+        limits.checkFailures(request);
         String keyId = request.getHeader(SignedRequest.KEY_ID);
         UUID boxId;
         try {
@@ -83,13 +62,7 @@ public final class RequestAuthenticator {
                 request.getHeader(SignedRequest.SIGNATURE))) {
             throw failed(request, new RelayException(HttpStatus.UNAUTHORIZED, "Requête de dépôt refusée"));
         }
-        boolean local = directory.isLocal(boxId);
-        long wait = limiter.acquire("box:" + boxId, local ? limits.depositsPerMinute()
-                : limits.partnerDepositsPerMinute());
-        if (wait > 0) {
-            throw new RelayException(HttpStatus.TOO_MANY_REQUESTS, "Trop de requêtes de cette box : nouvel essai dans "
-                    + wait + " s", wait);
-        }
+        limits.deposit(boxId, directory.isLocal(boxId));
         BoxEntry.Status status = entry.get().statusAt(clock.instant());
         if (status != BoxEntry.Status.ACTIVE) {
             throw new RelayException(HttpStatus.FORBIDDEN, "Box non active dans l'annuaire (" + status + ")");
@@ -133,13 +106,13 @@ public final class RequestAuthenticator {
      * @throws RelayException 401 si la requête est mal signée ou rejouée
      */
     public void capability(HttpServletRequest request, String bodySha256, String id, String publicKey) {
-        checkFailures(request);
+        limits.checkFailures(request);
         if (!id.equals(request.getHeader(SignedRequest.KEY_ID))) {
             throw failed(request, new RelayException(HttpStatus.UNAUTHORIZED,
                     "Identifiant de clé absent ou différent du chemin"));
         }
         SignedRequest signed = parsed(request, bodySha256);
-        if (!signed.verifyCapability(publicKey(publicKey), request.getHeader(SignedRequest.SIGNATURE))) {
+        if (!signed.verifyCapability(CapabilityKeys.decode(publicKey), request.getHeader(SignedRequest.SIGNATURE))) {
             throw failed(request, new RelayException(HttpStatus.UNAUTHORIZED, "Signature invalide"));
         }
         admit(signed);
@@ -173,16 +146,6 @@ public final class RequestAuthenticator {
         Optional<String> refusal = replay.admit(signed);
         if (refusal.isPresent()) {
             throw new RelayException(HttpStatus.UNAUTHORIZED, "Requête refusée : " + refusal.get());
-        }
-    }
-
-    /** Clé publique Ed25519 publiée (X.509, base64url). */
-    static PublicKey publicKey(String encoded) {
-        try {
-            return KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(
-                    Codec.fromBase64Url(encoded, "Clé publique")));
-        } catch (GeneralSecurityException | ProtocolException e) {
-            throw new RelayException(HttpStatus.BAD_REQUEST, "Clé publique Ed25519 invalide");
         }
     }
 }

@@ -44,7 +44,8 @@ public class QueueController {
     public ResponseEntity<QueueService.Ids> create(HttpServletRequest request) throws IOException {
         byte[] body = Requests.creation(request);
         UUID box = auth.localDepositor(request, Codec.sha256Hex(body));
-        return ResponseEntity.status(HttpStatus.CREATED).body(queues.create(box, Requests.parse(body, QueueService.CreateRequest.class)));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(queues.create(box, Requests.parse(body, QueueService.CreateRequest.class)));
     }
 
     @PostMapping("/{sendId}/messages")
