@@ -90,4 +90,32 @@ class InboundTest {
 
         assertThat(instance.sopInstanceUid()).isEqualTo("2.25.1.1.1");
     }
+
+    @Test
+    void aNewAnnouncementKeepsTheRestoredParts() {
+        InboundTransfer announced = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "première",
+                InboundTransfer.State.ANNOUNCED, null, t0, t0);
+        assertThat(announced.partiallyRestored()).isFalse();
+        InboundTransfer progressed = announced.partRestored(2, 3, 5, t1);
+        assertThat(progressed.partiallyRestored()).isTrue();
+
+        InboundTransfer again = progressed.announcedAgain("relance", t1.plusSeconds(1));
+
+        assertThat(again.announcement()).isEqualTo("relance");
+        assertThat(again.state()).isEqualTo(InboundTransfer.State.ANNOUNCED);
+        assertThat(again.restoredParts()).containsExactly(2);
+        assertThat(again.restoredInstances()).isEqualTo(3);
+        assertThat(again.expectedInstances()).isEqualTo(5);
+        assertThat(again.createdAt()).isEqualTo(t0);
+        assertThat(again.updatedAt()).isEqualTo(t1.plusSeconds(1));
+    }
+
+    @Test
+    void longFailureReasonsAreCut() {
+        InboundTransfer announced = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 1, "{}",
+                InboundTransfer.State.ANNOUNCED, null, t0, t0);
+
+        assertThat(announced.failed("x".repeat(3000), t1).errorMessage()).hasSize(1001).endsWith("…");
+        assertThat(announced.failed(null, t1).errorMessage()).isNull();
+    }
 }
