@@ -1,12 +1,29 @@
 package com.imagunity.directoryserver;
 
 import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.SignedRead;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Base64;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -18,6 +35,9 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 /**
  * Clé de l'organisation, service de publication et accès.
@@ -30,14 +50,14 @@ import org.springframework.security.web.SecurityFilterChain;
 class DirectoryConfiguration {
 
     /** Requêtes de l'interface qui modifient ou calculent : en-tête {@link #ADMIN_HEADER} exigé. */
-    static final class AdminHeaderFilter extends org.springframework.web.filter.OncePerRequestFilter {
+    static final class AdminHeaderFilter extends OncePerRequestFilter {
         @Override
-        protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest request,
-                                        jakarta.servlet.http.HttpServletResponse response,
-                                        jakarta.servlet.FilterChain chain)
-                throws jakarta.servlet.ServletException, IOException {
+        protected void doFilterInternal(HttpServletRequest request,
+                                        HttpServletResponse response,
+                                        FilterChain chain)
+                throws ServletException, IOException {
             // Chemin décodé, comme pour le routage : « /admin/%61pi/… » ne doit pas échapper à la vérification.
-            String path = new org.springframework.web.util.UrlPathHelper().getPathWithinApplication(request);
+            String path = new UrlPathHelper().getPathWithinApplication(request);
             if (path.startsWith("/admin/api/") && !"GET".equals(request.getMethod())
                     && !"1".equals(request.getHeader(ADMIN_HEADER))) {
                 response.sendError(403, "En-tête " + ADMIN_HEADER + " manquant");
@@ -94,12 +114,12 @@ class DirectoryConfiguration {
 
     @Bean
     FederationService federationService(RecognitionStore store, KeyFiles.OrganizationPublicKey key, Clock clock,
-            @org.springframework.beans.factory.annotation.Value("${imagunity.directory.freshness-key:}") String keyFile)
+            @Value("${imagunity.directory.freshness-key:}") String keyFile)
             throws IOException {
         // Lectures des annuaires partenaires signées par la clé de fraîcheur : elles y passent la lecture réservée.
-        com.imagunity.directory.SignedRead reader = keyFile.isBlank() ? null : new com.imagunity.directory.SignedRead(
-                com.imagunity.directory.SignedRead.ORGANIZATION + key.key().fingerprint(),
-                KeyFiles.readPrivate(java.nio.file.Path.of(keyFile)));
+        SignedRead reader = keyFile.isBlank() ? null : new SignedRead(
+                SignedRead.ORGANIZATION + key.key().fingerprint(),
+                KeyFiles.readPrivate(Path.of(keyFile)));
         return new FederationService(store, key.organization(), key.key(), clock, reader);
     }
 
@@ -111,11 +131,11 @@ class DirectoryConfiguration {
     @Bean
     FreshnessService freshnessService(EntryStore entries, RecognitionStore recognitions,
             KeyFiles.OrganizationPublicKey key, Clock clock,
-            @org.springframework.beans.factory.annotation.Value("${imagunity.directory.freshness-key:}") String keyFile,
-            @org.springframework.beans.factory.annotation.Value("${imagunity.directory.freshness-delegation:}")
+            @Value("${imagunity.directory.freshness-key:}") String keyFile,
+            @Value("${imagunity.directory.freshness-delegation:}")
             String delegationFile,
-            @org.springframework.beans.factory.annotation.Value("${imagunity.directory.freshness-interval:10m}")
-            java.time.Duration interval) throws IOException {
+            @Value("${imagunity.directory.freshness-interval:10m}")
+            Duration interval) throws IOException {
         if (keyFile.isBlank()) {
             return new FreshnessService(entries, recognitions, key.organization(), key.key(), null, null, interval,
                     clock);
@@ -124,9 +144,9 @@ class DirectoryConfiguration {
             throw new IllegalStateException("Clé de fraîcheur sans sa délégation (IMAGUNITY_DIRECTORY_FRESHNESS_DELEGATION)");
         }
         return new FreshnessService(entries, recognitions, key.organization(), key.key(),
-                KeyFiles.readPrivate(java.nio.file.Path.of(keyFile)),
-                com.imagunity.directory.SignedDocument.fromJson(java.nio.file.Files.readString(
-                        java.nio.file.Path.of(delegationFile))), interval, clock);
+                KeyFiles.readPrivate(Path.of(keyFile)),
+                SignedDocument.fromJson(Files.readString(
+                        Path.of(delegationFile))), interval, clock);
     }
 
     /**
@@ -134,10 +154,10 @@ class DirectoryConfiguration {
      * ({@code imagunity.directory.partner-sync-interval}, 5 minutes par défaut).
      */
     @Bean(destroyMethod = "shutdownNow")
-    java.util.concurrent.ScheduledExecutorService partnerSync(FederationService federation,
-            @org.springframework.beans.factory.annotation.Value("${imagunity.directory.partner-sync-interval:5m}")
-            java.time.Duration interval) {
-        java.util.concurrent.ScheduledExecutorService executor = java.util.concurrent.Executors
+    ScheduledExecutorService partnerSync(FederationService federation,
+            @Value("${imagunity.directory.partner-sync-interval:5m}")
+            Duration interval) {
+        ScheduledExecutorService executor = Executors
                 .newSingleThreadScheduledExecutor(Thread.ofPlatform().name("partenaires").daemon().factory());
         executor.scheduleWithFixedDelay(() -> {
             try {
@@ -145,7 +165,7 @@ class DirectoryConfiguration {
             } catch (RuntimeException e) {
                 LOG.warn("Relais des entrées des partenaires : {}", e.getMessage());
             }
-        }, 10, interval.toSeconds(), java.util.concurrent.TimeUnit.SECONDS);
+        }, 10, interval.toSeconds(), TimeUnit.SECONDS);
         return executor;
     }
 
@@ -180,8 +200,7 @@ class DirectoryConfiguration {
                 .httpBasic(basic -> basic.realmName("ImagUnity annuaire"))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
-                .addFilterAfter(new AdminHeaderFilter(), org.springframework.security.web.authentication.www
-                        .BasicAuthenticationFilter.class)
+                .addFilterAfter(new AdminHeaderFilter(), BasicAuthenticationFilter.class)
                 .addFilterAfter(new RestrictedReadFilter(properties.restrictedRead(), entries, federation,
                         key.organization(), key.key(), clock), AdminHeaderFilter.class)
                 .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
@@ -195,21 +214,21 @@ class DirectoryConfiguration {
     }
 
     /** Écrit le mot de passe dans un fichier lisible du seul propriétaire. */
-    static void writeOwnerOnly(java.nio.file.Path file, String password) {
+    static void writeOwnerOnly(Path file, String password) {
         try {
-            java.nio.file.Path parent = file.toAbsolutePath().getParent();
-            java.nio.file.Files.createDirectories(parent);
-            java.nio.file.attribute.FileAttribute<?>[] attributes = parent.getFileSystem().supportedFileAttributeViews()
-                    .contains("posix") ? new java.nio.file.attribute.FileAttribute<?>[] {
-                    java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
-                            java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))}
-                    : new java.nio.file.attribute.FileAttribute<?>[0];
-            java.nio.file.Path temp = java.nio.file.Files.createTempFile(parent, ".mot-de-passe", ".tmp", attributes);
-            java.nio.file.Files.writeString(temp, password + System.lineSeparator());
-            java.nio.file.Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException("Mot de passe de dépôt généré : écriture de " + file
+            Path parent = file.toAbsolutePath().getParent();
+            Files.createDirectories(parent);
+            FileAttribute<?>[] attributes = parent.getFileSystem().supportedFileAttributeViews()
+                    .contains("posix") ? new FileAttribute<?>[] {
+                    PosixFilePermissions.asFileAttribute(
+                            PosixFilePermissions.fromString("rw-------"))}
+                    : new FileAttribute<?>[0];
+            Path temp = Files.createTempFile(parent, ".mot-de-passe", ".tmp", attributes);
+            Files.writeString(temp, password + System.lineSeparator());
+            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Mot de passe de dépôt généré : écriture de " + file
                     + " impossible", e);
         }
     }
@@ -221,7 +240,7 @@ class DirectoryConfiguration {
             byte[] bytes = new byte[18];
             new SecureRandom().nextBytes(bytes);
             password = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-            java.nio.file.Path file = properties.generatedPasswordFile();
+            Path file = properties.generatedPasswordFile();
             writeOwnerOnly(file, password);
             LOG.warn("Aucun mot de passe de dépôt configuré (IMAGUNITY_DIRECTORY_PUBLISHER_PASSWORD) : mot de passe "
                     + "généré pour ce démarrage, compte « {} », écrit dans {} (lisible du seul compte du service)",

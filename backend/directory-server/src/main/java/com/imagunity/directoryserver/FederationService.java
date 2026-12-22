@@ -4,22 +4,29 @@ import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EntryVerifier;
+import com.imagunity.directory.Freshness;
+import com.imagunity.directory.FreshnessDelegation;
+import com.imagunity.directory.FreshnessProof;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.RecognitionVerifier;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.SignedRead;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -39,13 +46,13 @@ public class FederationService {
     private final String organization;
     private final Clock clock;
     private final Function<URI, List<SignedDocument>> partnerDirectory;
-    private final Function<URI, Optional<com.imagunity.directory.Freshness>> partnerFreshness;
+    private final Function<URI, Optional<Freshness>> partnerFreshness;
     /** Entoure la lecture d'un annuaire et son enregistrement : voir {@link DirectoryClient#reading}. */
     private final BiConsumer<URI, Runnable> reading;
 
     public FederationService(RecognitionStore store, String organization, HybridPublicKey organizationKey,
                              Clock clock) {
-        this(store, organization, organizationKey, clock, (com.imagunity.directory.SignedRead) null);
+        this(store, organization, organizationKey, clock, (SignedRead) null);
     }
 
     /**
@@ -53,7 +60,7 @@ public class FederationService {
      *               (lecture réservée chez eux) ; {@code null} sans clé de fraîcheur
      */
     public FederationService(RecognitionStore store, String organization, HybridPublicKey organizationKey,
-                             Clock clock, com.imagunity.directory.SignedRead reader) {
+                             Clock clock, SignedRead reader) {
         this(store, organization, organizationKey, clock, new PartnerClients(reader));
     }
 
@@ -65,10 +72,10 @@ public class FederationService {
     }
 
     /** Un client par annuaire de partenaire, pour garder son curseur (lecture par différence). */
-    private record PartnerClients(com.imagunity.directory.SignedRead reader,
-                                  java.util.Map<URI, DirectoryClient> clients) {
-        PartnerClients(com.imagunity.directory.SignedRead reader) {
-            this(reader, new java.util.concurrent.ConcurrentHashMap<>());
+    private record PartnerClients(SignedRead reader,
+                                  Map<URI, DirectoryClient> clients) {
+        PartnerClients(SignedRead reader) {
+            this(reader, new ConcurrentHashMap<>());
         }
 
         DirectoryClient of(URI directory) {
@@ -90,14 +97,14 @@ public class FederationService {
      */
     FederationService(RecognitionStore store, String organization, HybridPublicKey organizationKey, Clock clock,
                       Function<URI, List<SignedDocument>> partnerDirectory,
-                      Function<URI, Optional<com.imagunity.directory.Freshness>> partnerFreshness) {
+                      Function<URI, Optional<Freshness>> partnerFreshness) {
         this(store, organization, organizationKey, clock, partnerDirectory, partnerFreshness,
                 (directory, work) -> work.run());
     }
 
     private FederationService(RecognitionStore store, String organization, HybridPublicKey organizationKey, Clock clock,
                               Function<URI, List<SignedDocument>> partnerDirectory,
-                              Function<URI, Optional<com.imagunity.directory.Freshness>> partnerFreshness,
+                              Function<URI, Optional<Freshness>> partnerFreshness,
                               BiConsumer<URI, Runnable> reading) {
         this.reading = reading;
         this.store = store;
@@ -143,7 +150,7 @@ public class FederationService {
         }
         try {
             store.save(recognition, document, clock.instant());
-        } catch (org.springframework.dao.DuplicateKeyException e) {
+        } catch (DuplicateKeyException e) {
             throw new PublicationService.ConflictException("Une autre reconnaissance n° " + recognition.serial()
                     + " vient d'être publiée pour « " + recognition.partner().organization() + " »");
         }
@@ -199,7 +206,7 @@ public class FederationService {
         return store.partnerFreshness(partner).flatMap(f -> {
             try {
                 f.verify(p.organization(), p.publicKey(), clock.instant());
-                com.imagunity.directory.FreshnessDelegation d = f.delegationContent();
+                FreshnessDelegation d = f.delegationContent();
                 return d.coversAt(clock.instant()) ? Optional.of(d.publicKey()) : Optional.empty();
             } catch (DirectoryException e) {
                 return Optional.empty();
@@ -212,7 +219,7 @@ public class FederationService {
      *
      * @throws NoSuchElementException si aucun accord actif ne le reconnaît, ou si aucune preuve n'a été relayée
      */
-    public com.imagunity.directory.Freshness partnerFreshness(String partner) {
+    public Freshness partnerFreshness(String partner) {
         activePartner(partner).orElseThrow(() -> new NoSuchElementException("Aucun accord actif avec cette organisation"));
         return store.partnerFreshness(partner).orElseThrow(() -> new NoSuchElementException(
                 "Aucune preuve de fraîcheur relayée pour cette organisation"));
@@ -237,7 +244,7 @@ public class FederationService {
         // Preuve de fraîcheur d'abord : plus ancienne que les entrées lues ensuite, elle n'en signale aucune à tort.
         try {
             partnerFreshness.apply(URI.create(p.directory())).ifPresent(f -> {
-                com.imagunity.directory.FreshnessProof proof = f.verify(p.organization(), p.publicKey(),
+                FreshnessProof proof = f.verify(p.organization(), p.publicKey(),
                         clock.instant());
                 if (store.partnerFreshness(p.fingerprint()).filter(f::replacedBy).isPresent()) {
                     throw new DirectoryException("signée par une clé déléguée depuis remplacée");

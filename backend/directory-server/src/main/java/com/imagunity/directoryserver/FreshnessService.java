@@ -1,5 +1,6 @@
 package com.imagunity.directoryserver;
 
+import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.Freshness;
 import com.imagunity.directory.FreshnessDelegation;
 import com.imagunity.directory.FreshnessProof;
@@ -57,7 +58,7 @@ public class FreshnessService {
             FreshnessDelegation d = check.delegationContent();
             try {
                 check.verify(organization, organizationKey, clock.instant());
-            } catch (com.imagunity.directory.DirectoryException e) {
+            } catch (DirectoryException e) {
                 throw new IllegalStateException("Clé de fraîcheur inutilisable : " + e.getMessage(), e);
             }
             Duration left = Duration.between(clock.instant(), d.validUntil());

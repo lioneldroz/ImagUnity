@@ -2,6 +2,7 @@ package com.imagunity.directoryserver;
 
 import java.nio.file.Path;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -27,7 +28,7 @@ public record DirectoryServerProperties(Path organizationKey, @DefaultValue("res
                                         @DefaultValue("lecteur") String readerUser, String readerPassword,
                                         String organizationCode) {
 
-    @org.springframework.boot.context.properties.bind.ConstructorBinding
+    @ConstructorBinding
     public DirectoryServerProperties {
     }
 

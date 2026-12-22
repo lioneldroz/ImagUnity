@@ -1,9 +1,11 @@
 package com.imagunity.directoryserver;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.imagunity.directory.SignedDocument;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -36,7 +39,7 @@ class FederationController {
     }
 
     /** Réponse de {@code GET /partners/{empreinte}/entries} ; curseur seulement si {@code since} est demandé. */
-    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record EntriesView(String organization, List<SignedDocument> entries, Long cursor) {
     }
 
@@ -48,13 +51,13 @@ class FederationController {
         this.freshness = freshness;
     }
 
-    @GetMapping(path = "/freshness", produces = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    @GetMapping(path = "/freshness", produces = MediaType.APPLICATION_JSON_VALUE)
     String freshness() {
         return freshness.current().orElseThrow(() -> new NoSuchElementException(
                 "Cet annuaire ne publie pas de preuve de fraîcheur")).toJson();
     }
 
-    @GetMapping(path = "/partners/{partner}/freshness", produces = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    @GetMapping(path = "/partners/{partner}/freshness", produces = MediaType.APPLICATION_JSON_VALUE)
     String partnerFreshness(@PathVariable String partner) {
         if (!partner.matches("[0-9a-f]{64}")) {
             throw new NoSuchElementException("Empreinte de partenaire mal formée");
@@ -67,7 +70,7 @@ class FederationController {
         return new RecognitionsView(federation.organization(), federation.current());
     }
 
-    @PostMapping(path = "/recognitions", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(path = "/recognitions", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> publish(@RequestBody String body) {
         SignedDocument document;
         try {
@@ -81,7 +84,7 @@ class FederationController {
 
     @GetMapping("/partners/{partner}/entries")
     EntriesView partnerEntries(@PathVariable String partner,
-                               @org.springframework.web.bind.annotation.RequestParam(required = false) Long since) {
+                               @RequestParam(required = false) Long since) {
         if (!partner.matches("[0-9a-f]{64}")) {
             throw new NoSuchElementException("Empreinte de partenaire mal formée");
         }

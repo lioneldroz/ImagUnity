@@ -1,5 +1,6 @@
 package com.imagunity.directoryserver;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.SignedDocument;
@@ -7,6 +8,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -40,7 +43,7 @@ class DirectoryController {
     }
 
     /** Réponse de {@code GET /entries} ; curseur seulement si {@code since} est demandé (anciens lecteurs stricts). */
-    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record EntriesView(String organization, List<SignedDocument> entries, Long cursor) {
     }
 
@@ -62,7 +65,7 @@ class DirectoryController {
     }
 
     @GetMapping("/entries")
-    EntriesView entries(@org.springframework.web.bind.annotation.RequestParam(required = false) Long since) {
+    EntriesView entries(@RequestParam(required = false) Long since) {
         if (since == null) {
             return new EntriesView(organizationKey.organization(), store.current(), null);
         }
@@ -85,7 +88,7 @@ class DirectoryController {
         return history;
     }
 
-    @PostMapping(path = "/entries", consumes = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(path = "/entries", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> publish(@RequestBody String body) {
         SignedDocument document;
         try {

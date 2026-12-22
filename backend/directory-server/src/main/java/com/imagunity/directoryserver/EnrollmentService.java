@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -119,12 +120,12 @@ public class EnrollmentService {
      * Refuse la demande d'une box : elle n'est plus listée, et les nouveaux envois de cette box sont ignorés pendant
      * {@link #REFUSAL_KEPT}.
      *
-     * @throws java.util.NoSuchElementException si aucune demande de cette box n'attend
+     * @throws NoSuchElementException si aucune demande de cette box n'attend
      */
     @Transactional
     public void refuse(UUID boxId) {
         if (!store.refuse(boxId, clock.instant())) {
-            throw new java.util.NoSuchElementException("Aucune demande d'enrôlement de la box " + boxId);
+            throw new NoSuchElementException("Aucune demande d'enrôlement de la box " + boxId);
         }
         LOG.info("Demande d'enrôlement de la box {} refusée par le responsable", boxId);
     }

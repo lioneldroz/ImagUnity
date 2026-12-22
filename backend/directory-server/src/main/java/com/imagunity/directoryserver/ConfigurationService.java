@@ -1,6 +1,5 @@
 package com.imagunity.directoryserver;
 
-import com.imagunity.rules.RuleSet;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationReport;
@@ -9,15 +8,23 @@ import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.rules.DicomRouting;
+import com.imagunity.rules.RuleSet;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -65,7 +72,7 @@ public class ConfigurationService {
         }
         try {
             store.save(configuration.sequence(), document, configuration.issuedAt(), clock.instant());
-        } catch (org.springframework.dao.DuplicateKeyException e) {
+        } catch (DuplicateKeyException e) {
             // Même numéro publié au même moment par une autre requête : conflit, comme pour les entrées.
             throw new PublicationService.ConflictException("Une autre configuration n° " + configuration.sequence()
                     + " vient d'être publiée");
@@ -112,12 +119,12 @@ public class ConfigurationService {
     }
 
     /** Configuration DICOM compilée comme la box le fera. */
-    static com.imagunity.rules.DicomRouting compile(CentralConfiguration.Dicom dicom) {
-        java.util.function.Function<List<CentralConfiguration.Route>, List<com.imagunity.rules.DicomRouting.RouteSpec>>
-                routes = list -> list.stream().map(r -> new com.imagunity.rules.DicomRouting.RouteSpec(r.name(),
+    static DicomRouting compile(CentralConfiguration.Dicom dicom) {
+        Function<List<CentralConfiguration.Route>, List<DicomRouting.RouteSpec>>
+                routes = list -> list.stream().map(r -> new DicomRouting.RouteSpec(r.name(),
                 r.from(), r.calledAet(), r.and(), r.or(), r.to())).toList();
-        return com.imagunity.rules.DicomRouting.compile(dicom.aet(), dicom.nodes().stream().map(n ->
-                new com.imagunity.rules.DicomRouting.NodeSpec(n.name(), n.aet(), n.host(), n.port(), n.source(),
+        return DicomRouting.compile(dicom.aet(), dicom.nodes().stream().map(n ->
+                new DicomRouting.NodeSpec(n.name(), n.aet(), n.host(), n.port(), n.source(),
                         n.destination())).toList(), routes.apply(dicom.outgoing()), routes.apply(dicom.incoming()));
     }
 
@@ -138,7 +145,7 @@ public class ConfigurationService {
         } catch (DirectoryException e) {
             throw new PublicationService.InvalidEntryException(e.getMessage());
         }
-        if (report.reportedAt().isAfter(clock.instant().plus(java.time.Duration.ofMinutes(10)))) {
+        if (report.reportedAt().isAfter(clock.instant().plus(Duration.ofMinutes(10)))) {
             throw new PublicationService.InvalidEntryException("Compte rendu daté du futur");
         }
         boolean saved = store.saveReport(report, document, clock.instant());
@@ -172,11 +179,11 @@ public class ConfigurationService {
 
     /** Box de l'annuaire, pour l'interface. */
     public record BoxView(UUID boxId, String displayName, String status, List<String> groups, Long applied,
-                          java.time.Instant appliedAt, Long refused, String refusal, java.time.Instant reportedAt) {
+                          Instant appliedAt, Long refused, String refusal, Instant reportedAt) {
     }
 
     /** Version publiée, décodée pour l'interface. */
-    public record DocumentView(long sequence, java.time.Instant issuedAt, String author, String comment,
+    public record DocumentView(long sequence, Instant issuedAt, String author, String comment,
                                CentralConfiguration.Target target, CentralConfiguration.Priority priority,
                                CentralConfiguration.Routing routing, CentralConfiguration.Dicom dicom) {
     }
@@ -190,7 +197,7 @@ public class ConfigurationService {
     }
 
     public State state() {
-        Map<UUID, ConfigurationStore.Report> reports = new java.util.HashMap<>();
+        Map<UUID, ConfigurationStore.Report> reports = new HashMap<>();
         store.reports().forEach(r -> reports.put(r.boxId(), r));
         List<BoxView> boxes = new ArrayList<>();
         for (SignedDocument document : entries.current()) {
@@ -202,11 +209,11 @@ public class ConfigurationService {
                         r == null ? null : r.reportedAt()));
             });
         }
-        boxes.sort(java.util.Comparator.comparing(BoxView::displayName));
+        boxes.sort(Comparator.comparing(BoxView::displayName));
         List<DocumentView> documents = new ArrayList<>();
         for (SignedDocument document : store.all()) {
             CentralConfiguration c = CentralConfiguration.verify(document, organization, organizationKey,
-                    Clock.offset(clock, java.time.Duration.ofDays(3650)));
+                    Clock.offset(clock, Duration.ofDays(3650)));
             documents.addFirst(new DocumentView(c.sequence(), c.issuedAt(), c.author(), c.comment(), c.target(),
                     c.priority(), c.routing(), c.dicom()));
         }
@@ -247,7 +254,7 @@ public class ConfigurationService {
         List<CentralConfiguration> published = new ArrayList<>();
         for (SignedDocument document : store.all()) {
             published.add(CentralConfiguration.verify(document, organization, organizationKey,
-                    Clock.offset(clock, java.time.Duration.ofDays(3650))));
+                    Clock.offset(clock, Duration.ofDays(3650))));
         }
         List<BoxEntry> boxes = new ArrayList<>();
         entries.current().forEach(document -> entry(document).ifPresent(boxes::add));

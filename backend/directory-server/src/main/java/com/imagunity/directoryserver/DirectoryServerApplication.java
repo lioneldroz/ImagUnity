@@ -1,5 +1,6 @@
 package com.imagunity.directoryserver;
 
+import com.imagunity.directory.JavaRuntimeCheck;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
@@ -11,6 +12,6 @@ public class DirectoryServerApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(DirectoryServerApplication.class, args);
-        com.imagunity.directory.JavaRuntimeCheck.warnIfVulnerable();
+        JavaRuntimeCheck.warnIfVulnerable();
     }
 }

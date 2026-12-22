@@ -6,8 +6,10 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.TreeMap;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -70,8 +72,8 @@ public class EntryStore {
     }
 
     /** Plus haut numéro publié de chaque box (preuve de fraîcheur). */
-    java.util.Map<UUID, Long> highestSerials() {
-        java.util.Map<UUID, Long> serials = new java.util.TreeMap<>();
+    Map<UUID, Long> highestSerials() {
+        Map<UUID, Long> serials = new TreeMap<>();
         jdbc.sql("SELECT box_id, MAX(serial) AS serial FROM box_entry GROUP BY box_id")
                 .query((rs, n) -> serials.put(rs.getObject("box_id", UUID.class), rs.getLong("serial"))).list();
         return serials;

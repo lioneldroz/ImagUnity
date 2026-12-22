@@ -1,13 +1,16 @@
 package com.imagunity.directoryserver;
 
+import com.imagunity.directory.Freshness;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.TreeMap;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -54,15 +57,15 @@ public class RecognitionStore {
     }
 
     /** Plus haut numéro publié de chaque reconnaissance, par empreinte du partenaire (preuve de fraîcheur). */
-    java.util.Map<String, Long> highestSerials() {
-        java.util.Map<String, Long> serials = new java.util.TreeMap<>();
+    Map<String, Long> highestSerials() {
+        Map<String, Long> serials = new TreeMap<>();
         jdbc.sql("SELECT partner_fingerprint, MAX(serial) AS serial FROM recognition GROUP BY partner_fingerprint")
                 .query((rs, n) -> serials.put(rs.getString("partner_fingerprint"), rs.getLong("serial"))).list();
         return serials;
     }
 
     /** Retient la preuve de fraîcheur relayée d'un partenaire, si elle est plus récente que la précédente. */
-    void savePartnerFreshness(String partner, com.imagunity.directory.Freshness freshness, Instant issuedAt,
+    void savePartnerFreshness(String partner, Freshness freshness, Instant issuedAt,
                               Instant fetchedAt) {
         Optional<OffsetDateTime> stored = jdbc.sql("SELECT issued_at FROM partner_freshness WHERE partner_fingerprint = ?")
                 .param(partner).query(OffsetDateTime.class).optional();
@@ -76,9 +79,9 @@ public class RecognitionStore {
         }
     }
 
-    Optional<com.imagunity.directory.Freshness> partnerFreshness(String partner) {
+    Optional<Freshness> partnerFreshness(String partner) {
         return jdbc.sql("SELECT freshness FROM partner_freshness WHERE partner_fingerprint = ?").param(partner)
-                .query(String.class).optional().map(com.imagunity.directory.Freshness::fromJson);
+                .query(String.class).optional().map(Freshness::fromJson);
     }
 
     /** Retient l'entrée relayée d'une box de partenaire, si elle est plus récente que celle déjà gardée. */

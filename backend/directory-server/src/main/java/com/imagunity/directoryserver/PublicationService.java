@@ -9,8 +9,10 @@ import com.imagunity.directory.SignedDocument;
 import java.time.Clock;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -46,7 +48,7 @@ public class PublicationService {
     private final EntryStore store;
     private final EntryVerifier verifier;
     private final Clock clock;
-    private final java.util.function.Consumer<java.util.UUID> published;
+    private final Consumer<UUID> published;
 
     public PublicationService(EntryStore store, String organization, HybridPublicKey organizationKey, Clock clock) {
         this(store, organization, organizationKey, clock, boxId -> { });
@@ -54,7 +56,7 @@ public class PublicationService {
 
     /** @param published prévenu de chaque entrée publiée (sa demande d'enrôlement n'attend plus) */
     public PublicationService(EntryStore store, String organization, HybridPublicKey organizationKey, Clock clock,
-                              java.util.function.Consumer<java.util.UUID> published) {
+                              Consumer<UUID> published) {
         this.store = store;
         // Le contrôle des numéros se fait ici, contre la base : la mémoire du vérificateur reste vide.
         this.verifier = new EntryVerifier(organization, organizationKey, noMemory(), clock);
@@ -90,7 +92,7 @@ public class PublicationService {
         }
         try {
             store.save(entry, document, clock.instant());
-        } catch (org.springframework.dao.DuplicateKeyException e) {
+        } catch (DuplicateKeyException e) {
             // Même numéro publié au même moment par une autre requête.
             throw new ConflictException("Une autre entrée n° " + entry.serial() + " vient d'être publiée pour la box "
                     + entry.boxId());

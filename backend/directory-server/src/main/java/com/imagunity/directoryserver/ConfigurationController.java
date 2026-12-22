@@ -1,16 +1,22 @@
 package com.imagunity.directoryserver;
 
-import com.imagunity.rules.RuleSet;
 import com.imagunity.directory.CentralConfiguration;
+import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.rules.RuleSet;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,7 +49,7 @@ class ConfigurationController {
     private final String organization;
 
     ConfigurationController(ConfigurationService service,
-                            com.imagunity.directory.KeyFiles.OrganizationPublicKey organizationKey) {
+                            KeyFiles.OrganizationPublicKey organizationKey) {
         this.service = service;
         this.organization = organizationKey.organization();
     }
@@ -65,18 +71,18 @@ class ConfigurationController {
 
     /** Dernier compte rendu signé d'une box (compte du responsable) : 404 s'il n'y en a pas. */
     @GetMapping(path = "/directory/v1/configurations/reports/{boxId}", produces = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<String> reportDocument(@org.springframework.web.bind.annotation.PathVariable java.util.UUID boxId) {
+    ResponseEntity<String> reportDocument(@PathVariable UUID boxId) {
         return service.reportDocument(boxId).map(d -> ResponseEntity.ok(d.toJson()))
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping(path = "/directory/v1/configurations/reports", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Void> report(jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
+    ResponseEntity<Void> report(HttpServletRequest request) throws IOException {
         byte[] body = request.getInputStream().readNBytes(MAX_REPORT + 1);
         if (body.length > MAX_REPORT) {
             throw new PublicationService.InvalidEntryException("Compte rendu trop long");
         }
-        return ResponseEntity.status(service.report(read(new String(body, java.nio.charset.StandardCharsets.UTF_8)))
+        return ResponseEntity.status(service.report(read(new String(body, StandardCharsets.UTF_8)))
                 ? HttpStatus.CREATED : HttpStatus.OK).build();
     }
 

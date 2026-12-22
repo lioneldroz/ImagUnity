@@ -1,13 +1,20 @@
 package com.imagunity.directoryserver;
 
+import com.imagunity.directory.EnrollmentSubmission;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,13 +38,13 @@ class EnrollmentController {
     }
 
     @PostMapping(path = "/directory/v1/enrollment-requests", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Void> submit(jakarta.servlet.http.HttpServletRequest request) throws IOException {
+    ResponseEntity<Void> submit(HttpServletRequest request) throws IOException {
         // Lu avec une limite, avant tout traitement : ce dépôt est ouvert à toutes les box, sans compte.
-        byte[] body = request.getInputStream().readNBytes(com.imagunity.directory.EnrollmentSubmission.MAX_SIZE + 1);
-        if (body.length > com.imagunity.directory.EnrollmentSubmission.MAX_SIZE) {
+        byte[] body = request.getInputStream().readNBytes(EnrollmentSubmission.MAX_SIZE + 1);
+        if (body.length > EnrollmentSubmission.MAX_SIZE) {
             throw new PublicationService.InvalidEntryException("Demande d'enrôlement trop longue");
         }
-        enrollments.submit(new String(body, java.nio.charset.StandardCharsets.UTF_8));
+        enrollments.submit(new String(body, StandardCharsets.UTF_8));
         return ResponseEntity.accepted().build();
     }
 
@@ -46,14 +53,14 @@ class EnrollmentController {
         return enrollments.pending();
     }
 
-    @org.springframework.web.bind.annotation.DeleteMapping("/directory/v1/enrollment-requests/{boxId}")
-    ResponseEntity<Void> refuse(@org.springframework.web.bind.annotation.PathVariable java.util.UUID boxId) {
+    @DeleteMapping("/directory/v1/enrollment-requests/{boxId}")
+    ResponseEntity<Void> refuse(@PathVariable UUID boxId) {
         enrollments.refuse(boxId);
         return ResponseEntity.noContent().build();
     }
 
-    @ExceptionHandler(java.util.NoSuchElementException.class)
-    ProblemDetail notFound(java.util.NoSuchElementException e) {
+    @ExceptionHandler(NoSuchElementException.class)
+    ProblemDetail notFound(NoSuchElementException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 

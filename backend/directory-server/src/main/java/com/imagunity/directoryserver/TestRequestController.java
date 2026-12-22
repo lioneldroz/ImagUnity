@@ -7,6 +7,8 @@ import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.TestRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.UUID;
@@ -52,7 +54,7 @@ class TestRequestController {
     }
 
     @PostMapping(path = "/directory/v1/test-requests", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Void> deposit(jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
+    ResponseEntity<Void> deposit(HttpServletRequest request) throws IOException {
         byte[] body = request.getInputStream().readNBytes(MAX_REQUEST + 1);
         if (body.length > MAX_REQUEST) {
             throw new PublicationService.InvalidEntryException("Demande d'essai trop longue");
