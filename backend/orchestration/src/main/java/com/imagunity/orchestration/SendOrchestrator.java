@@ -26,7 +26,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -332,7 +331,7 @@ public final class SendOrchestrator {
     /** Vrai si le fichier reçu est celui qui a été empaqueté ; faux dans le doute (empreinte inconnue). */
     private static boolean sameContent(ReceivedInstance instance, String packagedSha256) {
         try {
-            return ReceiveOrchestrator.sha256(instance.file()).equals(packagedSha256);
+            return LocalFiles.sha256(instance.file()).equals(packagedSha256);
         } catch (NoSuchFileException e) {
             return true; // déjà pris en charge : rien à envoyer
         } catch (IOException e) {
@@ -438,7 +437,7 @@ public final class SendOrchestrator {
         }
         DurableFiles.force(sealed);
         DurableFiles.force(sealed.toAbsolutePath().getParent());
-        TransferPart replaced = part.sealedAs(sealed, Files.size(sealed), ReceiveOrchestrator.sha256(sealed));
+        TransferPart replaced = part.sealedAs(sealed, Files.size(sealed), LocalFiles.sha256(sealed));
         transfers.updatePart(replaced);
         transfers.sync();
         Files.delete(part.file());
@@ -578,7 +577,7 @@ public final class SendOrchestrator {
         transfers.update(transfer.moveTo(TransferState.ACKNOWLEDGED, clock.instant()));
         LOG.log(Level.INFO, "Transfert {0} confirmé par {1} : {2} instance(s) restituée(s)", transfer.id(),
                 transfer.destination(), ack.instances());
-        deleteOutbox(transfer);
+        LocalFiles.deleteTree(outboxOf(transfer)); // ses paquets ne servent plus
         sendCorrections(transfer);
     }
 
@@ -618,7 +617,7 @@ public final class SendOrchestrator {
         uploaded.forEach(this::announce);
         transfers.findByStates(Set.of(TransferState.ACKNOWLEDGED)).stream()
                 .filter(t -> Files.exists(outboxOf(t)))
-                .forEach(this::deleteOutbox);
+                .forEach(t -> LocalFiles.deleteTree(outboxOf(t)));
     }
 
     // --- Outils ---
@@ -639,20 +638,6 @@ public final class SendOrchestrator {
 
     private Path outboxOf(Transfer transfer) {
         return outboxDir.resolve(transfer.id().toString());
-    }
-
-    /** Supprime le dossier d'envoi d'un transfert confirmé (ses paquets ne servent plus). */
-    private void deleteOutbox(Transfer transfer) {
-        Path dir = outboxOf(transfer);
-        try (Stream<Path> paths = Files.walk(dir)) {
-            for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(p);
-            }
-        } catch (NoSuchFileException e) {
-            // déjà supprimé
-        } catch (IOException e) {
-            LOG.log(Level.WARNING, "Dossier d'envoi non supprimé : " + dir, e);
-        }
     }
 
     private void fail(Transfer transfer, String rawReason) {
@@ -691,11 +676,7 @@ public final class SendOrchestrator {
         Map<String, Long> versions = new HashMap<>();
         for (ReceivedInstance instance : study.instances()) {
             versions.put(instance.sopInstanceUid(), ReceivedFiles.version(instance.file()));
-            try {
-                Files.deleteIfExists(instance.file());
-            } catch (IOException e) {
-                LOG.log(Level.WARNING, "Fichier de réception non supprimé : " + instance.file(), e);
-            }
+            LocalFiles.delete(instance.file());
             Path series = instance.file().getParent();
             if (series != null) {
                 seriesDirs.add(series);

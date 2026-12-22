@@ -15,19 +15,14 @@ import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportPort;
 import java.io.IOException;
-import java.io.InputStream;
 import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.DigestInputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,7 +31,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * Orchestrateur côté destinataire : reçoit les paquets d'un partenaire, les vérifie et restitue
@@ -262,11 +256,7 @@ public final class ReceiveOrchestrator {
                 continue;
             }
             inbound.saveFile(copy.with(InboundFile.State.CONSUMED, clock.instant()));
-            try {
-                Files.deleteIfExists(copy.file());
-            } catch (IOException e) {
-                LOG.log(Level.WARNING, "Copie en double non supprimée : " + copy.file(), e);
-            }
+            LocalFiles.delete(copy.file());
             LOG.log(Level.INFO, "Copie en double du paquet {0} supprimée", fileName);
         }
     }
@@ -282,11 +272,7 @@ public final class ReceiveOrchestrator {
         String reason = SendOrchestrator.sanitize(rawReason);
         inbound.saveFile(file.with(InboundFile.State.FAILED, clock.instant()));
         if (file.file() != null) {
-            try {
-                java.nio.file.Files.deleteIfExists(file.file()); // téléchargement partiel : ne pas encombrer le disque
-            } catch (java.io.IOException e) {
-                LOG.log(Level.WARNING, "Fichier partiel non supprimé : {0}", e.getMessage());
-            }
+            LocalFiles.delete(file.file()); // téléchargement partiel : ne pas encombrer le disque
         }
         LOG.log(Level.WARNING, "Réception de {0} en échec : {1}", file.fileName(), reason);
         // Une autre copie du même paquet, reçue ou en cours, peut encore servir : le transfert attend.
@@ -441,10 +427,10 @@ public final class ReceiveOrchestrator {
                 + part.index());
         // Restes d'une restitution interrompue (arrêt de la box pendant le dépaquetage) : on repart de zéro, sinon
         // le dépaquetage refuserait d'écraser les fichiers déjà extraits et le transfert échouerait.
-        deleteRecursively(work);
+        LocalFiles.deleteTree(work);
         InboundTransfer progressed;
         try {
-            if (Files.size(file.file()) != part.size() || !sha256(file.file()).equals(part.sha256())) {
+            if (Files.size(file.file()) != part.size() || !LocalFiles.sha256(file.file()).equals(part.sha256())) {
                 throw new IOException("Empreinte du paquet " + part.index() + "/" + part.count()
                         + " différente de l'annonce");
             }
@@ -475,15 +461,11 @@ public final class ReceiveOrchestrator {
             fail(transfer, "Restitution impossible : " + e.getMessage());
             return Optional.empty();
         } finally {
-            deleteRecursively(work);
+            LocalFiles.deleteTree(work);
         }
         inbound.saveTransfer(progressed);
         inbound.saveFile(file.with(InboundFile.State.CONSUMED, clock.instant()));
-        try {
-            Files.deleteIfExists(file.file());
-        } catch (IOException e) {
-            LOG.log(Level.WARNING, "Paquet reçu non supprimé : " + file.file(), e);
-        }
+        LocalFiles.delete(file.file());
         discardCopies(transfer.peerName(), part.fileName());
         LOG.log(Level.INFO, "Transfert {0} de {1} : paquet {2}/{3} restitué au PACS local ({4} instance(s), {5}/{3} "
                 + "paquet(s))", transfer.transferId(), transfer.peerName(), part.index(), part.count(),
@@ -566,11 +548,7 @@ public final class ReceiveOrchestrator {
                     continue;
                 }
                 inbound.saveFile(file.with(InboundFile.State.FAILED, clock.instant()));
-                try {
-                    Files.deleteIfExists(file.file());
-                } catch (IOException e) {
-                    LOG.log(Level.WARNING, "Paquet écarté non supprimé : " + file.file(), e);
-                }
+                LocalFiles.delete(file.file());
             }
         }
     }
@@ -578,31 +556,5 @@ public final class ReceiveOrchestrator {
     private static String groupOf(String fileName) {
         Matcher m = FILE_NAME.matcher(fileName);
         return m.matches() ? m.group(1) : "";
-    }
-
-    static String sha256(Path file) throws IOException {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-        try (InputStream in = new DigestInputStream(Files.newInputStream(file), digest)) {
-            in.transferTo(java.io.OutputStream.nullOutputStream());
-        }
-        return HexFormat.of().formatHex(digest.digest());
-    }
-
-    private static void deleteRecursively(Path dir) {
-        if (!Files.exists(dir)) {
-            return;
-        }
-        try (Stream<Path> paths = Files.walk(dir)) {
-            for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(p);
-            }
-        } catch (IOException e) {
-            LOG.log(Level.WARNING, "Dossier de travail non supprimé : " + dir, e);
-        }
     }
 }

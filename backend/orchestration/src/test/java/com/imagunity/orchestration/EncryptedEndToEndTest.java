@@ -156,7 +156,7 @@ class EncryptedEndToEndTest {
         TransferPart part = transfersA.parts(transfersA.only().id()).getFirst();
         assertThat(part.file()).isEqualTo(sent);
         assertThat(part.size()).isEqualTo(Files.size(sent));
-        assertThat(part.sha256()).isEqualTo(ReceiveOrchestrator.sha256(sent));
+        assertThat(part.sha256()).isEqualTo(LocalFiles.sha256(sent));
         relay();
 
         assertThat(transfersA.only().state()).isEqualTo(TransferState.ACKNOWLEDGED);
