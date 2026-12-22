@@ -21,24 +21,24 @@ import java.util.UUID;
 /**
  * Organisation d'essai et service d'annuaire simulé : une box active, une box révoquée (données synthétiques).
  */
-final class RelayFixture {
+public final class RelayFixture {
 
-    static final HybridKeyPair ORG_KEYS = HybridKeyPair.generate();
-    static final Organization ORGANIZATION = new Organization("chu-exemple", ORG_KEYS);
-    static final HybridKeyPair ACTIVE_KEYS = HybridKeyPair.generate();
-    static final UUID ACTIVE = UUID.randomUUID();
+    public static final HybridKeyPair ORG_KEYS = HybridKeyPair.generate();
+    public static final Organization ORGANIZATION = new Organization("chu-exemple", ORG_KEYS);
+    public static final HybridKeyPair ACTIVE_KEYS = HybridKeyPair.generate();
+    public static final UUID ACTIVE = UUID.randomUUID();
     /** Identifiant de dépôt réservé par la box active et publié dans son entrée. */
-    static final String ACTIVE_SEND_ID = "reserve-par-la-box-active-0123456789abcdefg";
-    static final HybridKeyPair REVOKED_KEYS = HybridKeyPair.generate();
-    static final UUID REVOKED = UUID.randomUUID();
-    static final List<SignedDocument> PUBLISHED = new ArrayList<>();
-    static HttpServer directory;
-    static Path organizationKey;
+    public static final String ACTIVE_SEND_ID = "reserve-par-la-box-active-0123456789abcdefg";
+    public static final HybridKeyPair REVOKED_KEYS = HybridKeyPair.generate();
+    public static final UUID REVOKED = UUID.randomUUID();
+    public static final List<SignedDocument> PUBLISHED = new ArrayList<>();
+    public static HttpServer directory;
+    public static Path organizationKey;
 
     private RelayFixture() {
     }
 
-    static synchronized void start() throws IOException {
+    public static synchronized void start() throws IOException {
         if (directory != null) {
             return;
         }
@@ -66,7 +66,7 @@ final class RelayFixture {
         KeyFiles.writeOrganizationPublic(organizationKey, "chu-exemple", ORG_KEYS.publicKey());
     }
 
-    static String directoryUrl() {
+    public static String directoryUrl() {
         return "http://127.0.0.1:" + directory.getAddress().getPort();
     }
 }

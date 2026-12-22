@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.relay.chunks.IncomingChunks;
+import com.imagunity.relay.common.RelayException;
+import com.imagunity.relay.directory.RelayDirectoryStore;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;

@@ -1,6 +1,7 @@
 package com.imagunity.relay;
 
 import com.imagunity.protocol.ProtocolException;
+import com.imagunity.relay.common.RelayException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;

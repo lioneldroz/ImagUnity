@@ -1,6 +1,6 @@
 package com.imagunity.relay;
 
-import static com.imagunity.relay.Times.utc;
+import static com.imagunity.relay.common.Times.utc;
 
 import java.time.Clock;
 import java.time.Duration;
