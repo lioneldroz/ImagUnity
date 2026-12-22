@@ -121,11 +121,6 @@ public final class IuTransport implements TransportPort {
             this(List.of(relay), stateDir, ttl, parallel, keepState, early, chunkSize, 0);
         }
 
-        /** Taille de morceau adaptée à la liaison. */
-        public Settings(URI relay, Path stateDir, Duration ttl, int parallel, Duration keepState, boolean early) {
-            this(relay, stateDir, ttl, parallel, keepState, early, 0);
-        }
-
         /** Relais principal. */
         public URI relay() {
             return relays.getFirst();
@@ -136,9 +131,9 @@ public final class IuTransport implements TransportPort {
             return replicas == 0 ? relays.size() : Math.min(replicas, relays.size());
         }
 
-        /** Avec l'annonce anticipée. */
+        /** Un seul relais, annonce anticipée, taille de morceau adaptée à la liaison. */
         public Settings(URI relay, Path stateDir, Duration ttl, int parallel, Duration keepState) {
-            this(relay, stateDir, ttl, parallel, keepState, true);
+            this(relay, stateDir, ttl, parallel, keepState, true, 0);
         }
     }
 

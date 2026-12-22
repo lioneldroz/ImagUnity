@@ -52,13 +52,8 @@ public final class IuMsgClient {
     public record Received(String messageId, Instant receivedAt, byte[] envelope) {
     }
 
-    /** Crée une file sur ce relais (requête de dépôt, signée par l'identité de la box). */
-    public Ids createQueue(URI relay, UUID boxId, HybridKeyPair identity, PublicKey queueKey) throws IOException {
-        return createQueue(relay, boxId, identity, queueKey, null);
-    }
-
     /**
-     * Crée une file de réception.
+     * Crée une file de réception sur ce relais (requête de dépôt, signée par l'identité de la box).
      *
      * @param sendId identifiant de dépôt réservé par la box et publié dans son entrée d'annuaire, ou {@code null}
      *               pour un identifiant tiré par le relais

@@ -13,7 +13,6 @@ import java.security.PrivateKey;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,23 +76,17 @@ public final class IuMailbox implements AutoCloseable {
         }
     }
 
-    /** Crée la file de réception de la box sur ce relais. */
+    /** Crée la file de réception de la box sur ce relais, avec un identifiant de dépôt tiré par le relais. */
     public static Queue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity) throws IOException {
-        return create(client, relay, boxId, identity, null);
-    }
-
-    /**
-     * Crée la file de réception de la box avec l'identifiant de dépôt qu'elle a réservé (publié dans son entrée
-     * d'annuaire), ou un identifiant tiré par le relais si {@code sendId} vaut {@code null}.
-     */
-    public static Queue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity, String sendId)
-            throws IOException {
-        return create(client, relay, boxId, identity, sendId, CapabilityKeys.generate());
+        return create(client, relay, boxId, identity, null, CapabilityKeys.generate());
     }
 
     /**
      * Crée la file avec la clé de relève donnée : une demande répétée pour la même adresse réservée (réponse perdue)
      * rend la même file, dont la clé de relève devient celle-ci.
+     *
+     * @param sendId identifiant de dépôt réservé par la box (publié dans son entrée d'annuaire), ou {@code null} pour
+     *               un identifiant tiré par le relais
      */
     static Queue create(IuMsgClient client, URI relay, UUID boxId, HybridKeyPair identity, String sendId, KeyPair key)
             throws IOException {
@@ -140,8 +133,8 @@ public final class IuMailbox implements AutoCloseable {
      * @return le nombre de messages remis
      */
     public synchronized int pollOnce(Duration wait) throws IOException {
-        URI relay = URI.create(queue.relay());
-        List<IuMsgClient.Received> received = client.receive(relay, queue.recvId(), queue.privateKey(), wait);
+        List<IuMsgClient.Received> received = client.receive(URI.create(queue.relay()), queue.recvId(),
+                queue.privateKey(), wait);
         forgetOld();
         int delivered = 0;
         int kept = 0;
@@ -160,26 +153,30 @@ public final class IuMailbox implements AutoCloseable {
                 LOG.log(Level.WARNING, "Message d''une box toujours absente de l''annuaire, écarté : {0}",
                         e.getMessage());
                 held.remove(message.messageId());
-                client.ack(relay, queue.recvId(), queue.privateKey(), message.messageId());
+                ack(message);
                 continue;
             } catch (RuntimeException e) { // ProtocolException, ou toute autre erreur à l'ouverture
                 // Message mal formé, quelle qu'en soit la cause : écarté et acquitté. Laissé sur le relais, il
                 // reviendrait en tête de chaque relève et bloquerait tous les messages suivants.
                 LOG.log(Level.WARNING, "Message écarté : {0}", e.getMessage());
-                client.ack(relay, queue.recvId(), queue.privateKey(), message.messageId());
+                ack(message);
                 continue;
             }
             if (seen.containsKey(opened.messageId())) {
-                client.ack(relay, queue.recvId(), queue.privateKey(), message.messageId());
+                ack(message);
                 continue;
             }
             handler.accept(opened);
             seen.put(opened.messageId(), clock.instant());
-            client.ack(relay, queue.recvId(), queue.privateKey(), message.messageId());
+            ack(message);
             delivered++;
         }
         onlyHeld = kept > 0 && kept == received.size();
         return delivered;
+    }
+
+    private void ack(IuMsgClient.Received message) throws IOException {
+        client.ack(URI.create(queue.relay()), queue.recvId(), queue.privateKey(), message.messageId());
     }
 
     /** Relève en continu sur un fil virtuel, jusqu'à {@link #close()}. */
@@ -216,13 +213,9 @@ public final class IuMailbox implements AutoCloseable {
     }
 
     private void forgetOld() {
-        held.values().removeIf(at -> at.isBefore(clock.instant().minus(SEEN)));
         Instant limit = clock.instant().minus(SEEN);
-        for (Iterator<Instant> it = seen.values().iterator(); it.hasNext(); ) {
-            if (it.next().isBefore(limit)) {
-                it.remove();
-            }
-        }
+        held.values().removeIf(at -> at.isBefore(limit));
+        seen.values().removeIf(at -> at.isBefore(limit));
     }
 
     @Override

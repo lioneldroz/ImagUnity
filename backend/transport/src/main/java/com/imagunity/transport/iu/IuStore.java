@@ -56,10 +56,6 @@ final class IuStore {
      * @param slot rang de l'adresse de file du destinataire (une par relais : 0 pour {@code iu}, 1 pour {@code iu-2}…)
      */
     record Pending(long seq, UUID to, String envelope, Instant createdAt, int slot) {
-
-        Pending(long seq, UUID to, String envelope, Instant createdAt) {
-            this(seq, to, envelope, createdAt, 0);
-        }
     }
 
     /** Message reçu et vérifié, acquitté auprès du relais, que les écouteurs n'ont pas encore traité. */
@@ -82,13 +78,8 @@ final class IuStore {
         }
 
         Outgoing(long fileId, long peerId, UUID boxId, String path, IuFileUploader.UploadState state,
-                 boolean announced, Instant createdAt, boolean described) {
-            this(fileId, peerId, boxId, path, state, announced, createdAt, described, List.of());
-        }
-
-        Outgoing(long fileId, long peerId, UUID boxId, String path, IuFileUploader.UploadState state,
                  boolean announced, Instant createdAt) {
-            this(fileId, peerId, boxId, path, state, announced, createdAt, announced);
+            this(fileId, peerId, boxId, path, state, announced, createdAt, announced, List.of());
         }
 
         /** Toutes les copies : la principale d'abord. */
@@ -99,10 +90,6 @@ final class IuStore {
             }
             all.addAll(copies);
             return all;
-        }
-
-        Outgoing with(IuFileUploader.UploadState updated) {
-            return new Outgoing(fileId, peerId, boxId, path, updated, announced, createdAt, described, copies);
         }
 
         /** Copies remplacées : la première devient la principale. */

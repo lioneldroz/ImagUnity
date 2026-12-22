@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Path;
-import java.security.KeyPairGenerator;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -150,7 +149,7 @@ class IuTransportUnitTest {
         assertThat(standard.maxDelay()).isEqualTo(Duration.ofSeconds(30));
         IuMsgClient client = new IuMsgClient(HttpClient.newHttpClient(), Clock.systemUTC());
         assertThatThrownBy(() -> client.createQueue(URI.create("http://127.0.0.1:1"), UUID.randomUUID(),
-                HybridKeyPair.generate(), KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic()))
+                HybridKeyPair.generate(), CapabilityKeys.generate().getPublic(), null))
                 .isInstanceOf(IOException.class);
     }
 }

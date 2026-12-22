@@ -65,7 +65,7 @@ class IuTransportEarlyTest {
     private IuTransport box(String name, UUID id, HybridKeyPair keys, HybridKemKeyPair kem, boolean early,
                             List<TransportEvent> events) {
         IuTransport transport = new IuTransport(new IuTransport.Settings(RelayHarness.relayUrl, dir.resolve(name),
-                Duration.ofMinutes(10), 2, Duration.ofDays(8), early), id, keys, kem, directory, http,
+                Duration.ofMinutes(10), 2, Duration.ofDays(8), early, 0), id, keys, kem, directory, http,
                 Clock.systemUTC(), quick);
         opened.add(transport);
         transport.addListener(events::add);
