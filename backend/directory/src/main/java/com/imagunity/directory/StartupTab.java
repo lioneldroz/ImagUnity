@@ -26,8 +26,8 @@ final class StartupTab {
     private final Clock clock;
     private final PrintStream out;
 
-    StartupTab(InterfaceSession session, Path keys, DirectoryCalls calls, LocalInterface.Accounts accounts, BackupTab backup,
-               long days, Clock clock, PrintStream out) {
+    StartupTab(InterfaceSession session, Path keys, DirectoryCalls calls, LocalInterface.Accounts accounts,
+               BackupTab backup, long days, Clock clock, PrintStream out) {
         this.session = session;
         this.keys = keys;
         this.calls = calls;
