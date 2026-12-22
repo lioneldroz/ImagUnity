@@ -111,7 +111,7 @@ public final class IuFileClient {
                 if (response.statusCode() != expected) {
                     throw refused(response.statusCode(), bounded(body, MAX_SMALL_RESPONSE));
                 }
-                copyWatched(body, received, expectedSize);
+                copyWatched(body, received, expectedSize, "Morceau plus long qu'annoncé : abandonné");
                 return received.toByteArray();
             } catch (IOException e) {
                 if (e instanceof Stalled || ++interruptions > 5) {
@@ -139,21 +139,19 @@ public final class IuFileClient {
 
     /**
      * Lit au plus {@code limit} octets ; au-delà, le relais répond anormalement (relais hostile qui tenterait
-     * d'épuiser la mémoire de la box) : la lecture est abandonnée.
+     * d'épuiser la mémoire de la box) : la lecture est abandonnée. Elle l'est aussi si le corps n'arrive plus.
      */
     static byte[] bounded(InputStream in, int limit) throws IOException {
-        byte[] body = in.readNBytes(limit + 1);
-        if (body.length > limit) {
-            throw new IOException("Réponse du relais trop longue (plus de " + limit + " octets)");
-        }
-        return body;
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        copyWatched(in, body, limit, "Réponse du relais trop longue (plus de " + limit + " octets)");
+        return body.toByteArray();
     }
 
     /**
      * Copie le corps reçu, en le fermant s'il ne progresse plus pendant {@link #idleTimeout} : le délai d'une requête
      * ne couvre que l'arrivée des en-têtes, et un relais disparu sans fermer la connexion bloquerait la lecture.
      */
-    private static void copyWatched(InputStream body, ByteArrayOutputStream received, int expectedSize)
+    private static void copyWatched(InputStream body, ByteArrayOutputStream received, int limit, String tooLong)
             throws IOException {
         long idle = idleTimeout.toNanos();
         Thread reader = Thread.currentThread();
@@ -177,8 +175,8 @@ public final class IuFileClient {
             byte[] buffer = new byte[64 * 1024];
             int n;
             while ((n = body.read(buffer)) >= 0) {
-                if (received.size() + n > expectedSize) {
-                    throw new IOException("Morceau plus long qu'annoncé : abandonné");
+                if (received.size() + n > limit) {
+                    throw new IOException(tooLong);
                 }
                 received.write(buffer, 0, n);
                 last.set(System.nanoTime());
