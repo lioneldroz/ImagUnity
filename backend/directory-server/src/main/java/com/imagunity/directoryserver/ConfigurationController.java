@@ -1,13 +1,10 @@
 package com.imagunity.directoryserver;
 
-import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.SignedDocument;
-import com.imagunity.rules.RuleSet;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,10 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
  * GET  /directory/v1/configurations           documents publiés (lecture libre : signés, sans donnée de patient)
  * POST /directory/v1/configurations           dépôt d'un document signé (compte du responsable)
  * POST /directory/v1/configurations/reports   compte rendu d'une box (signé par la box)
- * GET  /admin/api/state                       interface : box, versions appliquées, documents publiés
- * POST /admin/api/draft                       interface : brouillon à signer (règles vérifiées)
- * POST /admin/api/trial                       interface : essai des règles sur un en-tête synthétique
- * POST /admin/api/publish                     interface : dépôt d'un document signé
  * </pre>
  */
 @RestController
@@ -35,10 +28,6 @@ class ConfigurationController {
 
     /** Réponse de {@code GET /configurations}. */
     record DocumentsView(String organization, List<SignedDocument> configurations) {
-    }
-
-    /** Essai : règles du brouillon et en-tête. */
-    record TrialRequest(ConfigurationService.DraftRequest draft, Map<String, String> header) {
     }
 
     private final ConfigurationService service;
@@ -74,25 +63,5 @@ class ConfigurationController {
     ResponseEntity<Void> report(HttpServletRequest request) throws IOException {
         return Deposits.answer(service.report(Deposits.document(Deposits.read(request, MAX_REPORT,
                 "Compte rendu trop long"))));
-    }
-
-    @GetMapping("/admin/api/state")
-    ConfigurationService.State state() {
-        return service.state();
-    }
-
-    @PostMapping(path = "/admin/api/draft", consumes = MediaType.APPLICATION_JSON_VALUE)
-    CentralConfiguration draft(@RequestBody ConfigurationService.DraftRequest request) {
-        return service.draft(request);
-    }
-
-    @PostMapping(path = "/admin/api/trial", consumes = MediaType.APPLICATION_JSON_VALUE)
-    RuleSet.Trial trial(@RequestBody TrialRequest request) {
-        return service.trial(request.draft(), request.header() == null ? Map.of() : request.header());
-    }
-
-    @PostMapping(path = "/admin/api/publish", consumes = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<Void> publishFromInterface(@RequestBody String body) {
-        return publish(body);
     }
 }

@@ -70,6 +70,12 @@ class DirectoryConfiguration {
     }
 
     @Bean
+    AdminService adminService(ConfigurationService configurations, ConfigurationStore store, PublishedBoxes boxes,
+                              KeyFiles.OrganizationPublicKey key, Clock clock) {
+        return new AdminService(configurations, store, boxes, key.organization(), clock);
+    }
+
+    @Bean
     FederationService federationService(RecognitionStore store, KeyFiles.OrganizationPublicKey key, Clock clock,
                                         DirectoryServerProperties properties) throws IOException {
         // Lectures des annuaires partenaires signées par la clé de fraîcheur : elles y passent la lecture réservée.

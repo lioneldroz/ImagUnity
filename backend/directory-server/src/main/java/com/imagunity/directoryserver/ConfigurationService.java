@@ -10,11 +10,7 @@ import com.imagunity.directory.SignedDocument;
 import com.imagunity.rules.RuleSet;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
@@ -25,8 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Configuration centralisée côté service d'annuaire : dépôt des documents signés par le responsable (revérifiés,
- * numéros croissants), comptes rendus des box (signés par elles), et aide à la préparation des documents pour
- * l'interface d'administration. Le service ne signe rien : la clé du responsable reste hors ligne.
+ * numéros croissants), comptes rendus des box (signés par elles). Le service ne signe rien : la clé du responsable reste hors ligne.
  */
 public class ConfigurationService {
 
@@ -57,9 +52,6 @@ public class ConfigurationService {
         checkPublication(configuration);
         OptionalLong highest = store.highestSequence();
         if (highest.isPresent() && configuration.sequence() <= highest.getAsLong()) {
-            if (store.find(configuration.sequence()).map(document::equals).orElse(false)) {
-                return Outcome.UNCHANGED;
-            }
             throw new ConflictException("Configuration n° " + configuration.sequence()
                     + " refusée : la dernière publiée est la n° " + highest.getAsLong()
                     + " (numéro de version croissant)");
@@ -130,100 +122,32 @@ public class ConfigurationService {
         return boxes.active(boxId).map(BoxEntry::signingKey);
     }
 
-    // --- Interface d'administration ---
-
-    /** Box de l'annuaire, pour l'interface. */
-    public record BoxView(UUID boxId, String displayName, String status, List<String> groups, Long applied,
-                          Instant appliedAt, Long refused, String refusal, Instant reportedAt) {
-    }
-
-    /** Version publiée, décodée pour l'interface. */
-    public record DocumentView(long sequence, Instant issuedAt, String author, String comment,
-                               CentralConfiguration.Target target, CentralConfiguration.Priority priority,
-                               CentralConfiguration.Routing routing, CentralConfiguration.Dicom dicom) {
-    }
-
-    /**
-     * État pour l'interface : box, groupes connus (ceux des box actives), documents publiés (du plus récent au plus
-     * ancien), prochain numéro.
-     */
-    public record State(String organization, List<BoxView> boxes, List<String> groups, List<DocumentView> documents,
-                        long nextSequence) {
-    }
-
-    public State state() {
-        Map<UUID, ConfigurationStore.Report> reports = new HashMap<>();
-        store.reports().forEach(r -> reports.put(r.boxId(), r));
-        List<BoxView> views = boxes.all().stream().map(e -> {
-            ConfigurationStore.Report r = reports.get(e.boxId());
-            return new BoxView(e.boxId(), e.displayName(), e.statusAt(clock.instant()).name(), e.groups(),
-                    r == null ? null : r.applied(), r == null ? null : r.appliedAt(), r == null ? null : r.refused(),
-                    r == null ? null : r.refusal(), r == null ? null : r.reportedAt());
-        }).toList();
-        List<DocumentView> documents = new ArrayList<>();
-        for (SignedDocument document : store.all()) {
-            CentralConfiguration c = CentralConfiguration.verify(document, organization, organizationKey,
-                    Clock.offset(clock, Duration.ofDays(3650)));
-            documents.addFirst(new DocumentView(c.sequence(), c.issuedAt(), c.author(), c.comment(), c.target(),
-                    c.priority(), c.routing(), c.dicom()));
-        }
-        List<String> groups = views.stream().filter(b -> "ACTIVE".equals(b.status()))
-                .flatMap(b -> b.groups().stream()).distinct().sorted().toList();
-        return new State(organization, views, groups, documents, store.highestSequence().orElse(0) + 1);
-    }
-
-    /** Brouillon demandé par l'interface. */
-    public record DraftRequest(CentralConfiguration.Target target, String author, String comment,
-                               CentralConfiguration.Priority priority, CentralConfiguration.Routing routing,
-                               CentralConfiguration.Dicom dicom) {
-
-        public DraftRequest(CentralConfiguration.Target target, String author, String comment,
-                            CentralConfiguration.Priority priority, CentralConfiguration.Routing routing) {
-            this(target, author, comment, priority, routing, null);
-        }
-    }
-
-    /** Prépare le document à signer : prochain numéro, date d'émission, règles vérifiées comme par la box. */
-    public CentralConfiguration draft(DraftRequest request) {
-        CentralConfiguration draft;
-        try {
-            draft = CentralConfiguration.draft(organization, request.target(), store.highestSequence().orElse(0) + 1,
-                    clock.instant(), blankToNull(request.author()), blankToNull(request.comment()), request.priority(),
-                    request.routing(), request.dicom());
-        } catch (DirectoryException | NullPointerException e) {
-            throw new InvalidDocumentException(e.getMessage() == null ? "Brouillon incomplet"
-                    : e.getMessage());
-        }
-        check(draft);
-        checkPublication(draft);
-        return draft;
+    /** Vérifie un document avant sa publication : règles et configuration DICOM, puis garde-fous. */
+    public RuleSet checkBeforePublication(CentralConfiguration configuration) {
+        RuleSet rules = check(configuration);
+        checkPublication(configuration);
+        return rules;
     }
 
     /** Garde-fous de publication ({@link CentralConfiguration#checkPublication}), face aux documents publiés. */
     private void checkPublication(CentralConfiguration configuration) {
-        List<CentralConfiguration> published = new ArrayList<>();
-        for (SignedDocument document : store.all()) {
-            published.add(CentralConfiguration.verify(document, organization, organizationKey,
-                    Clock.offset(clock, Duration.ofDays(3650))));
-        }
         try {
-            configuration.checkPublication(published, boxes.all(), clock.instant());
+            configuration.checkPublication(published(), boxes.all(), clock.instant());
         } catch (DirectoryException e) {
             throw new InvalidDocumentException(e.getMessage());
         }
     }
 
-    /** Essaie des règles (brouillon) sur un en-tête d'essai. */
-    public RuleSet.Trial trial(DraftRequest request, Map<String, String> header) {
-        CentralConfiguration draft = draft(request);
-        try {
-            return check(draft).trial(RuleSet.dataset(header));
-        } catch (IllegalArgumentException e) {
-            throw new InvalidDocumentException(e.getMessage());
-        }
+    /** Documents publiés, décodés, du plus ancien au plus récent. */
+    public List<CentralConfiguration> published() {
+        // Déjà vérifiés à leur dépôt : une date d'émission dans le futur n'est plus un motif de refus.
+        Clock later = Clock.offset(clock, Duration.ofDays(3650));
+        return store.all().stream().map(d -> CentralConfiguration.verify(d, organization, organizationKey, later))
+                .toList();
     }
 
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.strip();
+    /** Numéro de la prochaine configuration. */
+    public long nextSequence() {
+        return store.highestSequence().orElse(0) + 1;
     }
 }
