@@ -25,8 +25,8 @@ class TransportConfiguration {
     @Bean(destroyMethod = "close")
     TransportPort transport(IuTransportProperties iu, BoxIdentity identity, LocalDirectory directory, Clock clock) {
         if (iu.allRelays().isEmpty()) {
-            LOG.warn("Transport désactivé, aucun relais IU-T configuré (IMAGUNITY_IU_RELAY) : les transferts "
-                    + "passeront en échec");
+            LOG.warn("Transport désactivé, aucun relais IU-T configuré (IMAGUNITY_IU_RELAY ou IMAGUNITY_IU_RELAYS) : "
+                    + "les transferts passeront en échec");
             return new DisabledTransport();
         }
         return iuTransport(iu, identity, directory, clock);

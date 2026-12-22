@@ -211,24 +211,28 @@ public class DirectoryController {
             throw new NoSuchElementException("Annuaire non activé sur cette box");
         }
         String displayName = name == null || name.isBlank() ? box.name() : name;
-        String request = enrollmentRequest(me, transport, displayName, clock).toJson();
+        String request = enrollmentRequest(me, contactAddresses(), displayName, clock).toJson();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"demande-" + me.boxId() + ".json\"")
                 .body(request);
     }
 
-    /**
-     * Demande d'enrôlement de la box, signée par elle, avec ses adresses de contact (si le transport peut les donner).
-     * Sert au téléchargement depuis la console et à l'envoi automatique à l'annuaire.
-     */
-    public static SignedDocument enrollmentRequest(BoxIdentity me, TransportPort transport, String displayName,
-                                                   Clock clock) {
-        Map<String, String> addresses = new HashMap<>();
+    /** Adresses de contact pour la demande téléchargée ; aucune si le transport ne peut pas les donner. */
+    private Map<String, String> contactAddresses() {
         try {
-            addresses.putAll(transport.contactAddresses());
+            return transport.contactAddresses();
         } catch (TransportException e) {
             LOG.log(System.Logger.Level.WARNING, "Demande d''enrôlement sans adresse de contact : {0}", e.getMessage());
+            return Map.of();
         }
+    }
+
+    /**
+     * Demande d'enrôlement de la box, signée par elle, avec ses adresses de contact. Sert au téléchargement depuis la
+     * console et à l'envoi automatique à l'annuaire.
+     */
+    public static SignedDocument enrollmentRequest(BoxIdentity me, Map<String, String> addresses, String displayName,
+                                                   Clock clock) {
         return EnrollmentRequest.create(me.keys(), me.encryption().publicKey(), me.boxId(), displayName, addresses,
                 clock.instant());
     }
