@@ -76,12 +76,23 @@ class DirectoryConfiguration {
     }
 
     @Bean
-    FederationService federationService(RecognitionStore store, KeyFiles.OrganizationPublicKey key, Clock clock,
-                                        DirectoryServerProperties properties) throws IOException {
+    RecognitionService recognitionService(RecognitionStore store, KeyFiles.OrganizationPublicKey key, Clock clock) {
+        return new RecognitionService(store, key.organization(), key.key(), clock);
+    }
+
+    @Bean
+    PartnerRelay partnerRelay(RecognitionStore store, RecognitionService recognitions, Clock clock) {
+        return new PartnerRelay(store, recognitions, clock);
+    }
+
+    @Bean
+    PartnerReader partnerReader(RecognitionStore store, RecognitionService recognitions, Clock clock,
+                                KeyFiles.OrganizationPublicKey key, DirectoryServerProperties properties)
+            throws IOException {
         // Lectures des annuaires partenaires signées par la clé de fraîcheur : elles y passent la lecture réservée.
         SignedRead reader = properties.freshnessKey().isBlank() ? null : new SignedRead(
                 SignedRead.ORGANIZATION + key.key().fingerprint(), freshnessKey(properties));
-        return new FederationService(store, key.organization(), key.key(), clock, reader);
+        return new PartnerReader(store, recognitions, PartnerDirectories.http(reader), clock);
     }
 
     /** Preuve de fraîcheur, si une clé de fraîcheur est configurée. */
@@ -109,12 +120,12 @@ class DirectoryConfiguration {
 
     /** Lecture des annuaires des partenaires, au démarrage puis à intervalle régulier. */
     @Bean(destroyMethod = "shutdownNow")
-    ScheduledExecutorService partnerSync(FederationService federation, DirectoryServerProperties properties) {
+    ScheduledExecutorService partnerSync(PartnerReader partners, DirectoryServerProperties properties) {
         ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform()
                 .name("partenaires").daemon().factory());
         executor.scheduleWithFixedDelay(() -> {
             try {
-                federation.refreshPartners();
+                partners.refresh();
             } catch (RuntimeException e) {
                 LOG.warn("Relais des entrées des partenaires : {}", e.getMessage());
             }

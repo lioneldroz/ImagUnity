@@ -118,20 +118,22 @@ class FreshnessApiTest {
         Freshness proofB = new Freshness(B.delegateFreshness(freshB.publicKey(), Instant.now().minusSeconds(60),
                 Duration.ofDays(5), 1), FreshnessProof.sign(freshB, B.id(), Instant.now(), Map.of(), Map.of()));
         Freshness[] served = {proofB};
-        FederationService federation = new FederationService(store, A.id(), A_KEYS.publicKey(), Clock.systemUTC(),
-                uri -> List.of(), uri -> Optional.ofNullable(served[0]));
-        federation.refreshPartners();
+        RecognitionService recognitions = new RecognitionService(store, A.id(), A_KEYS.publicKey(),
+                Clock.systemUTC());
+        PartnerReader federation = new PartnerReader(store, recognitions, new FakePartnerDirectories(
+                uri -> List.of(), uri -> Optional.ofNullable(served[0])), Clock.systemUTC());
+        federation.refresh();
         HttpResponse<String> relayed = get("/directory/v1/partners/" + partner.fingerprint() + "/freshness");
         assertThat(relayed.statusCode()).isEqualTo(200);
         assertThat(Freshness.fromJson(relayed.body())).isEqualTo(proofB);
         served[0] = new Freshness(proofB.delegation(), FreshnessProof.sign(freshB, B.id(),
                 Instant.now().minusSeconds(30), Map.of(), Map.of()));
-        federation.refreshPartners();
+        federation.refresh();
         assertThat(Freshness.fromJson(get("/directory/v1/partners/" + partner.fingerprint() + "/freshness").body()))
                 .as("plus ancienne : ignorée").isEqualTo(proofB);
         served[0] = new Freshness(proofB.delegation(), FreshnessProof.sign(HybridKeyPair.generate(), B.id(),
                 Instant.now(), Map.of(), Map.of()));
-        federation.refreshPartners();
+        federation.refresh();
         assertThat(Freshness.fromJson(get("/directory/v1/partners/" + partner.fingerprint() + "/freshness").body()))
                 .as("falsifiée : écartée").isEqualTo(proofB);
         HybridKeyPair replacement = HybridKeyPair.generate();
@@ -139,10 +141,10 @@ class FreshnessApiTest {
                 Duration.ofDays(5), 1), FreshnessProof.sign(replacement, B.id(), Instant.now().plusSeconds(1), Map.of(),
                 Map.of()));
         served[0] = replaced;
-        federation.refreshPartners();
+        federation.refresh();
         served[0] = new Freshness(proofB.delegation(), FreshnessProof.sign(freshB, B.id(),
                 Instant.now().plusSeconds(60), Map.of(), Map.of()));
-        federation.refreshPartners();
+        federation.refresh();
         assertThat(Freshness.fromJson(get("/directory/v1/partners/" + partner.fingerprint() + "/freshness").body()))
                 .as("clé remplacée : écartée").isEqualTo(replaced);
         assertThat(get("/directory/v1/partners/inconnu/freshness").statusCode()).isEqualTo(404);

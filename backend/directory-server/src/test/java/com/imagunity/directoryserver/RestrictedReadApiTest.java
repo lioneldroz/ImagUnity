@@ -190,9 +190,11 @@ class RestrictedReadApiTest {
         SignedDocument entryB = B.enroll(EnrollmentRequest.create(HybridKeyPair.generate(), UUID.randomUUID(), "Nord",
                 Map.of(), Instant.now()), Instant.now(), Duration.ofDays(90), 1);
         List<List<SignedDocument>> served = new java.util.ArrayList<>(List.of(List.of(entryB)));
-        FederationService federation = new FederationService(store, A.id(), A_KEYS.publicKey(), Clock.systemUTC(),
-                uri -> served.getFirst(), uri -> Optional.of(proofB));
-        federation.refreshPartners();
+        RecognitionService recognitions = new RecognitionService(store, A.id(), A_KEYS.publicKey(),
+                Clock.systemUTC());
+        PartnerReader federation = new PartnerReader(store, recognitions, new FakePartnerDirectories(
+                uri -> served.getFirst(), uri -> Optional.of(proofB)), Clock.systemUTC());
+        federation.refresh();
         assertThat(signed("/directory/v1/entries", readerB, freshB).statusCode()).isEqualTo(200);
         assertThat(signed("/directory/v1/entries?since=0", readerB, freshB).statusCode()).isEqualTo(200);
         assertThat(signed("/directory/v1/recognitions", readerB, freshB).statusCode()).as("liste des entrées seulement")
@@ -200,7 +202,7 @@ class RestrictedReadApiTest {
         assertThat(signed("/directory/v1/entries", readerB, HybridKeyPair.generate()).statusCode()).isEqualTo(401);
         assertThat(signed("/directory/v1/entries", SignedRead.ORGANIZATION + "court", freshB).statusCode())
                 .isEqualTo(401);
-        assertThat(federation.partnerReadKey("0".repeat(64))).isEmpty();
+        assertThat(new PartnerRelay(store, recognitions, Clock.systemUTC()).readKey("0".repeat(64))).isEmpty();
 
         // Entrées relayées du partenaire, lues par différence par une box.
         String partnerPath = "/directory/v1/partners/" + fpB + "/entries";
@@ -212,7 +214,7 @@ class RestrictedReadApiTest {
                 .contains("\"entries\":[]");
         assertThat(signed(partnerPath, box.toString(), boxKeys).body()).doesNotContain("cursor");
         served.set(0, List.of(B.renew(entryB, Instant.now(), Duration.ofDays(90))));
-        federation.refreshPartners();
+        federation.refresh();
         assertThat(signed(partnerPath + "?since=" + cursor, box.toString(), boxKeys).body())
                 .contains("\"entries\":[{");
     }

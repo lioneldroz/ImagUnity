@@ -37,7 +37,7 @@ class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, DirectoryServerProperties properties,
-            PublishedBoxes boxes, FederationService federation, Clock clock) throws Exception {
+            PublishedBoxes boxes, PartnerRelay partners, Clock clock) throws Exception {
         if (properties.restrictedRead()) {
             LOG.info("Lecture réservée : listes de l'annuaire lisibles des seuls box actives, partenaires et comptes");
         }
@@ -63,7 +63,7 @@ class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .addFilterAfter(new AdminHeaderFilter(), BasicAuthenticationFilter.class)
-                .addFilterAfter(new RestrictedReadFilter(properties.restrictedRead(), boxes, federation, clock),
+                .addFilterAfter(new RestrictedReadFilter(properties.restrictedRead(), boxes, partners, clock),
                         AdminHeaderFilter.class)
                 .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
                         "default-src 'self'; frame-ancestors 'none'; form-action 'self'")))

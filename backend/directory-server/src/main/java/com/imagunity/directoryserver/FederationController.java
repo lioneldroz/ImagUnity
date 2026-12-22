@@ -1,6 +1,7 @@
 package com.imagunity.directoryserver;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.SignedDocument;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -40,12 +41,17 @@ class FederationController {
     record EntriesView(String organization, List<SignedDocument> entries, Long cursor) {
     }
 
-    private final FederationService federation;
+    private final RecognitionService recognitions;
+    private final PartnerRelay partners;
     private final FreshnessService freshness;
+    private final String organization;
 
-    FederationController(FederationService federation, FreshnessService freshness) {
-        this.federation = federation;
+    FederationController(RecognitionService recognitions, PartnerRelay partners, FreshnessService freshness,
+                         KeyFiles.OrganizationPublicKey organizationKey) {
+        this.recognitions = recognitions;
+        this.partners = partners;
         this.freshness = freshness;
+        this.organization = organizationKey.organization();
     }
 
     @GetMapping(path = "/freshness", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -56,30 +62,23 @@ class FederationController {
 
     @GetMapping(path = "/partners/{partner}/freshness", produces = MediaType.APPLICATION_JSON_VALUE)
     String partnerFreshness(@PathVariable String partner) {
-        if (!partner.matches("[0-9a-f]{64}")) {
-            throw new NoSuchElementException("Empreinte de partenaire mal formée");
-        }
-        return federation.partnerFreshness(partner).toJson();
+        return partners.freshness(partner).toJson();
     }
 
     @GetMapping("/recognitions")
     RecognitionsView recognitions() {
-        return new RecognitionsView(federation.organization(), federation.current());
+        return new RecognitionsView(organization, recognitions.current());
     }
 
     @PostMapping(path = "/recognitions", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Void> publish(@RequestBody String body) {
-        return Deposits.answer(federation.publish(Deposits.document(body)));
+        return Deposits.answer(recognitions.publish(Deposits.document(body)));
     }
 
     @GetMapping("/partners/{partner}/entries")
     EntriesView partnerEntries(@PathVariable String partner,
                                @RequestParam(required = false) Long since) {
-        if (!partner.matches("[0-9a-f]{64}")) {
-            throw new NoSuchElementException("Empreinte de partenaire mal formée");
-        }
-        FederationService.PartnerEntries entries = federation.partnerEntries(partner,
-                since == null ? 0 : Math.max(0, since));
+        PartnerRelay.Entries entries = partners.entries(partner, since == null ? 0 : Math.max(0, since));
         return new EntriesView(entries.organization(), entries.entries(), since == null ? null : entries.cursor());
     }
 }

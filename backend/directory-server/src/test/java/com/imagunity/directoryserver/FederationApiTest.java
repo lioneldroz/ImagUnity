@@ -68,7 +68,7 @@ class FederationApiTest {
     private Environment environment;
 
     @Autowired
-    private FederationService federation;
+    private PartnerReader federation;
 
     @Autowired
     private RecognitionStore store;
@@ -142,12 +142,12 @@ class FederationApiTest {
             entriesOfB.add(new Organization("bourgogne-fc", HybridKeyPair.generate()).enroll(EnrollmentRequest.create(
                     HybridKeyPair.generate(), UUID.randomUUID(), "Intruse", Map.of(), Instant.now()), Instant.now(),
                     Duration.ofDays(90), 1).toJson());
-            federation.refreshPartners();
+            federation.refresh();
             SignedDocument second = entryOfB(nord, 2);
             entriesOfB.set(0, second.toJson());
-            federation.refreshPartners();
+            federation.refresh();
             entriesOfB.set(0, entryOfB(nord, 1).toJson());
-            federation.refreshPartners();
+            federation.refresh();
             HttpResponse<String> relayed = get("/directory/v1/partners/" + fpB + "/entries");
             assertThat(relayed.statusCode()).isEqualTo(200);
             JsonNode body = JsonMapper.builder().build().readTree(relayed.body());
@@ -171,7 +171,7 @@ class FederationApiTest {
             assertThat(post("/directory/v1/recognitions", recognition.toJson(), ACCOUNT).statusCode())
                     .as("retour en arrière").isEqualTo(409);
             assertThat(get("/directory/v1/partners/" + fpB + "/entries").statusCode()).isEqualTo(404);
-            federation.refreshPartners();
+            federation.refresh();
         } finally {
             partnerDirectory.stop(0);
         }
@@ -181,19 +181,20 @@ class FederationApiTest {
     void anUnreachablePartnerDirectoryIsOnlyLogged() {
         UUID nord = UUID.randomUUID();
         int[] calls = {0};
-        FederationService service = new FederationService(store, A.id(), A.publicKey(), Clock.systemUTC(), uri -> {
+        RecognitionService recognitions = new RecognitionService(store, A.id(), A.publicKey(), Clock.systemUTC());
+        PartnerReader service = new PartnerReader(store, recognitions, uri -> {
             calls[0]++;
             if (uri.getHost().equals("panne.example")) {
                 throw new DirectoryException("injoignable");
             }
             return List.of(entryOfB(nord, 1));
-        });
+        }, Clock.systemUTC());
         HybridKeyPair c = HybridKeyPair.generate();
         Organization other = new Organization("autre", c);
-        service.publish(A.recognize(new Recognition.Partner(other.id(), other.publicKey().encoded(),
+        recognitions.publish(A.recognize(new Recognition.Partner(other.id(), other.publicKey().encoded(),
                 "https://panne.example", List.of(RELAY_B)), Recognition.Scope.none(), Instant.now(),
                 Duration.ofDays(1)));
-        service.refreshPartners();
+        service.refresh();
         assertThat(calls[0]).isGreaterThanOrEqualTo(1);
         assertThat(store.partnerEntries(other.publicKey().fingerprint())).isEmpty();
     }
@@ -227,14 +228,16 @@ class FederationApiTest {
                 return super.savePartnerEntry(partner, boxId, serial, document, fetchedAt);
             }
         };
-        FederationService service = new FederationService(failing, A.id(), A.publicKey(), Clock.systemUTC());
+        RecognitionService recognitions = new RecognitionService(store, A.id(), A.publicKey(), Clock.systemUTC());
+        PartnerReader service = new PartnerReader(failing, recognitions, PartnerDirectories.http(null),
+                Clock.systemUTC());
         try {
-            service.publish(A.recognize(new Recognition.Partner(other.id(), other.publicKey().encoded(),
+            recognitions.publish(A.recognize(new Recognition.Partner(other.id(), other.publicKey().encoded(),
                     "http://127.0.0.1:" + server.getAddress().getPort(), List.of(RELAY_B)), Recognition.Scope.none(),
                     Instant.now(), Duration.ofDays(1)));
-            assertThatThrownBy(service::refreshPartners).hasMessageContaining("base indisponible");
+            assertThatThrownBy(service::refresh).hasMessageContaining("base indisponible");
             down[0] = false;
-            service.refreshPartners();
+            service.refresh();
             assertThat(store.partnerEntries(other.publicKey().fingerprint())).as("relue dès l'intervalle suivant")
                     .containsExactly(entry);
         } finally {

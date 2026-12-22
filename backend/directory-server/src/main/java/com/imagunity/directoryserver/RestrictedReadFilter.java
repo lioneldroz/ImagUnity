@@ -49,13 +49,13 @@ final class RestrictedReadFilter extends OncePerRequestFilter {
 
     private final boolean enabled;
     private final PublishedBoxes boxes;
-    private final FederationService federation;
+    private final PartnerRelay partners;
     private final Clock clock;
 
-    RestrictedReadFilter(boolean enabled, PublishedBoxes boxes, FederationService federation, Clock clock) {
+    RestrictedReadFilter(boolean enabled, PublishedBoxes boxes, PartnerRelay partners, Clock clock) {
         this.enabled = enabled;
         this.boxes = boxes;
-        this.federation = federation;
+        this.partners = partners;
         this.clock = clock;
     }
 
@@ -100,7 +100,7 @@ final class RestrictedReadFilter extends OncePerRequestFilter {
         if (reader.startsWith(SignedRead.ORGANIZATION)) {
             String partner = reader.substring(SignedRead.ORGANIZATION.length());
             key = access == Access.ACCOUNTS_AND_BOXES_AND_PARTNERS && FINGERPRINT.matcher(partner).matches()
-                    ? federation.partnerReadKey(partner) : Optional.empty();
+                    ? partners.readKey(partner) : Optional.empty();
         } else {
             key = access == Access.ACCOUNTS ? Optional.empty() : activeBoxKey(reader);
         }
