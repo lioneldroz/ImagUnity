@@ -100,16 +100,14 @@ public record RuleSet(PriorityRules priority, List<RoutingRule> routing) {
     /**
      * En-tête DICOM d'essai à partir de mots-clés : {@code Modality=CT} ; plusieurs valeurs séparées par {@code \}.
      *
-     * @throws IllegalArgumentException si un mot-clé est inconnu
+     * @throws IllegalArgumentException si un mot-clé est inconnu, ou désigne un champ inutilisable
      */
     public static Attributes dataset(Map<String, String> fields) {
         Attributes dataset = new Attributes();
         fields.forEach((keyword, value) -> {
             int tag = DicomCondition.tagOf(keyword, "En-tête d'essai");
+            DicomCondition.requireUsable(tag, keyword, "En-tête d'essai");
             VR vr = ElementDictionary.vrOf(tag, null);
-            if (vr == VR.SQ) {
-                throw new IllegalArgumentException("En-tête d'essai : séquence non prise en charge (" + keyword + ")");
-            }
             dataset.setString(tag, vr, value == null ? new String[0] : value.split("\\\\", -1));
         });
         return dataset;

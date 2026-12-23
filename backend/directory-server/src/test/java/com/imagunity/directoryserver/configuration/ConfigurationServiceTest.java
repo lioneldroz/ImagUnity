@@ -90,4 +90,14 @@ class ConfigurationServiceTest {
                 null, priority("Modality", " !MR|CT"), null, route("SeriesDescription", "*URGENT!*|A"))))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    void aFieldTheBoxCannotEvaluateIsNotPublished() {
+        assertNotPublished(priority("TransferSyntaxUID", "1.2*"), null, "Règle de priorité regle", "TransferSyntaxUID");
+        assertNotPublished(null, route("RequestAttributesSequence", "!"), "Route sortante sortie", "inutilisable");
+        assertNotPublished(priority("PixelData", "!"), null, "Règle de priorité regle", "inutilisable");
+        assertThatCode(() -> admin.draft(new AdminService.DraftRequest(CentralConfiguration.Target.everyone(), null,
+                null, priority("SOPClassUID", "1.2*"), null, route("Rows", "512"))))
+                .as("texte, identifiant ou nombre").doesNotThrowAnyException();
+    }
 }

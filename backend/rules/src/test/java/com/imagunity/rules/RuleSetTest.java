@@ -49,6 +49,8 @@ class RuleSetTest {
         assertThatThrownBy(() -> RuleSet.dataset(Map.of("Inconnu", "x"))).hasMessageContaining("inconnu");
         assertThatThrownBy(() -> RuleSet.dataset(Map.of("ReferencedSeriesSequence", "x")))
                 .hasMessageContaining("séquence");
+        assertThatThrownBy(() -> RuleSet.dataset(Map.of("TransferSyntaxUID", "1.2.840.10008.1.2")))
+                .as("l'essai annoncerait une règle qui n'agit jamais sur la box").hasMessageContaining("inutilisable");
         assertThat(RuleSet.dataset(java.util.Collections.singletonMap("PatientID", null)).getString(
                 org.dcm4che3.data.Tag.PatientID)).isNull();
     }

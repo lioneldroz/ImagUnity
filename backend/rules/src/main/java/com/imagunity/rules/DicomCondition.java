@@ -7,7 +7,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.ElementDictionary;
 import org.dcm4che3.data.Tag;
+import org.dcm4che3.data.VR;
+import org.dcm4che3.util.TagUtils;
 
 /**
  * Condition sur les champs DICOM d'une instance, commune aux règles de routage et de priorité.
@@ -32,6 +35,9 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
 
     /** Toujours vraie. */
     public static final DicomCondition ALWAYS = new DicomCondition(Map.of(), Map.of());
+
+    /** Première étiquette d'un jeu de données ; avant : commandes réseau, en-tête de fichier, DICOMDIR. */
+    private static final int FIRST_DATASET_TAG = 0x00080000;
 
     public DicomCondition {
         and = copy(and);
@@ -66,15 +72,16 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
     }
 
     /**
-     * Refuse une condition admise mais qui ne ferait pas ce que son auteur attend : un {@code !} ailleurs qu'en tête
-     * d'un motif, où il serait pris comme du texte. À contrôler avant une publication seulement : une box continue
-     * d'appliquer un document déjà publié.
+     * Refuse une condition admise mais qui ne ferait pas ce que son auteur attend : un champ inutilisable
+     * ({@link #requireUsable}), ou un {@code !} ailleurs qu'en tête d'un motif, où il serait pris comme du texte. À
+     * contrôler avant une publication seulement : une box continue d'appliquer un document déjà publié.
      *
      * @throws IllegalArgumentException au premier champ concerné
      */
     public void requireEffective(String context) {
         for (Map<String, String> fields : List.of(and, or)) {
             fields.forEach((keyword, pattern) -> {
+                requireUsable(tagOf(keyword, context), keyword, context);
                 String motif = pattern.strip();
                 for (String alternative : (motif.startsWith("!") ? motif.substring(1) : motif).split("\\|", -1)) {
                     if (alternative.strip().startsWith("!")) {
@@ -84,6 +91,21 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
                     }
                 }
             });
+        }
+    }
+
+    /**
+     * Refuse un champ que la box ne trouve pas, ou ne sait pas comparer, dans l'en-tête qu'elle évalue : en-tête de
+     * fichier et commandes réseau (groupes avant 0008, comme {@code TransferSyntaxUID}), séquences, et données
+     * binaires, dont les pixels.
+     */
+    static void requireUsable(int tag, String keyword, String context) {
+        VR vr = ElementDictionary.vrOf(tag, null);
+        String kind = Integer.compareUnsigned(tag, FIRST_DATASET_TAG) < 0 || TagUtils.isItem(tag)
+                ? "hors du jeu de données" : vr == VR.SQ ? "séquence" : vr.isInlineBinary() ? "données binaires" : null;
+        if (kind != null) {
+            throw new IllegalArgumentException(context + " : champ " + keyword + " inutilisable (" + kind
+                    + ") : la box ne sait pas l'évaluer");
         }
     }
 
