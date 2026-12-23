@@ -103,9 +103,9 @@ public interface TransportPort extends AutoCloseable {
     }
 
     /**
-     * Rejoue les arrivées que l'orchestrateur a pu manquer pendant un arrêt de la box (fichiers proposés, reçus ou
-     * envoyés). À appeler une fois les écouteurs abonnés. Les événements rejoués peuvent être des doublons :
-     * les écouteurs doivent être idempotents.
+     * Rejoue les arrivées que l'orchestrateur a pu manquer pendant un arrêt de la box (fichiers proposés, reçus,
+     * envoyés ou en échec). À appeler une fois les écouteurs abonnés. Les événements rejoués peuvent être des
+     * doublons : les écouteurs doivent être idempotents.
      */
     default void catchUp() {
     }

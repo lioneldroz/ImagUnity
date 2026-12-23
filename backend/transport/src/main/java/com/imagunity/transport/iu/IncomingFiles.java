@@ -79,7 +79,7 @@ final class IncomingFiles {
         }
     }
 
-    /** Signale de nouveau les fichiers proposés ou reçus ; rend leur nombre. */
+    /** Signale de nouveau les fichiers proposés, reçus ou en échec ; rend leur nombre. */
     int catchUp() {
         int replayed = 0;
         for (IuStore.Incoming incoming : store.incoming()) {
@@ -90,6 +90,10 @@ final class IncomingFiles {
             } else if (incoming.status() == IuStore.Status.RECEIVED) {
                 events.emit(incoming.fileId(),
                         new TransportEvent.FileReceived(peer, incoming.fileId(), Path.of(incoming.target())));
+                replayed++;
+            } else if (incoming.status() == IuStore.Status.FAILED) {
+                events.emit(incoming.fileId(), new TransportEvent.FileFailed(incoming.fileId(),
+                        "réception en échec avant le redémarrage de la box"));
                 replayed++;
             }
         }

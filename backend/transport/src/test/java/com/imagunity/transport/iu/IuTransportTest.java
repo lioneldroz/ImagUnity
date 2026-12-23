@@ -721,4 +721,21 @@ class IuTransportTest {
     void theEndOfASendIsSignalledAgainUntilItIsHandled() throws Exception {
         assertSignalledAgain(TransportEvent.FileSent.class, dir.resolve("recu/paquet"));
     }
+
+    @Test
+    void aFailedReceptionIsSignalledAgainAfterARestart() throws Exception {
+        Box a = a(true);
+        Box b = b(true);
+        PeerId[] peers = pair(a, b);
+        a.transport().sendFile(peers[0], randomFile(dir.resolve("envoi/paquet-1.tar.zst.iu1"), 1000));
+        long fileId = b.await(TransportEvent.FileOffered.class).fileId();
+        b.transport().receiveFile(fileId, Files.createFile(dir.resolve("fichier")).resolve("paquet"));
+        b.await(TransportEvent.FileFailed.class);
+        b.transport().close(); // l'orchestrateur a pu être arrêté avant de traiter l'échec
+
+        Box restarted = b(false);
+        restarted.transport().catchUp();
+
+        assertThat(restarted.await(TransportEvent.FileFailed.class).fileId()).isEqualTo(fileId);
+    }
 }
