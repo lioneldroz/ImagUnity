@@ -18,14 +18,14 @@ class BoxInfoControllerTest {
 
     @Test
     void returnsVersionFromJarManifest() {
-        var controller = new BoxInfoController(new BoxProperties("box-a"), "0.1.0");
+        var controller = new BoxInfoController(new BoxProperties("box-a"), "0.1.0", "", 0);
 
         assertThat(controller.info().version()).isEqualTo("0.1.0");
     }
 
     @Test
     void outsideAJarVersionIsDev() {
-        var controller = new BoxInfoController(new BoxProperties("box-a"), null);
+        var controller = new BoxInfoController(new BoxProperties("box-a"), null, "", 0);
 
         assertThat(controller.info().version()).isEqualTo("dev");
         assertThat(controller.info().releaseSequence()).isNull();

@@ -40,10 +40,6 @@ public class BoxInfoController {
      * @param implementationVersion version lue dans le manifeste du jar, ou {@code null}
      *                              hors d'un jar (développement, tests)
      */
-    BoxInfoController(BoxProperties properties, String implementationVersion) {
-        this(properties, implementationVersion, "", 0);
-    }
-
     BoxInfoController(BoxProperties properties, String implementationVersion, String releaseVersion,
                       long releaseSequence) {
         this.properties = properties;
