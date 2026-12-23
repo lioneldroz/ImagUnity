@@ -136,7 +136,7 @@ Un document peut viser des **groupes** (`"target": {"groups": ["imagerie-nord"]}
 
 - **Appartenance signée** : les groupes d'une box sont dans son [entrée d'annuaire](annuaire-signe.md), signée par le responsable : `DirectoryAdmin enroler … --groupes imagerie-nord,urgences`. Une box ne peut pas se déclarer d'un groupe, le service d'annuaire non plus.
 - **Box ajoutée plus tard à un groupe** : elle reçoit la configuration du groupe à sa lecture suivante de l'annuaire, sans nouveau document. Exception : un document qu'elle a déjà appliqué n'est jamais réappliqué (pas de retour en arrière, même après un redémarrage) ; elle attend alors la version suivante.
-- **Box retirée d'un groupe** (entrée réémise sans ce groupe) : si la version appliquée ne la vise plus, elle applique le document le plus récent qui la vise encore (par exemple une version pour toute l'organisation), sinon sa configuration locale.
+- **Box retirée d'un groupe** (entrée réémise sans ce groupe) : si la version appliquée ne la vise plus, elle applique le document le plus récent qui la vise encore (par exemple une version pour toute l'organisation), sinon aucune (entrée DICOM fermée). Une entrée seulement indisponible (réémise mais pas encore reçue) ne retire rien : la configuration en vigueur reste appliquée jusqu'à la réception de l'entrée.
 - **Interface** : groupes de chaque box dans le tableau ; cases « groupe … (n box) » pour la cible, d'après les box actives.
 - **Mise à jour d'un parc** : les box et les relais antérieurs refusent une entrée qui porte des groupes (champ inconnu dans un document signé) et gardent alors l'entrée précédente de cette box. Mettre à jour le service d'annuaire, les relais et toutes les box **avant** d'attribuer des groupes.
 

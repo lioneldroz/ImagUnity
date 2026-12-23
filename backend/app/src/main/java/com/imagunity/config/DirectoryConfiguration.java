@@ -357,8 +357,7 @@ class DirectoryConfiguration {
                               Environment environment) {
         refuseRemovedSwitches(environment);
         CentralRules rules = new CentralRules(identity.boxId(), key.organization(), key.key(), properties.file(),
-                clock, () -> directory.entry(identity.boxId()).map(com.imagunity.directory.BoxEntry::groups)
-                .<java.util.Collection<String>>map(g -> g).orElse(java.util.List.of()));
+                clock, () -> directory.entry(identity.boxId()).map(com.imagunity.directory.BoxEntry::groups));
         rules.load();
         priority.central(rules::priority);
         return rules;

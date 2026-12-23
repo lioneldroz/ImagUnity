@@ -124,20 +124,22 @@ public final class CentralRules implements CentralConfigurationStatus {
     /** Dernière demande d'essai traitée, reprise dans le compte rendu. */
     private volatile String answered;
 
-    /** Groupes de cette box, d'après son entrée d'annuaire vérifiée. */
-    private final java.util.function.Supplier<java.util.Collection<String>> groups;
+    /** Groupes de cette box, d'après son entrée d'annuaire vérifiée ; vide si cette entrée est indisponible. */
+    private final Supplier<Optional<List<String>>> groups;
     /** Plus haute version déjà appliquée. */
     private volatile long floor;
 
     public CentralRules(UUID boxId, String organization, HybridPublicKey organizationKey, Path file, Clock clock) {
-        this(boxId, organization, organizationKey, file, clock, List::of);
+        this(boxId, organization, organizationKey, file, clock, () -> Optional.of(List.of()));
     }
 
     /**
-     * @param groups groupes de cette box, lus dans son entrée d'annuaire à chaque examen des documents
+     * @param groups groupes de cette box, lus dans son entrée d'annuaire à chaque examen des documents ; vide si
+     *               l'entrée est indisponible (pas encore reçue, ou plus ancienne que celle annoncée par la preuve de
+     *               fraîcheur) : la box ne se croit pas pour autant retirée de ses groupes
      */
     public CentralRules(UUID boxId, String organization, HybridPublicKey organizationKey, Path file, Clock clock,
-                        java.util.function.Supplier<java.util.Collection<String>> groups) {
+                        Supplier<Optional<List<String>>> groups) {
         this.groups = groups;
         this.boxId = boxId;
         this.organization = organization;
@@ -196,10 +198,13 @@ public final class CentralRules implements CentralConfigurationStatus {
     public synchronized boolean synchronize(List<SignedDocument> documents) {
         checkedAt = clock.instant();
         error = null;
-        java.util.Collection<String> boxGroups = groups.get();
+        Optional<List<String>> known = groups.get();
+        List<String> boxGroups = known.orElse(List.of());
         Applied current0 = applied;
         boolean dropped = false;
-        if (current0 != null && !current0.configuration().target().includes(boxId, boxGroups)) {
+        // Groupes inconnus (entrée indisponible un instant) : la configuration appliquée reste. L'abandonner fermerait
+        // l'entrée DICOM, et son numéro, déjà appliqué, ne pourrait plus s'appliquer au retour de l'entrée.
+        if (known.isPresent() && current0 != null && !current0.configuration().target().includes(boxId, boxGroups)) {
             // Box retirée du groupe visé (entrée réémise et signée par le responsable) : le document le plus récent
             // qui la vise encore s'applique, sinon la configuration locale.
             LOG.info("Configuration centrale n° {} : cette box n'est plus visée (groupes {})",
@@ -392,7 +397,7 @@ public final class CentralRules implements CentralConfigurationStatus {
                 + String.join(", ", r.to())).toList();
         return new View(true, s.sequence(), s.issuedAt(), s.author(), s.comment(), s.appliedAt(), s.priority(),
                 s.routing(), routingRules, s.refused(), s.refusal(), s.checkedAt(), s.error(),
-                List.copyOf(groups.get()), dicom().map(d -> describe(d, checksByNode())).orElse(List.of()),
+                groups.get().orElse(List.of()), dicom().map(d -> describe(d, checksByNode())).orElse(List.of()),
                 dicom().map(d -> devices(d, checksByNode())).orElse(null));
     }
 

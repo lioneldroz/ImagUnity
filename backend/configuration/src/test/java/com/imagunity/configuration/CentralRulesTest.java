@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationReport;
-import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.rules.PriorityRules;
@@ -23,6 +23,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
@@ -276,10 +277,11 @@ class CentralRulesTest {
 
     @Test
     void groupsTargetTheBoxAndLeavingAGroupFallsBackToWhatStillTargetsIt() {
-        java.util.concurrent.atomic.AtomicReference<java.util.Collection<String>> groups =
-                new java.util.concurrent.atomic.AtomicReference<>(List.of("imagerie-nord"));
+        AtomicReference<List<String>> groups =
+                new AtomicReference<>(List.of("imagerie-nord"));
         Path file = dir.resolve("groupes.json");
-        CentralRules rules = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), file, clock, groups::get);
+        CentralRules rules = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), file, clock,
+                () -> Optional.ofNullable(groups.get()));
         SignedDocument everyone = document(4, CentralConfiguration.Target.everyone(), "Modality", false);
         SignedDocument nord = document(5, CentralConfiguration.Target.groups(List.of("imagerie-nord")), "Modality",
                 true);
@@ -298,7 +300,8 @@ class CentralRulesTest {
         // Seuls des documents de groupes : hors du groupe, configuration locale.
         Path other = dir.resolve("groupes-seuls.json");
         groups.set(List.of("imagerie-nord"));
-        CentralRules onlyGroups = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), other, clock, groups::get);
+        CentralRules onlyGroups = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), other, clock,
+                () -> Optional.ofNullable(groups.get()));
         assertThat(onlyGroups.synchronize(List.of(nord, sud))).isTrue();
         groups.set(List.of());
         assertThat(onlyGroups.synchronize(List.of(nord, sud))).isTrue();
@@ -308,7 +311,8 @@ class CentralRulesTest {
 
         // Rejointe plus tard : la n° 5, déjà appliquée, n'est pas réappliquée (jamais de retour en arrière), même
         // après un redémarrage ; une version plus récente l'est.
-        CentralRules restarted = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), other, clock, groups::get);
+        CentralRules restarted = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), other, clock,
+                () -> Optional.ofNullable(groups.get()));
         restarted.load();
         groups.set(List.of("imagerie-nord"));
         assertThat(restarted.synchronize(List.of(nord))).isFalse();
@@ -321,10 +325,11 @@ class CentralRulesTest {
 
     @Test
     void theFallbackUsesTheDocumentsAlreadySeenEvenIfTheDirectoryHidesThem() {
-        java.util.concurrent.atomic.AtomicReference<java.util.Collection<String>> groups =
-                new java.util.concurrent.atomic.AtomicReference<>(List.of("imagerie-nord"));
+        AtomicReference<List<String>> groups =
+                new AtomicReference<>(List.of("imagerie-nord"));
         Path file = dir.resolve("repli.json");
-        CentralRules rules = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), file, clock, groups::get);
+        CentralRules rules = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), file, clock,
+                () -> Optional.ofNullable(groups.get()));
         SignedDocument old = document(2, CentralConfiguration.Target.everyone(), "Modality", false);
         SignedDocument recent = document(3, CentralConfiguration.Target.everyone(), "BodyPartExamined", false);
         SignedDocument nord = document(5, CentralConfiguration.Target.groups(List.of("imagerie-nord")), "Modality",
@@ -333,7 +338,8 @@ class CentralRulesTest {
         assertThat(rules.snapshot().sequence()).isEqualTo(5);
 
         // Box retirée du groupe ; l'annuaire (compromis) cache la n° 3 pour imposer la n° 2. Après un redémarrage.
-        CentralRules restarted = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), file, clock, groups::get);
+        CentralRules restarted = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), file, clock,
+                () -> Optional.ofNullable(groups.get()));
         restarted.load();
         groups.set(List.of());
         assertThat(restarted.synchronize(List.of(old, nord))).isTrue();
@@ -432,5 +438,30 @@ class CentralRulesTest {
                 .toString()))), List.of(new com.imagunity.rules.DicomRouting.RouteSpec("e", List.of(), null, Map.of(),
                 Map.of(), List.of("pacs")))))).containsExactly("Nœud pacs (PACS, h) : destination",
                 "Route sortante r : toute source → 1 box", "Route entrante e : toute box → pacs");
+    }
+
+    @Test
+    void anUnavailableDirectoryEntryDoesNotTakeTheBoxOutOfItsGroups() {
+        AtomicReference<List<String>> groups = new AtomicReference<>(List.of("imagerie-nord"));
+        CentralRules rules = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), dir.resolve("entree.json"), clock,
+                () -> Optional.ofNullable(groups.get()));
+        SignedDocument nord = document(5, CentralConfiguration.Target.groups(List.of("imagerie-nord")), "Modality",
+                false);
+        assertThat(rules.synchronize(List.of(nord))).isTrue();
+
+        // Entrée réémise annoncée par la preuve de fraîcheur, mais pas encore reçue.
+        groups.set(null);
+        assertThat(rules.synchronize(List.of(nord))).isFalse();
+        assertThat(rules.snapshot().sequence()).as("entrée indisponible : configuration gardée").isEqualTo(5);
+        assertThat(rules.status().groups()).isEmpty();
+
+        groups.set(List.of("imagerie-nord"));
+        assertThat(rules.synchronize(List.of(nord))).isFalse();
+        assertThat(rules.snapshot().sequence()).isEqualTo(5);
+
+        // Entrée reçue, sans le groupe : la box en est vraiment retirée.
+        groups.set(List.of());
+        assertThat(rules.synchronize(List.of(nord))).isTrue();
+        assertThat(rules.snapshot().sequence()).isZero();
     }
 }
