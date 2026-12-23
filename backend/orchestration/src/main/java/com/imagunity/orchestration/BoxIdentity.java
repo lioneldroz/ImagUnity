@@ -1,7 +1,11 @@
 package com.imagunity.orchestration;
 
+import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.SignedDocument;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -24,5 +28,15 @@ public record BoxIdentity(UUID boxId, HybridKeyPair keys, HybridKemKeyPair encry
     /** Identité avec une paire de clés de chiffrement neuve. */
     public BoxIdentity(UUID boxId, HybridKeyPair keys) {
         this(boxId, keys, HybridKemKeyPair.generate());
+    }
+
+    /**
+     * Demande d'enrôlement de la box, signée par elle. Sert au téléchargement depuis la console et à l'envoi automatique
+     * à l'annuaire.
+     *
+     * @param addresses adresses de contact, par transport (aucune si le transport ne peut pas les donner)
+     */
+    public SignedDocument enrollmentRequest(String displayName, Map<String, String> addresses, Instant now) {
+        return EnrollmentRequest.create(keys, encryption.publicKey(), boxId, displayName, addresses, now);
     }
 }

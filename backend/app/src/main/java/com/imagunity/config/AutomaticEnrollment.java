@@ -1,6 +1,5 @@
 package com.imagunity.config;
 
-import com.imagunity.api.DirectoryController;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentSubmission;
@@ -84,7 +83,7 @@ final class AutomaticEnrollment {
             return false;
         }
         EnrollmentSubmission submission = EnrollmentSubmission.of(
-                DirectoryController.enrollmentRequest(identity, addresses, displayName, clock), code);
+                identity.enrollmentRequest(displayName, addresses, clock.instant()), code);
         try {
             if (!client.submitEnrollment(submission)) {
                 if (progress != null) {
