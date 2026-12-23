@@ -13,9 +13,7 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.locks.LockSupport;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.io.DicomOutputStream;
 import org.junit.jupiter.api.Assumptions;
@@ -237,23 +235,39 @@ class IncomingStoreTest {
 
     @Test
     void instancesStoredDuringTheCleanUpAreNeverRefused() throws Exception {
-        AtomicBoolean done = new AtomicBoolean();
+        // Une seule suppression par instance, comme le vrai ménage, à un moment qui varie : plusieurs de suite
+        // épuiseraient les essais sur une machine lente.
+        int instances = 2_000;
+        AtomicInteger started = new AtomicInteger();
+        AtomicInteger cleaned = new AtomicInteger();
+        IncomingStore fast = new IncomingStore(root, path -> { });
         Path series = store.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1.1").getParent();
         Thread cleanUp = Thread.ofPlatform().start(() -> {
-            while (!done.get()) {
+            for (int i = 1; i <= instances; i++) {
+                while (started.get() < i) {
+                    Thread.onSpinWait();
+                }
+                long from = System.nanoTime();
+                while (System.nanoTime() - from < i % 100 * 1_000L) {
+                    Thread.onSpinWait();
+                }
                 series.toFile().delete(); // sans effet s'il n'est pas vide
-                LockSupport.parkNanos(20_000); // le vrai ménage ne passe qu'une fois par dossier
+                cleaned.set(i);
             }
         });
         try {
-            for (int i = 0; i < 2_000; i++) {
+            for (int i = 1; i <= instances; i++) {
                 Path temp = Files.writeString(store.newTempFile(), "x");
                 Path target = store.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1." + i);
-                new IncomingStore(root, path -> { }).commit(temp, target);
+                started.set(i);
+                fast.commit(temp, target);
+                while (cleaned.get() < i) {
+                    Thread.onSpinWait();
+                }
                 Files.delete(target);
             }
         } finally {
-            done.set(true);
+            started.set(instances); // après un échec aussi : le ménage va au bout et s'arrête
             cleanUp.join();
         }
     }
