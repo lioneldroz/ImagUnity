@@ -13,10 +13,7 @@ import com.imagunity.rules.DicomRouting;
 import com.imagunity.rules.PriorityRules;
 import com.imagunity.rules.PrioritySource;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,7 +26,6 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Configuration centralisée appliquée par cette box (docs/reference/configuration-centralisee.md).
@@ -50,25 +46,8 @@ import tools.jackson.databind.json.JsonMapper;
 public final class CentralRules implements CentralConfigurationStatus {
 
     private static final Logger LOG = LoggerFactory.getLogger(CentralRules.class);
-    private static final JsonMapper JSON = JsonMapper.builder().build();
     /** Compte rendu renvoyé au moins à cet intervalle, même sans changement. */
     static final Duration REPORT_EVERY = Duration.ofHours(1);
-
-    /**
-     * État gardé sur disque.
-     *
-     * @param document  document appliqué, ou {@code null} (aucun)
-     * @param appliedAt date d'application
-     * @param floor     plus haute version déjà appliquée : une box sans configuration n'applique un document de numéro
-     *                  inférieur ou égal que si elle l'a déjà vu ({@code seen})
-     * @param seen      documents vérifiés déjà vus (les {@value #REMEMBERED} plus récents), pour le repli
-     */
-    record Stored(String document, Instant appliedAt, Long floor, List<String> seen) {
-
-        Stored(String document, Instant appliedAt, Long floor) {
-            this(document, appliedAt, floor, null);
-        }
-    }
 
     /**
      * Documents vérifiés gardés en mémoire : quand la box n'est plus visée par le document appliqué, elle se replie
@@ -84,9 +63,8 @@ public final class CentralRules implements CentralConfigurationStatus {
     private final UUID boxId;
     private final String organization;
     private final HybridPublicKey organizationKey;
-    private final Path file;
+    private final ConfigurationFile file;
     private final Clock clock;
-    private final DurableFiles.Flusher flusher;
     private volatile Applied applied;
     /** Document appliqué (JSON signé), ou {@code null}. */
     private String appliedDocument;
@@ -135,25 +113,24 @@ public final class CentralRules implements CentralConfigurationStatus {
 
     CentralRules(UUID boxId, String organization, HybridPublicKey organizationKey, Path file, Clock clock,
                  Supplier<Optional<List<String>>> groups, DurableFiles.Flusher flusher) {
-        this.flusher = flusher;
         this.groups = groups;
         this.boxId = boxId;
         this.organization = organization;
         this.organizationKey = organizationKey;
-        this.file = file;
+        this.file = new ConfigurationFile(file, flusher);
         this.clock = clock;
     }
 
     /** Relit le document appliqué avant l'arrêt, revérifié ; ignoré (avec avertissement) s'il ne l'est plus. */
     public synchronized void load() {
-        if (!Files.exists(file)) {
-            return;
-        }
         try {
-            Stored stored = JSON.readValue(Files.readString(file, StandardCharsets.UTF_8), Stored.class);
-            floor = stored.floor() == null ? 0 : stored.floor();
+            ConfigurationFile.State stored = file.read().orElse(null);
+            if (stored == null) {
+                return;
+            }
+            floor = stored.floor();
             storedAt = stored.appliedAt();
-            for (String json : stored.seen() == null ? List.<String>of() : stored.seen()) {
+            for (String json : stored.seen()) {
                 try {
                     verified(SignedDocument.fromJson(json)).ifPresent(this::remember);
                 } catch (RuntimeException e) {
@@ -311,16 +288,8 @@ public final class CentralRules implements CentralConfigurationStatus {
     private void save(Instant at) {
         storedAt = at;
         try {
-            Files.createDirectories(file.toAbsolutePath().getParent());
-            Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(temp, JSON.writeValueAsString(new Stored(
-                    appliedDocument != null ? appliedDocument : unverifiedDocument, at, floor,
-                    seen.values().stream().map(c -> c.document().toJson()).toList())), StandardCharsets.UTF_8);
-            // Contenu puis nom forcés sur le disque : après une coupure de courant, un fichier vide ferait oublier la
-            // configuration appliquée et la plus haute version déjà appliquée.
-            flusher.force(temp);
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            flusher.force(file.toAbsolutePath().getParent());
+            file.write(new ConfigurationFile.State(appliedDocument != null ? appliedDocument : unverifiedDocument, at,
+                    floor, seen.values().stream().map(c -> c.document().toJson()).toList()));
         } catch (IOException e) {
             LOG.warn("Configuration centrale non enregistrée ({}) : elle sera relue à la prochaine lecture de "
                     + "l'annuaire après un redémarrage", e.getMessage());
