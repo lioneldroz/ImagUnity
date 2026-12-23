@@ -49,21 +49,24 @@ public final class ReleaseStore {
     private final Clock clock;
     private final Consumer<String> log;
     private final DurableFiles.Flusher flusher;
+    private final TimedInputStream.Limits limits;
 
     /**
      * @param log messages pour l'exploitant
      */
     public ReleaseStore(Path dir, ReleaseVerifier verifier, Clock clock, Consumer<String> log) {
-        this(dir, verifier, clock, log, DurableFiles::force);
+        this(dir, verifier, clock, log, DurableFiles::force,
+                new TimedInputStream.Limits(Duration.ofMinutes(1), Duration.ofHours(1)));
     }
 
     ReleaseStore(Path dir, ReleaseVerifier verifier, Clock clock, Consumer<String> log,
-                 DurableFiles.Flusher flusher) {
+                 DurableFiles.Flusher flusher, TimedInputStream.Limits limits) {
         this.dir = dir;
         this.verifier = verifier;
         this.clock = clock;
         this.log = log;
         this.flusher = flusher;
+        this.limits = limits;
     }
 
     /**
@@ -168,7 +171,7 @@ public final class ReleaseStore {
             HttpResponse<InputStream> latest = http.send(request(root + "/" + LATEST),
                     HttpResponse.BodyHandlers.ofInputStream());
             byte[] latestBody;
-            try (InputStream body = latest.body()) {
+            try (InputStream body = new TimedInputStream(latest.body(), limits)) {
                 if (latest.statusCode() != 200) {
                     throw new IOException("HTTP " + latest.statusCode() + " pour " + LATEST);
                 }
@@ -189,7 +192,7 @@ public final class ReleaseStore {
                     .resolve(manifest.artifact().name());
             HttpResponse<InputStream> artifact = http.send(request(root + "/" + manifest.artifact().name()),
                     HttpResponse.BodyHandlers.ofInputStream());
-            try (InputStream body = artifact.body()) {
+            try (InputStream body = new TimedInputStream(artifact.body(), limits)) {
                 if (artifact.statusCode() != 200) {
                     throw new IOException("HTTP " + artifact.statusCode() + " pour " + manifest.artifact().name());
                 }

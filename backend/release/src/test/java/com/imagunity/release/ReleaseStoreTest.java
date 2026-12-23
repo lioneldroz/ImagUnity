@@ -6,16 +6,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.Suite;
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 class ReleaseStoreTest {
@@ -156,7 +165,7 @@ class ReleaseStoreTest {
                 Clock.fixed(NOW, ZoneOffset.UTC), messages::add, path -> {
                     assertThat(path).exists();
                     forced.add(maj.relativize(path).toString().replaceAll("installation-2-[0-9]+", "prepa"));
-                });
+                }, new TimedInputStream.Limits(Duration.ofMinutes(1), Duration.ofHours(1)));
 
         durable.importDepot();
         assertThat(forced).containsExactly("versions/.prepa/box.jar", "versions/.prepa/manifeste.json",
@@ -179,5 +188,66 @@ class ReleaseStoreTest {
         assertThat(messages).anyMatch(m -> m.contains("Version déposée refusée"))
                 .anyMatch(m -> m.contains("non rangée dans refusees"));
         assertThat(store().choose(dir.resolve("absent.jar")).jar()).isEqualTo(latest);
+    }
+
+    /** Serveur qui publie {@code latest.json}, puis envoie l'artefact comme {@code sender} le décide. */
+    private void fetchFrom(HttpHandler sender, TimedInputStream.Limits limits) throws IOException {
+        Path jar = Files.writeString(dir.resolve("box.jar"), "x".repeat(1000));
+        byte[] latest = manifest(jar, "0.2.0", 2).toJson().getBytes(StandardCharsets.UTF_8);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        ExecutorService executor = Executors.newCachedThreadPool();
+        server.setExecutor(executor);
+        server.createContext("/latest.json", exchange -> {
+            exchange.sendResponseHeaders(200, latest.length);
+            exchange.getResponseBody().write(latest);
+            exchange.close();
+        });
+        server.createContext("/box.jar", sender);
+        server.start();
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            new ReleaseStore(dir.resolve("maj"), new ReleaseVerifier(PUBLISHER.publicKey(), ReleaseManifest.BOX),
+                    Clock.fixed(NOW, ZoneOffset.UTC), messages::add, path -> { }, limits)
+                    .fetch(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), http, 0, 0);
+        } finally {
+            executor.shutdownNow();
+            server.stop(0);
+        }
+    }
+
+    private static void pause(long millis) throws IOException {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            throw new IOException(e);
+        }
+    }
+
+    @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void aServerThatGoesSilentIsAbandoned() throws IOException {
+        fetchFrom(exchange -> {
+            exchange.sendResponseHeaders(200, 1000);
+            exchange.getResponseBody().write('x');
+            exchange.getResponseBody().flush();
+            pause(60_000);
+        }, new TimedInputStream.Limits(Duration.ofMillis(300), Duration.ofMinutes(1)));
+
+        assertThat(messages).anyMatch(m -> m.contains("Serveur muet ou trop lent"));
+        assertThat(dir.resolve("maj/telechargement/box.jar")).doesNotExist();
+    }
+
+    @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void aServerThatSendsDropByDropIsAbandoned() throws IOException {
+        fetchFrom(exchange -> {
+            exchange.sendResponseHeaders(200, 1000);
+            for (int i = 0; i < 1000; i++) {
+                exchange.getResponseBody().write('x');
+                exchange.getResponseBody().flush();
+                pause(50);
+            }
+        }, new TimedInputStream.Limits(Duration.ofSeconds(5), Duration.ofMillis(600)));
+
+        assertThat(messages).anyMatch(m -> m.contains("Serveur muet ou trop lent"));
     }
 }
