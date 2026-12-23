@@ -105,64 +105,7 @@ public final class ReleaseStore {
 
     /** Installe les versions déposées à la main dans {@code depot/} ; les pièces refusées sont mises de côté. */
     public void importDepot() throws IOException {
-        Path depot = dir.resolve("depot");
-        if (!Files.isDirectory(depot)) {
-            return;
-        }
-        List<Path> manifests;
-        try (Stream<Path> files = Files.list(depot)) {
-            manifests = files.filter(p -> p.getFileName().toString().endsWith(MANIFEST_SUFFIX)).sorted().toList();
-        }
-        for (Path manifestFile : manifests) {
-            String name = manifestFile.getFileName().toString();
-            Path artifact = depot.resolve(name.substring(0, name.length() - MANIFEST_SUFFIX.length()));
-            try {
-                SignedDocument document = SignedDocument.fromJson(Files.readString(manifestFile,
-                        StandardCharsets.UTF_8));
-                ReleaseManifest manifest = verifier.verifyManifest(document);
-                if (!manifest.artifact().name().equals(artifact.getFileName().toString())) {
-                    throw new ReleaseException("Manifeste d'un autre artefact : " + manifest.artifact().name());
-                }
-                long present = Files.exists(artifact) ? Files.size(artifact) : 0;
-                if (present < manifest.artifact().size()) {
-                    // Copie en cours, le plus souvent : elle sera reprise à la lecture suivante du dépôt.
-                    log.accept("Version déposée incomplète (" + name + "), laissée dans le dépôt : " + present
-                            + " octets sur " + manifest.artifact().size());
-                    continue;
-                }
-                versions.install(document, artifact);
-                Files.delete(manifestFile);
-                Files.delete(artifact);
-                log.accept("Version " + manifest.label() + " déposée : installée");
-            } catch (ReleaseException | DirectoryException | IOException | IllegalArgumentException e) {
-                log.accept("Version déposée refusée (" + name + ") : " + e.getMessage());
-                setAside(manifestFile, artifact);
-            }
-        }
-    }
-
-    /**
-     * Range une version refusée dans {@code refusees/}. Un échec n'est que signalé : une pièce déposée n'empêche pas
-     * la box de démarrer sur la version qu'elle a.
-     */
-    private void setAside(Path manifestFile, Path artifact) {
-        try {
-            Path refused = Files.createDirectories(manifestFile.resolveSibling("refusees"));
-            // Le manifeste a pu disparaître entre-temps : le choix au démarrage et la mise à jour de la nuit
-            // peuvent lire le dépôt ensemble, et l'autre a pu installer puis supprimer la version.
-            moveIfPresent(manifestFile, refused.resolve(manifestFile.getFileName()));
-            moveIfPresent(artifact, refused.resolve(artifact.getFileName()));
-        } catch (IOException e) {
-            log.accept("Version déposée non rangée dans refusees (" + manifestFile.getFileName() + ") : " + e);
-        }
-    }
-
-    private static void moveIfPresent(Path source, Path target) throws IOException {
-        try {
-            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-        } catch (java.nio.file.NoSuchFileException e) {
-            // déjà pris en charge par l'autre lecture du dépôt
-        }
+        new ManualDeposit(dir.resolve("depot"), verifier, versions, log).install();
     }
 
     /**
