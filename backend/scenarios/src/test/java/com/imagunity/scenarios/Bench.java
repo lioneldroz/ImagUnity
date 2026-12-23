@@ -74,10 +74,17 @@ final class Bench implements AutoCloseable {
     private void configure() {
         Map<Box, Long> published = new LinkedHashMap<>();
         for (Box box : boxes.values()) {
-            published.put(box, responsible.configure(box, dicom(box)));
+            published.put(box, responsible.configure(box, dicom(box), null));
         }
         published.forEach((box, sequence) -> Waits.await(() -> box.console.configurationSequence() == sequence,
                 box.spec.name() + " applique sa configuration centrale n° " + sequence));
+    }
+
+    /** Publie la durée de conservation de l'historique d'une box, et attend qu'elle l'applique. */
+    void keepHistory(Box box, int days) {
+        long sequence = responsible.configure(box, dicom(box), new CentralConfiguration.History(days, null));
+        Waits.await(() -> box.console.configurationSequence() == sequence,
+                box.spec.name() + " applique sa configuration centrale n° " + sequence);
     }
 
     /** Bloc DICOM de la configuration centrale d'une box. */

@@ -89,10 +89,11 @@ final class Responsible {
     }
 
     /** Signe et publie la configuration centrale d'une box ; rend son numéro. */
-    long configure(Box box, CentralConfiguration.Dicom dicom) {
+    long configure(Box box, CentralConfiguration.Dicom dicom, CentralConfiguration.History history) {
         CentralConfiguration document = CentralConfiguration.draft(organization.id(),
                 CentralConfiguration.Target.of(List.of(box.boxId())), ++configurationSequence, Instant.now(),
-                "banc de scénarios", "configuration de " + box.spec.name(), null, null, dicom);
+                "banc de scénarios", "configuration de " + box.spec.name(), null, null, dicom,
+                history);
         publish("/directory/v1/configurations", document.sign(keys));
         return configurationSequence;
     }
