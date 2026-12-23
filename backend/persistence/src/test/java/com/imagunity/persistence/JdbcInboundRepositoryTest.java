@@ -128,4 +128,41 @@ class JdbcInboundRepositoryTest {
                 "SELECT * FROM inbound_transfer ORDER BY updated_at DESC, created_at DESC LIMIT 50"))
                 .containsIgnoringCase("idx_inbound_transfer_recent").contains("index sorted");
     }
+
+    private InboundTransfer saved(InboundTransfer.State state, boolean ackSent, Instant updatedAt) {
+        InboundTransfer transfer = new InboundTransfer(UUID.randomUUID(), "box-a", UUID.randomUUID().toString(),
+                "2.25.1", 1, "{}", state, null, t0, updatedAt, 0, ackSent, List.of(), 1);
+        repository.saveTransfer(transfer);
+        return transfer;
+    }
+
+    @Test
+    void onlyOldReceptionsThatOweNothingAreDeleted() {
+        Instant old = t0.minusSeconds(1);
+        List<InboundTransfer> kept = List.of(saved(InboundTransfer.State.ANNOUNCED, false, old),
+                saved(InboundTransfer.State.RESTORED, false, old), saved(InboundTransfer.State.FAILED, false, old),
+                saved(InboundTransfer.State.RESTORED, true, t0), saved(InboundTransfer.State.FAILED, true, t0));
+        saved(InboundTransfer.State.RESTORED, true, old);
+        saved(InboundTransfer.State.FAILED, true, old);
+
+        assertThat(repository.deleteFinishedTransfers(t0, 1)).isEqualTo(1);
+        assertThat(repository.deleteFinishedTransfers(t0, 5)).isEqualTo(1);
+        assertThat(repository.deleteFinishedTransfers(t0, 5)).isZero();
+        assertThat(repository.findRecentTransfers(10)).containsExactlyInAnyOrderElementsOf(kept);
+    }
+
+    @Test
+    void onlyOldFilesGoneFromTheDiskAreDeleted() {
+        long id = 0;
+        for (InboundFile.State state : InboundFile.State.values()) {
+            repository.saveFile(new InboundFile(++id, "box-a", "vieux", 1, state, Path.of("x"), t0.minusSeconds(1)));
+            repository.saveFile(new InboundFile(++id, "box-a", "recent", 1, state, Path.of("x"), t0));
+        }
+
+        assertThat(repository.deleteFinishedFiles(t0, 1)).isEqualTo(1);
+        assertThat(repository.deleteFinishedFiles(t0, 5)).isEqualTo(1);
+        assertThat(repository.findFiles("box-a", "recent")).hasSize(InboundFile.State.values().length);
+        assertThat(repository.findFiles("box-a", "vieux")).extracting(InboundFile::state)
+                .containsExactlyInAnyOrder(InboundFile.State.DOWNLOADING, InboundFile.State.DOWNLOADED);
+    }
 }

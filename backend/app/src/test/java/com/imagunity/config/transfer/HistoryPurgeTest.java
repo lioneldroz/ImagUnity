@@ -19,6 +19,7 @@ class HistoryPurgeTest {
     private static final ZoneId PARIS = ZoneId.of("Europe/Paris");
 
     private final List<Instant> purges = new ArrayList<>();
+    private final List<Instant> packetPurges = new ArrayList<>();
     private Optional<HistoryPolicy> policy = Optional.of(HistoryPolicy.DEFAULT);
     private Instant now = Instant.parse("2026-12-01T10:00:00Z");
     private int remaining;
@@ -46,7 +47,10 @@ class HistoryPurgeTest {
     });
 
     private HistoryPurge purge(HistoryPurge.Step step) {
-        return new HistoryPurge(() -> policy, List.of(step), clock, PARIS, Duration.ofMillis(10), Duration.ZERO);
+        return new HistoryPurge(() -> policy, List.of(step), (before, limit) -> {
+            packetPurges.add(before);
+            return CompletableFuture.completedFuture(packetPurges.size() < 3 ? limit : 0);
+        }, clock, PARIS, Duration.ofMillis(10), Duration.ZERO);
     }
 
     private int purgesAt(String instant) {
@@ -94,6 +98,7 @@ class HistoryPurgeTest {
         assertThat(purgesAt("2026-12-01T10:00:00Z")).isEqualTo(3);
         assertThat(remaining).isZero();
         assertThat(purges).as("même date pour tous les lots").containsOnly(purges.getFirst());
+        assertThat(packetPurges).as("puis les paquets reçus").hasSize(3).containsOnly(purges.getFirst());
     }
 
     @Test

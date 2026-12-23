@@ -83,8 +83,8 @@ class OrchestrationLifecycleTest {
                 Path.of("inbox"), 1, idle, idle, Clock.systemUTC(), PeerSecurity.none());
         PairingService pairing = new PairingService(null, transport, Clock.systemUTC(), Duration.ofHours(1));
         return new OrchestrationConfiguration().orchestrationLifecycle(sender, receiver, pairing, transport,
-                new HistoryPurge(Optional::empty, List.of(), Clock.systemUTC(), ZoneOffset.UTC, Duration.ofMinutes(1),
-                        Duration.ZERO));
+                new HistoryPurge(Optional::empty, List.of(), null, Clock.systemUTC(), ZoneOffset.UTC,
+                        Duration.ofMinutes(1), Duration.ZERO));
     }
 
     @Test

@@ -120,6 +120,22 @@ public final class ReceiveOrchestrator {
         });
     }
 
+    /**
+     * Efface l'historique des transferts restitués ou en échec sans changement depuis cette date, une fois leur accusé
+     * parti.
+     *
+     * @param limit transferts effacés au plus, pour ne pas retenir longtemps les autres étapes
+     * @return nombre de transferts effacés ; égal à {@code limit}, il peut en rester
+     */
+    public CompletableFuture<Integer> purgeTransfers(Instant before, int limit) {
+        return CompletableFuture.supplyAsync(() -> inbound.deleteFinishedTransfers(before, limit), executor);
+    }
+
+    /** De même pour les paquets reçus, déjà supprimés du disque. */
+    public CompletableFuture<Integer> purgeFiles(Instant before, int limit) {
+        return CompletableFuture.supplyAsync(() -> inbound.deleteFinishedFiles(before, limit), executor);
+    }
+
     /** Attente du PACS par ce transfert, s'il est injoignable ; appelable depuis n'importe quel fil. */
     public Optional<PacsWait> pacsWait(InboundTransfer transfer) {
         return restorations.pacsWait(transfer);

@@ -1,5 +1,6 @@
 package com.imagunity.domain.inbound;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,4 +41,15 @@ public interface InboundRepository {
      * remplacent.
      */
     void sync();
+
+    /**
+     * Efface des transferts restitués ou en échec, accusé envoyé, sans changement depuis cette date.
+     *
+     * @param limit transferts effacés au plus
+     * @return nombre de transferts effacés
+     */
+    int deleteFinishedTransfers(Instant before, int limit);
+
+    /** De même pour les fichiers qui n'existent plus sur le disque ({@code CONSUMED} ou {@code FAILED}). */
+    int deleteFinishedFiles(Instant before, int limit);
 }

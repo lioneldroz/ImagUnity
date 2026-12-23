@@ -119,6 +119,10 @@ class NotifyingRepositoriesTest {
         assertThat(notifying.findRecentTransfers(5)).containsExactly(transfer);
         assertThat(notifying.countTransfersByState()).containsEntry(InboundTransfer.State.ANNOUNCED, 1L);
         assertThat(notifying.findAwaitingAck()).isEmpty();
+        notifying.saveTransfer(transfer.restored(now).acknowledged(now));
+        notifying.saveFile(file.with(InboundFile.State.CONSUMED, now));
+        assertThat(notifying.deleteFinishedTransfers(now.plusSeconds(1), 5)).isEqualTo(1);
+        assertThat(notifying.deleteFinishedFiles(now.plusSeconds(1), 5)).isEqualTo(1);
         notifying.sync();
         assertThat(inbound.syncs).isEqualTo(1);
     }

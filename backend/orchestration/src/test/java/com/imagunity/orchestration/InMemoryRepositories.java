@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /** Dépôts en mémoire, même contrat que les dépôts SQL. */
 final class InMemoryRepositories {
@@ -232,6 +233,26 @@ final class InMemoryRepositories {
                     new EnumMap<>(com.imagunity.domain.inbound.InboundTransfer.State.class);
             transfers.values().forEach(t -> counts.merge(t.state(), 1L, Long::sum));
             return counts;
+        }
+
+        @Override
+        public int deleteFinishedTransfers(Instant before, int limit) {
+            return delete(transfers, limit, t -> t.state() != com.imagunity.domain.inbound.InboundTransfer.State.ANNOUNCED
+                    && t.ackSent() && t.updatedAt().isBefore(before));
+        }
+
+        @Override
+        public int deleteFinishedFiles(Instant before, int limit) {
+            return delete(files, limit, f -> f.state() != com.imagunity.domain.inbound.InboundFile.State.DOWNLOADING
+                    && f.state() != com.imagunity.domain.inbound.InboundFile.State.DOWNLOADED
+                    && f.updatedAt().isBefore(before));
+        }
+
+        private static <K, V> int delete(Map<K, V> from, int limit, Predicate<V> finished) {
+            List<K> keys = from.entrySet().stream().filter(e -> finished.test(e.getValue())).limit(limit)
+                    .map(Map.Entry::getKey).toList();
+            keys.forEach(from::remove);
+            return keys.size();
         }
 
         @Override

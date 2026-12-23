@@ -1230,4 +1230,25 @@ class ReceiveOrchestratorTest {
 
         assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
     }
+
+    @Test
+    void anOldReceptionIsPurgedWithItsPackets() throws IOException {
+        List<PackagePart> parts = packages(2, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        long fileId = offer(parts.getFirst());
+        assertThat(transport.downloads.get(fileId)).startsWithRaw(dir.resolve("inbox").resolve("box-a"));
+        download(fileId, parts.getFirst());
+        assertThat(restored).isEmpty();
+
+        announce(announcement(parts));
+        assertThat(inbound.transfers.values()).extracting(InboundTransfer::state)
+                .containsExactly(InboundTransfer.State.RESTORED);
+        assertThat(orchestrator.purgeTransfers(clock.instant(), 10).join()).as("trop récent").isZero();
+        assertThat(orchestrator.purgeFiles(clock.instant(), 10).join()).isZero();
+
+        assertThat(orchestrator.purgeTransfers(clock.instant().plusSeconds(1), 10).join()).isEqualTo(1);
+        assertThat(orchestrator.purgeFiles(clock.instant().plusSeconds(1), 10).join()).isPositive();
+
+        assertThat(inbound.transfers).isEmpty();
+        assertThat(inbound.files).isEmpty();
+    }
 }

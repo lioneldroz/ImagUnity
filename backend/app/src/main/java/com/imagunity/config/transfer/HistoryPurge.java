@@ -40,7 +40,8 @@ final class HistoryPurge {
     private static final Logger LOG = LoggerFactory.getLogger(HistoryPurge.class);
 
     private final Supplier<Optional<HistoryPolicy>> policy;
-    private final List<Step> steps;
+    private final List<Step> transfers;
+    private final Step packets;
     private final Clock clock;
     private final ZoneId zone;
     private final Duration every;
@@ -50,15 +51,18 @@ final class HistoryPurge {
     private Instant lastCheck;
 
     /**
-     * @param policy durée et heure en vigueur ; vide si elles ne sont pas connues avec certitude
-     * @param zone   fuseau de l'heure de purge
-     * @param every  intervalle entre deux regards sur l'heure
-     * @param pause  répit laissé aux transferts en cours entre deux lots
+     * @param policy    durée et heure en vigueur ; vide si elles ne sont pas connues avec certitude
+     * @param transfers purges des transferts, envoyés puis reçus
+     * @param packets   purge des paquets reçus, qui n'est pas comptée dans le journal
+     * @param zone      fuseau de l'heure de purge
+     * @param every     intervalle entre deux regards sur l'heure
+     * @param pause     répit laissé aux transferts en cours entre deux lots
      */
-    HistoryPurge(Supplier<Optional<HistoryPolicy>> policy, List<Step> steps, Clock clock, ZoneId zone, Duration every,
-                 Duration pause) {
+    HistoryPurge(Supplier<Optional<HistoryPolicy>> policy, List<Step> transfers, Step packets, Clock clock,
+                 ZoneId zone, Duration every, Duration pause) {
         this.policy = policy;
-        this.steps = List.copyOf(steps);
+        this.transfers = List.copyOf(transfers);
+        this.packets = packets;
         this.clock = clock;
         this.zone = zone;
         this.every = every;
@@ -108,12 +112,11 @@ final class HistoryPurge {
         Instant before = now.minus(Duration.ofDays(keepDays));
         long total = 0;
         try {
-            for (Step step : steps) {
+            for (Step step : transfers) {
                 int done;
                 do {
-                    done = step.purge(before, BATCH).get();
+                    done = batch(step, before);
                     total += done;
-                    Thread.sleep(pause);
                 } while (done == BATCH);
             }
         } finally {
@@ -121,5 +124,14 @@ final class HistoryPurge {
                 LOG.info("Historique : {} transfert(s) de plus de {} jours effacé(s)", total, keepDays);
             }
         }
+        while (batch(packets, before) == BATCH) {
+            // lot suivant
+        }
+    }
+
+    private int batch(Step step, Instant before) throws InterruptedException, ExecutionException {
+        int done = step.purge(before, BATCH).get();
+        Thread.sleep(pause);
+        return done;
     }
 }

@@ -6,6 +6,7 @@ import com.imagunity.domain.inbound.InboundTransfer;
 import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +105,20 @@ public final class JdbcInboundRepository implements InboundRepository {
     public List<InboundTransfer> findAwaitingAck() {
         return jdbc.sql("SELECT * FROM inbound_transfer WHERE ack_sent = FALSE AND state <> ? ORDER BY updated_at")
                 .param(InboundTransfer.State.ANNOUNCED.name()).query(JdbcInboundRepository::transfer).list();
+    }
+
+    @Override
+    public int deleteFinishedTransfers(Instant before, int limit) {
+        return jdbc.sql("DELETE FROM inbound_transfer WHERE state IN ('RESTORED', 'FAILED') AND ack_sent = TRUE "
+                        + "AND updated_at < ? FETCH FIRST ? ROWS ONLY")
+                .params(Sql.utc(before), limit).update();
+    }
+
+    @Override
+    public int deleteFinishedFiles(Instant before, int limit) {
+        return jdbc.sql("DELETE FROM inbound_file WHERE state IN ('CONSUMED', 'FAILED') AND updated_at < ? "
+                        + "FETCH FIRST ? ROWS ONLY")
+                .params(Sql.utc(before), limit).update();
     }
 
     private static InboundFile file(ResultSet rs, int row) throws SQLException {

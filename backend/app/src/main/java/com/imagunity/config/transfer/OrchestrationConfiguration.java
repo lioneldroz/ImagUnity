@@ -171,8 +171,9 @@ class OrchestrationConfiguration {
 
     /** Durée de conservation et heure de purge de la configuration centrale ; heure locale de la box. */
     @Bean
-    HistoryPurge historyPurge(ObjectProvider<CentralRules> rules, SendOrchestrator sender, Clock clock) {
-        return new HistoryPurge(rules.getObject()::history, List.of(sender::purge), clock, ZoneId.systemDefault(),
-                PURGE_CHECK_EVERY, PURGE_PAUSE);
+    HistoryPurge historyPurge(ObjectProvider<CentralRules> rules, SendOrchestrator sender,
+                              ReceiveOrchestrator receiver, Clock clock) {
+        return new HistoryPurge(rules.getObject()::history, List.of(sender::purge, receiver::purgeTransfers),
+                receiver::purgeFiles, clock, ZoneId.systemDefault(), PURGE_CHECK_EVERY, PURGE_PAUSE);
     }
 }

@@ -3,6 +3,7 @@ package com.imagunity.api.transfer;
 import com.imagunity.domain.inbound.InboundFile;
 import com.imagunity.domain.inbound.InboundRepository;
 import com.imagunity.domain.inbound.InboundTransfer;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,5 +81,15 @@ public final class NotifyingInboundRepository implements InboundRepository {
     @Override
     public void sync() {
         delegate.sync();
+    }
+
+    @Override
+    public int deleteFinishedTransfers(Instant before, int limit) {
+        return delegate.deleteFinishedTransfers(before, limit);
+    }
+
+    @Override
+    public int deleteFinishedFiles(Instant before, int limit) {
+        return delegate.deleteFinishedFiles(before, limit);
     }
 }

@@ -199,6 +199,25 @@ public final class MemoryRepositories {
         }
 
         @Override
+        public int deleteFinishedTransfers(Instant before, int limit) {
+            return delete(transfers, limit, t -> t.state() != InboundTransfer.State.ANNOUNCED
+                    && t.ackSent() && t.updatedAt().isBefore(before));
+        }
+
+        @Override
+        public int deleteFinishedFiles(Instant before, int limit) {
+            return delete(files, limit, f -> (f.state() == InboundFile.State.CONSUMED
+                    || f.state() == InboundFile.State.FAILED) && f.updatedAt().isBefore(before));
+        }
+
+        private static <K, V> int delete(Map<K, V> from, int limit, java.util.function.Predicate<V> finished) {
+            List<K> keys = from.entrySet().stream().filter(e -> finished.test(e.getValue())).limit(limit)
+                    .map(Map.Entry::getKey).toList();
+            keys.forEach(from::remove);
+            return keys.size();
+        }
+
+        @Override
         public List<InboundTransfer> findAwaitingAck() {
             return transfers.values().stream().filter(InboundTransfer::awaitsAck).toList();
         }
