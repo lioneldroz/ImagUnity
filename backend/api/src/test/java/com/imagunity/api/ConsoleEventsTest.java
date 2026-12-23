@@ -6,7 +6,11 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 class ConsoleEventsTest {
@@ -26,7 +30,7 @@ class ConsoleEventsTest {
     }
 
     private final List<RecordingEmitter> created = new ArrayList<>();
-    private final ConsoleEvents events = new ConsoleEvents(Runnable::run) {
+    private final ConsoleEvents events = new ConsoleEvents(() -> Runnable::run) {
         @Override
         SseEmitter newEmitter() {
             RecordingEmitter emitter = new RecordingEmitter();
@@ -69,7 +73,7 @@ class ConsoleEventsTest {
 
     @Test
     void completedStreamIsForgottenOnNextSend() {
-        ConsoleEvents real = new ConsoleEvents(Runnable::run);
+        ConsoleEvents real = new ConsoleEvents(() -> Runnable::run);
         SseEmitter emitter = real.subscribe();
         emitter.complete();
 
@@ -81,7 +85,7 @@ class ConsoleEventsTest {
     @Test
     void publishingWithoutSubscriberDoesNothing() {
         List<Runnable> tasks = new ArrayList<>();
-        ConsoleEvents idle = new ConsoleEvents(tasks::add);
+        ConsoleEvents idle = new ConsoleEvents(() -> tasks::add);
 
         idle.publish("transfer", "x");
 
@@ -115,5 +119,51 @@ class ConsoleEventsTest {
         events.start(); // redémarrage du contexte
         events.subscribe();
         assertThat(events.subscribers()).isEqualTo(1);
+    }
+
+    @Test
+    @Timeout(20)
+    void aConsoleThatStopsReadingDoesNotBlockTheOthers() throws Exception {
+        int count = 3 * 1000;
+        CountDownLatch asleep = new CountDownLatch(1);
+        CountDownLatch received = new CountDownLatch(count);
+        AtomicInteger opened = new AtomicInteger();
+        ConsoleEvents several = new ConsoleEvents() {
+            @Override
+            SseEmitter newEmitter() {
+                boolean mute = opened.getAndIncrement() == 0;
+                return new SseEmitter() {
+                    @Override
+                    public void send(SseEventBuilder builder) {
+                        if (text(builder.build()).contains("event:ready")) {
+                            return;
+                        }
+                        if (mute) {
+                            try {
+                                asleep.await(); // comme un envoi vers un PC en veille, tampons pleins
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        } else {
+                            received.countDown();
+                        }
+                    }
+                };
+            }
+        };
+        several.subscribe();
+        several.subscribe();
+
+        for (int i = 0; i < count; i++) {
+            several.publish("transfer", i);
+            if (i % 500 == 0) {
+                Thread.sleep(20); // la console active suit
+            }
+        }
+
+        assertThat(received.await(5, TimeUnit.SECONDS)).as("la console active reçoit tout").isTrue();
+        assertThat(several.subscribers()).as("la console muette est oubliée : elle se reconnectera").isEqualTo(1);
+        several.stop();
+        asleep.countDown();
     }
 }

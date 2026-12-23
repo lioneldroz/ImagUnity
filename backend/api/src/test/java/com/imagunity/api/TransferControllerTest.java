@@ -80,7 +80,7 @@ class TransferControllerTest {
     private final MemoryRepositories.Inbound inbound = new MemoryRepositories.Inbound();
     private final MemoryRepositories.Peers peers = new MemoryRepositories.Peers();
     private final Transport transport = new Transport();
-    private final ConsoleEvents events = new ConsoleEvents(Runnable::run);
+    private final ConsoleEvents events = new ConsoleEvents(() -> Runnable::run);
     private final TransferController controller = new TransferController(transfers, inbound, peers,
             new SendOrchestrator(transfers, peers, new StudyPackager(PackagingConfig.defaults()), transport,
                     Path.of("outbox"), Runnable::run, clock, PeerSecurity.none()),

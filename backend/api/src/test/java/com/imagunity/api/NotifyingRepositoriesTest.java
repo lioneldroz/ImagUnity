@@ -29,7 +29,7 @@ class NotifyingRepositoriesTest {
         final List<Event> published = new ArrayList<>();
 
         RecordingEvents() {
-            super(Runnable::run);
+            super(() -> Runnable::run);
         }
 
         @Override
