@@ -336,19 +336,16 @@ class CentralDicomTest {
             TestRequests tests = new TestRequests(SELF, ORG.id(), ORG_KEYS.publicKey(), clock);
             BoxIdentity identity = new BoxIdentity(SELF,
                     HybridKeyPair.generate());
-            DirectoryConfiguration.synchronizeAll(null, client, null, Runnable::run, rules, identity, null, dicom,
-                    tests);
+            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, dicom, tests).run();
             assertThat(echoes).as("destination nouvelle : essayée").containsExactly("PACS");
             assertThat(reports).hasSize(1);
-            DirectoryConfiguration.synchronizeAll(null, client, null, Runnable::run, rules, identity, null, dicom,
-                    tests);
+            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, dicom, tests).run();
             assertThat(echoes).as("rien de neuf").hasSize(1);
             assertThat(reports).hasSize(1);
 
             String id = TestRequest.verify(org(request, clock.now), ORG.id(),
                     ORG_KEYS.publicKey(), clock.now).id();
-            DirectoryConfiguration.synchronizeAll(null, client, null, Runnable::run, rules, identity, null, dicom,
-                    tests);
+            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, dicom, tests).run();
             assertThat(echoes).as("demande d'essai : essayée de nouveau, tout de suite").hasSize(2);
             assertThat(reports).hasSize(2);
             assertThat(reports.getLast()).contains(id);

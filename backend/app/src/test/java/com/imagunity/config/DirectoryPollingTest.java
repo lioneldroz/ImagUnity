@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.orchestration.BoxIdentity;
@@ -24,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.SmartLifecycle;
 
 /** Arrêt de la lecture périodique de l'annuaire. */
-class DirectoryLifecycleTest {
+class DirectoryPollingTest {
 
     @Test
     void stoppingLetsTheReadingInProgressFinish() throws Exception {
@@ -50,15 +49,13 @@ class DirectoryLifecycleTest {
             Clock clock = Clock.systemUTC();
             HybridKeyPair organization = HybridKeyPair.generate();
             BoxIdentity identity = new BoxIdentity(UUID.randomUUID(), HybridKeyPair.generate());
+            DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:1"), Duration.ofSeconds(1));
             LocalDirectory directory = new LocalDirectory(new EntryVerifier("chu", organization.publicKey(),
                     SerialMemory.inMemory(), clock), null, clock);
-            SmartLifecycle lifecycle = new DirectoryConfiguration().directoryLifecycle(directory,
-                    new DirectoryClient(URI.create("http://127.0.0.1:1"), Duration.ofSeconds(1)),
-                    new PeerHandshake(null, new DisabledTransport(), identity, directory, executor, clock,
-                            Duration.ofHours(1)),
-                    new DirectoryProperties(null, null, null, null, Duration.ofMinutes(5)), executor, null, identity,
-                    null, null, new KeyFiles.OrganizationPublicKey(
-                            null, "chu", organization.publicKey().encoded(), null), clock);
+            PeerHandshake handshake = new PeerHandshake(null, new DisabledTransport(), identity, directory, executor,
+                    clock, Duration.ofHours(1));
+            SmartLifecycle lifecycle = new DirectoryPolling(new DirectorySync(directory, client, handshake, executor,
+                    null, null, null, null, null), handshake, client, identity.boxId(), Duration.ofMinutes(5));
             lifecycle.start();
             assertThat(reading.await(20, TimeUnit.SECONDS)).isTrue();
 

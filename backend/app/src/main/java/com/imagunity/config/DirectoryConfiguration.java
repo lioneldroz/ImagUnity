@@ -11,7 +11,6 @@ import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
-import com.imagunity.directory.Recognition;
 import com.imagunity.directory.RecognitionVerifier;
 import com.imagunity.directory.SignedRead;
 import com.imagunity.directory.TpmSeal;
@@ -30,14 +29,7 @@ import com.imagunity.transport.TransportPort;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Optional;
-import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -243,159 +235,9 @@ class DirectoryConfiguration {
                                       CentralRules rules, BoxIdentity identity, AutomaticEnrollment enrollment,
                                       CentralDicom dicom,
                                       KeyFiles.OrganizationPublicKey key, Clock clock) {
-        return new SmartLifecycle() {
-            private ScheduledExecutorService scheduler;
-            private Thread wakeUp;
-
-            @Override
-            public void start() {
-                handshake.start();
-                ScheduledThreadPoolExecutor s = new ScheduledThreadPoolExecutor(1,
-                        Thread.ofPlatform().name("annuaire").daemon().factory());
-                s.setExecuteExistingDelayedTasksAfterShutdownPolicy(false); // à l'arrêt, un réveil en attente est perdu
-                scheduler = s;
-                TestRequests tests = new TestRequests(identity.boxId(), key.organization(), key.key(), clock);
-                Runnable sync = () -> synchronizeAll(directory, client, handshake, orchestrationExecutor, rules,
-                        identity, enrollment, dicom, tests);
-                s.scheduleWithFixedDelay(sync, 0, properties.syncInterval().toMillis(), TimeUnit.MILLISECONDS);
-                // Réveil par l'annuaire : une lecture tout de suite, une seule en attente à la fois.
-                AtomicBoolean pending = new AtomicBoolean();
-                Runnable wake = () -> {
-                    if (pending.compareAndSet(false, true)) {
-                        try {
-                            s.execute(() -> {
-                                pending.set(false);
-                                sync.run();
-                            });
-                        } catch (RejectedExecutionException e) {
-                            pending.set(false); // box en cours d'arrêt
-                        }
-                    }
-                };
-                wakeUp = Thread.ofPlatform().name("annuaire-reveil").daemon()
-                        .start(new DirectoryWakeUp(client, identity.boxId(), wake));
-            }
-
-            @Override
-            public void stop() {
-                wakeUp.interrupt();
-                wakeUp = null;
-                finish(scheduler);
-                scheduler = null;
-            }
-
-            @Override
-            public boolean isRunning() {
-                return scheduler != null;
-            }
-
-            @Override
-            public int getPhase() {
-                return PHASE;
-            }
-        };
-    }
-
-    /** Délai laissé à l'arrêt pour finir la lecture en cours. */
-    private static final Duration FINISH = Duration.ofSeconds(10);
-
-    /**
-     * Arrête les lectures. Celle en cours finit sans être interrompue : H2 fermerait la base à toute la box si une
-     * écriture l'était.
-     */
-    private static void finish(ScheduledExecutorService scheduler) {
-        scheduler.shutdown();
-        try {
-            if (!scheduler.awaitTermination(FINISH.toSeconds(), TimeUnit.SECONDS)) {
-                LOG.warn("Lecture de l'annuaire encore en cours après {} s : l'arrêt continue", FINISH.toSeconds());
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    /**
-     * Une lecture périodique de l'annuaire, puis de la configuration centrale. Une erreur imprévue est journalisée
-     * sans sortir de la tâche : une exception non rattrapée arrêterait définitivement la planification (plus de
-     * révocations ni de configurations reçues jusqu'au redémarrage de la box).
-     */
-    static void synchronizeAll(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
-                               Executor executor, CentralRules rules, BoxIdentity identity,
-                               AutomaticEnrollment enrollment) {
-        synchronizeAll(directory, client, handshake, executor, rules, identity, enrollment, null);
-    }
-
-    static void synchronizeAll(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
-                               Executor executor, CentralRules rules, BoxIdentity identity,
-                               AutomaticEnrollment enrollment, CentralDicom dicom) {
-        synchronizeAll(directory, client, handshake, executor, rules, identity, enrollment, dicom, null);
-    }
-
-    /**
-     * Avec {@code tests}, une demande d'essai du responsable fait essayer tout de suite chaque destination, et le compte
-     * rendu part aussitôt en la nommant.
-     */
-    static void synchronizeAll(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
-                               Executor executor, CentralRules rules, BoxIdentity identity,
-                               AutomaticEnrollment enrollment, CentralDicom dicom, TestRequests tests) {
-        try {
-            synchronize(directory, client, handshake, executor);
-        } catch (RuntimeException e) {
-            LOG.error("Lecture de l'annuaire en échec, nouvel essai au prochain intervalle", e);
-        }
-        if (enrollment != null) {
-            try {
-                enrollment.submitIfNeeded();
-            } catch (RuntimeException e) {
-                LOG.error("Envoi de la demande d'enrôlement en échec, nouvel essai au prochain intervalle", e);
-            }
-        }
-        if (rules != null) {
-            try {
-                rules.synchronizeWith(client, identity.keys(), dicom == null ? () -> { } : () -> {
-                    Optional<String> asked = tests == null ? Optional.empty() : tests.next(client);
-                    dicom.checkDestinations(asked.isPresent());
-                    asked.ifPresent(rules::answered);
-                });
-            } catch (RuntimeException e) {
-                LOG.error("Lecture de la configuration centrale en échec, nouvel essai au prochain intervalle", e);
-            }
-        }
-        if (dicom != null) {
-            try {
-                dicom.pairMissing();
-            } catch (RuntimeException e) {
-                LOG.error("Appairage automatique en échec, nouvel essai au prochain intervalle", e);
-            }
-        }
-    }
-
-    static void synchronize(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
-                            Executor executor) {
-        client.reading(() -> read(directory, client));
-        executor.execute(handshake::greetUnbound);
-    }
-
-    private static void read(LocalDirectory directory, DirectoryClient client) {
-        // Preuve de fraîcheur d'abord : plus ancienne que les entrées lues ensuite, elle n'en signale aucune à tort.
-        if (directory.freshnessChecked()) {
-            directory.synchronizeFreshness(client::fetchFreshness);
-        }
-        LocalDirectory.SyncStatus status = directory.synchronize(client::fetch);
-        if (status.error() == null) {
-            LOG.debug("Annuaire lu : {} entrée(s) retenue(s), {} écartée(s)", status.accepted(), status.rejected());
-        }
-        if (directory.federated()) {
-            directory.synchronizeRecognitions(client::fetchRecognitions);
-            for (Recognition r : directory.activeRecognitions()) {
-                String partner = r.partner().fingerprint();
-                directory.synchronizePartnerFreshness(partner, () -> client.fetchPartnerFreshness(partner));
-                directory.synchronizePartner(partner, () -> client.fetchPartnerEntries(partner));
-            }
-        }
-        if (directory.incomplete()) {
-            // Lecture par différence en défaut d'après la preuve de fraîcheur : la prochaine lecture est complète.
-            client.resetCursors();
-        }
+        TestRequests tests = new TestRequests(identity.boxId(), key.organization(), key.key(), clock);
+        DirectorySync sync = new DirectorySync(directory, client, handshake, orchestrationExecutor, rules,
+                identity.keys(), enrollment, dicom, tests);
+        return new DirectoryPolling(sync, handshake, client, identity.boxId(), properties.syncInterval());
     }
 }

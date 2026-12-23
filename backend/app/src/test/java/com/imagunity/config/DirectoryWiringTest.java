@@ -315,8 +315,9 @@ class DirectoryWiringTest {
                 Runnable::run, Clock.systemUTC(),
                 Duration.ofHours(1));
 
-        DirectoryConfiguration.synchronize(local, new DirectoryClient(URI.create("http://127.0.0.1:1"),
-                Duration.ofSeconds(1)), handshake, greeted::add);
+        new DirectorySync(local, new DirectoryClient(URI.create("http://127.0.0.1:1"),
+                Duration.ofSeconds(1)), handshake, greeted::add, null, null, null, null, null)
+                    .readDirectory();
 
         assertThat(local.lastSync().error()).contains("injoignable");
         assertThat(greeted).hasSize(1);
@@ -369,8 +370,9 @@ class DirectoryWiringTest {
             PeerHandshake handshake = new PeerHandshake(new InMemoryPeers(), new DisabledTransport(), identity, local,
                     Runnable::run, Clock.systemUTC(),
                 Duration.ofHours(1));
-            DirectoryConfiguration.synchronize(local, new DirectoryClient(URI.create("http://127.0.0.1:"
-                    + server.getAddress().getPort()), Duration.ofSeconds(5)), handshake, r -> { });
+            new DirectorySync(local, new DirectoryClient(URI.create("http://127.0.0.1:"
+                    + server.getAddress().getPort()), Duration.ofSeconds(5)), handshake, r -> { }, null, null, null, null, null)
+                    .readDirectory();
             assertThat(local.recognitions()).hasSize(1);
             assertThat(local.entry(foreign)).isPresent();
             assertThat(local.partnerOf(foreign)).isPresent();
@@ -416,12 +418,14 @@ class DirectoryWiringTest {
                     SerialMemory.inMemory(), Clock.systemUTC()), cache, Clock.systemUTC());
             DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:"
                     + server.getAddress().getPort()), Duration.ofSeconds(5));
-            assertThatThrownBy(() -> DirectoryConfiguration.synchronize(local, client, null, Runnable::run))
+            assertThatThrownBy(() -> new DirectorySync(local, client, null, Runnable::run, null, null, null, null, null)
+                    .readDirectory())
                     .hasMessageContaining("base indisponible");
             down[0] = false;
             PeerHandshake handshake = new PeerHandshake(new InMemoryPeers(), new DisabledTransport(), identity, local,
                     Runnable::run, Clock.systemUTC(), Duration.ofHours(1));
-            DirectoryConfiguration.synchronize(local, client, handshake, r -> { });
+            new DirectorySync(local, client, handshake, r -> { }, null, null, null, null, null)
+                    .readDirectory();
             assertThat(local.entry(box)).as("relue dès l'intervalle suivant").isPresent();
         } finally {
             server.stop(0);
