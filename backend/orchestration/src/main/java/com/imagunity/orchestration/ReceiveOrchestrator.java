@@ -103,12 +103,13 @@ public final class ReceiveOrchestrator {
     }
 
     /**
-     * Reprend ce qui attend : restitution dont le résultat n'a pas pu être enregistré, accusé qui n'a pas pu partir
-     * (base indisponible un instant, annuaire pas à jour, disque plein…). À appeler de temps en temps : sans cela, le
-     * transfert attendrait le redémarrage de cette box.
+     * Reprend ce qui attend : PACS injoignable, restitution dont le résultat n'a pas pu être enregistré, accusé qui n'a
+     * pas pu partir (base indisponible un instant, annuaire pas à jour, disque plein…). À appeler de temps en temps :
+     * sans cela, le transfert attendrait le redémarrage de cette box.
      */
     public void resumePending() {
         run(() -> {
+            restorations.retryWaiting();
             inbound.findTransfers(InboundTransfer.State.ANNOUNCED).forEach(this::resumeRestoration);
             inbound.findAwaitingAck().forEach(this::resumeAck);
         });
@@ -324,6 +325,7 @@ public final class ReceiveOrchestrator {
         inbound.saveTransfer(failed);
         LOG.log(Level.WARNING, "Transfert {0} de {1} en échec : {2}", transfer.transferId(), transfer.peerName(),
                 reason);
+        restorations.forget(failed);
         packets.discardAll(failed);
         sendAck(failed);
     }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.domain.exam.PacsUnavailableException;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.domain.exam.StudyRestorer;
@@ -21,7 +22,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -47,7 +50,23 @@ class ReceiveOrchestratorTest {
     @TempDir
     Path dir;
 
-    private final Clock clock = Clock.fixed(Instant.parse("2026-11-11T12:00:00Z"), ZoneOffset.UTC);
+    private Instant now = Instant.parse("2026-11-11T12:00:00Z");
+    private final Clock clock = new Clock() {
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    };
     private final InMemoryRepositories.Inbound inbound = new InMemoryRepositories.Inbound();
     private final InMemoryRepositories.Peers peers = new InMemoryRepositories.Peers();
     private final FakeTransport transport = new FakeTransport();
@@ -55,6 +74,8 @@ class ReceiveOrchestratorTest {
     private final List<List<StudyRestorer.Instance>> restored = new ArrayList<>();
     private final List<Path> restoredFilesSeen = new ArrayList<>();
     private IOException restoreFailure;
+    private int attempts;
+    private boolean pacsAnswers;
     private ReceiveOrchestrator orchestrator;
     /** Fil des restitutions : aussitôt, ou retenu dans {@link #held} (PACS lent). */
     private final Executor restoring = this::onRestoringThread;
@@ -69,13 +90,23 @@ class ReceiveOrchestratorTest {
     }
 
     private ReceiveOrchestrator orchestrator(long maxFileSize) {
-        StudyRestorer pacs = (origin, study, instances) -> {
-            if (restoreFailure != null) {
-                throw restoreFailure;
+        StudyRestorer pacs = new StudyRestorer() {
+            @Override
+            public void restore(UUID origin, String study, List<Instance> instances) throws IOException {
+                attempts++;
+                if (restoreFailure != null) {
+                    throw restoreFailure;
+                }
+                instances.forEach(i -> assertThat(i.file()).exists());
+                restored.add(instances);
+                instances.forEach(i -> restoredFilesSeen.add(i.file()));
             }
-            instances.forEach(i -> assertThat(i.file()).exists());
-            restored.add(instances);
-            instances.forEach(i -> restoredFilesSeen.add(i.file()));
+
+            @Override
+            public boolean reachable(String name) {
+                assertThat(name).isEqualTo("PACS_B");
+                return pacsAnswers;
+            }
         };
         return new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(1L << 30), pacs,
                 dir.resolve("inbox"), maxFileSize, Runnable::run, restoring, clock, PeerSecurity.none());
@@ -1017,5 +1048,102 @@ class ReceiveOrchestratorTest {
 
         assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
         assertThat(sentAck().result()).isEqualTo(TransferAck.Result.RESTORED);
+    }
+
+    // --- PACS arrêté : les paquets attendent son retour ---
+
+    private void stopPacs() {
+        restoreFailure = new PacsUnavailableException("PACS_B", "PACS_B injoignable", null);
+        pacsAnswers = false;
+    }
+
+    private void startPacs() {
+        restoreFailure = null;
+        pacsAnswers = true;
+    }
+
+    /** Le temps passe, avec une reprise à la fin. */
+    private void after(Duration delay) {
+        now = now.plus(delay);
+        orchestrator.resumePending();
+    }
+
+    @Test
+    void theStudyIsRestoredWhenThePacsComesBack() throws IOException {
+        List<PackagePart> parts = packages(2, 60);
+        announce(announcement(parts));
+        stopPacs();
+        long first = offer(parts.get(0));
+        download(first, parts.get(0));
+        download(offer(parts.get(1)), parts.get(1));
+        after(Duration.ofHours(10));
+
+        assertThat(onlyTransfer().state()).as("ni échec, ni accusé").isEqualTo(InboundTransfer.State.ANNOUNCED);
+        assertThat(transport.messages).isEmpty();
+        assertThat(transport.downloads.get(first)).as("paquet gardé").exists();
+        assertThat(attempts).as("pas de dépaquetage tant que le PACS ne répond pas").isEqualTo(1);
+
+        startPacs();
+        after(Duration.ofMinutes(1));
+
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(sentAck().result()).isEqualTo(TransferAck.Result.RESTORED);
+        assertThat(transport.downloads.get(first)).doesNotExist();
+    }
+
+    @Test
+    void aPacsStoppedTooLongFailsTheTransferWhichCanBeSentAgain() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        TransferAnnouncement a = announcement(parts);
+        announce(a);
+        stopPacs();
+        long fileId = offer(parts.getFirst());
+        download(fileId, parts.getFirst());
+        after(Duration.ofHours(24).minusSeconds(1));
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.ANNOUNCED);
+        after(Duration.ofSeconds(1));
+
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.FAILED);
+        assertThat(sentAck().reason()).contains("PACS sans réponse depuis 24 h");
+        assertThat(transport.downloads.get(fileId)).doesNotExist();
+
+        startPacs();
+        announce(reissued(a));
+        download(offer(parts.getFirst()), parts.getFirst());
+        assertThat(onlyTransfer().state()).as("relancé, sans attendre").isEqualTo(InboundTransfer.State.RESTORED);
+    }
+
+    @Test
+    void aPacsThatAnswersButLosesTheStudyIsRetriedLessAndLessOften() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        announce(announcement(parts));
+        stopPacs();
+        pacsAnswers = true;
+        download(offer(parts.getFirst()), parts.getFirst());
+
+        for (int minute = 0; minute < 60; minute++) {
+            after(Duration.ofMinutes(1));
+        }
+        assertThat(attempts).as("à 0, 1, 3, 7, 15 et 31 minutes").isEqualTo(6);
+        after(Duration.ofHours(23));
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.FAILED);
+    }
+
+    @Test
+    void aTransferThatFailsWhileWaitingForThePacsIsForgotten() throws IOException {
+        List<PackagePart> parts = packages(2, 60);
+        TransferAnnouncement a = announcement(parts);
+        announce(a);
+        stopPacs();
+        download(offer(parts.get(0)), parts.get(0));
+        orchestrator.onTransportEvent(new TransportEvent.FileFailed(offer(parts.get(1)), "morceaux perdus"));
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.FAILED);
+
+        startPacs();
+        announce(reissued(a));
+        for (PackagePart part : parts) {
+            download(offer(part), part);
+        }
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
     }
 }

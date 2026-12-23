@@ -12,6 +12,7 @@ import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.net.DimseRSP;
 import org.dcm4che3.net.IncompatibleConnectionException;
+import org.dcm4che3.net.NoPresentationContextException;
 import org.dcm4che3.net.Status;
 import org.dcm4che3.net.pdu.AAssociateRJ;
 import org.dcm4che3.net.pdu.AAssociateRQ;
@@ -43,11 +44,8 @@ public final class DicomEcho {
      * @return vide si l'appareil a répondu avec succès ; sinon la raison de l'échec, en clair
      */
     public static Optional<String> echo(String host, int port, String calledAet, String callingAet, Duration timeout) {
-        AAssociateRQ rq = new AAssociateRQ();
-        rq.setCalledAET(calledAet);
-        rq.addPresentationContext(new PresentationContext(1, UID.Verification, UID.ImplicitVRLittleEndian));
         try (DicomScu scu = new DicomScu("echo", callingAet, DicomScu.Timeouts.uniform(timeout))) {
-            DimseRSP rsp = scu.connect(host, port, rq).cecho();
+            DimseRSP rsp = scu.connect(host, port, verification(calledAet)).cecho();
             if (!rsp.next()) {
                 return Optional.of("pas de réponse au C-ECHO");
             }
@@ -63,6 +61,37 @@ public final class DicomEcho {
         } catch (IncompatibleConnectionException | GeneralSecurityException | IOException | RuntimeException e) {
             return Optional.of(reason(e));
         }
+    }
+
+    /** Vrai si l'appareil répond, même par un refus durable : il est en marche. */
+    public static boolean answers(String host, int port, String calledAet, String callingAet) {
+        return answers(host, port, calledAet, callingAet, TIMEOUT);
+    }
+
+    static boolean answers(String host, int port, String calledAet, String callingAet, Duration timeout) {
+        try (DicomScu scu = new DicomScu("echo", callingAet, DicomScu.Timeouts.uniform(timeout))) {
+            return scu.connect(host, port, verification(calledAet)).cecho().next();
+        } catch (NoPresentationContextException e) {
+            return true; // il a répondu, sans proposer le C-ECHO
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (IOException | IncompatibleConnectionException | GeneralSecurityException | RuntimeException e) {
+            return !unavailable(e);
+        }
+    }
+
+    /** Vrai si cette erreur de connexion dit l'appareil absent ou débordé, faux s'il refuse durablement la box. */
+    public static boolean unavailable(Exception e) {
+        return e instanceof IOException
+                && !(e instanceof AAssociateRJ rj && rj.getResult() == AAssociateRJ.RESULT_REJECTED_PERMANENT);
+    }
+
+    private static AAssociateRQ verification(String calledAet) {
+        AAssociateRQ rq = new AAssociateRQ();
+        rq.setCalledAET(calledAet);
+        rq.addPresentationContext(new PresentationContext(1, UID.Verification, UID.ImplicitVRLittleEndian));
+        return rq;
     }
 
     /** Raison de l'échec, en clair, pour l'exception levée par l'essai. */

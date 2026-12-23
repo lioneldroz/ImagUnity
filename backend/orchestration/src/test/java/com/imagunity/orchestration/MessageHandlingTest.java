@@ -41,7 +41,8 @@ class MessageHandlingTest {
         new SendOrchestrator(new InMemoryRepositories.Transfers(), peers, new StudyPackager(PackagingConfig.defaults()),
                 transport, dir.resolve("outbox"), Runnable::run, Clock.systemUTC(), PeerSecurity.none()).start();
         new ReceiveOrchestrator(new InMemoryRepositories.Inbound(), peers, transport, new PackageReader(1L << 30),
-                (origin, study, instances) -> { }, dir.resolve("inbox"), 1L << 30, Runnable::run, Runnable::run, Clock.systemUTC(),
+                (origin, study, instances) -> { }, dir.resolve("inbox"), 1L << 30, Runnable::run,
+                Runnable::run, Clock.systemUTC(),
                 PeerSecurity.none()).start();
         new PeerHandshake(peers, transport, null, null, Runnable::run, Clock.systemUTC(), Duration.ofHours(1))
                 .start();

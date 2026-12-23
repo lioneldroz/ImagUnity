@@ -28,8 +28,18 @@ public interface StudyRestorer {
      *
      * @param origin box émettrice, dont peuvent dépendre les routes entrantes de la configuration centralisée ;
      *               {@code null} si elle n'est pas connue
-     * @throws IOException si une instance est invalide ou si le PACS refuse ou est injoignable ;
-     *                     aucune instance n'est envoyée si la validation échoue
+     * @throws PacsUnavailableException si un PACS est injoignable ou ne répond plus : à réessayer plus tard
+     * @throws IOException si une instance est invalide ou si le PACS la refuse ; aucune instance n'est envoyée si la
+     *                     validation échoue
      */
     void restore(UUID origin, String studyInstanceUid, List<Instance> instances) throws IOException;
+
+    /**
+     * Vrai s'il vaut la peine de réessayer : ce PACS répond de nouveau, ou n'est plus une destination.
+     *
+     * @param pacs PACS en cause, d'après {@link PacsUnavailableException#pacs()}
+     */
+    default boolean reachable(String pacs) {
+        return true;
+    }
 }

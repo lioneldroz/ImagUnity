@@ -2,7 +2,9 @@ package com.imagunity.dicom.restore;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import com.imagunity.dicom.DicomEcho;
 import com.imagunity.dicom.DicomScu;
 import com.imagunity.dicom.HostileFiles;
 import com.imagunity.dicom.TestDatasets;
@@ -11,11 +13,13 @@ import com.imagunity.dicom.input.DicomStoreScp;
 import com.imagunity.dicom.input.TestInput;
 import com.imagunity.dicom.input.TestListener;
 import com.imagunity.dicom.input.TestPorts;
+import com.imagunity.domain.exam.PacsUnavailableException;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.domain.exam.StudyRestorer;
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -32,6 +36,7 @@ import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.io.DicomInputStream;
 import org.dcm4che3.io.DicomOutputStream;
+import org.dcm4che3.net.pdu.AAssociateRJ;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -367,5 +372,92 @@ class DicomRestorerTest {
         assertThatThrownBy(() -> restorer.restore(null, STUDY,
                 List.of(new StudyRestorer.Instance(STUDY + ".1", STUDY + ".1.9", file))))
                 .isInstanceOf(DicomValidationException.class);
+    }
+
+    // --- PACS arrêté, puis revenu ---
+
+    private static PacsUnavailableException unavailable(DicomRestorer restorer, StudyRestorer.Instance instance) {
+        return catchThrowableOfType(PacsUnavailableException.class,
+                () -> restorer.restore(null, STUDY, List.of(instance)));
+    }
+
+    @Test
+    void aStoppedPacsIsNotTriedAgainUntilItAnswers() throws Exception {
+        StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
+        pacs.stop();
+        PacsUnavailableException stopped = unavailable(restorer, instance);
+        assertThat(stopped).hasMessageContaining("injoignable");
+        assertThat(restorer.reachable(stopped.pacs())).isFalse();
+
+        pacs = pacs(0);
+        assertThat(unavailable(restorer, instance)).as("pas de nouvel essai avant une minute")
+                .hasMessageContaining("il y a moins d'une minute");
+        assertThat(restorer.reachable(stopped.pacs())).isTrue();
+        restorer.restore(null, STUDY, List.of(instance));
+
+        assertThat(received.poll(5, TimeUnit.SECONDS)).isNotNull();
+        assertThat(restorer.reachable(stopped.pacs())).isTrue();
+    }
+
+    @Test
+    void theOtherPacsDoesNotReceiveTheStudyAtEachAttempt() throws Exception {
+        StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
+        RestoreConfig up = new RestoreConfig("127.0.0.1", port, "ORTHANC_B", "IMAGUNITY_B");
+        RestoreConfig stopped = new RestoreConfig("127.0.0.1", freePort(), "ARRETE", "IMAGUNITY_B");
+        Optional<DicomRestorer.Router> both = Optional.of((origin, dataset) -> List.of(up, stopped));
+        restorer.router(() -> both);
+        String name = unavailable(restorer, instance).pacs();
+        assertThat(received.poll(5, TimeUnit.SECONDS)).as("premier essai").isNotNull();
+
+        restorer.reachable(name);
+        unavailable(restorer, instance);
+
+        assertThat(received.poll(1, TimeUnit.SECONDS)).isNull();
+    }
+
+    @Test
+    void aPacsRemovedFromTheConfigurationIsNoLongerAwaited() throws Exception {
+        StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
+        pacs.stop();
+        String name = unavailable(restorer, instance).pacs();
+
+        restorer.router(Optional::empty);
+
+        assertThat(restorer.reachable(name)).as("la restitution dira ce qui manque").isTrue();
+    }
+
+    @Test
+    void aRefusalIsNotAStoppedPacs() throws Exception {
+        StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
+        DicomRestorer wrongAet = restorerTo(new RestoreConfig("127.0.0.1", port, "INCONNU", "IMAGUNITY_B"));
+
+        assertThatThrownBy(() -> wrongAet.restore(null, STUDY, List.of(instance)))
+                .isNotInstanceOf(PacsUnavailableException.class);
+        assertThat(DicomEcho.answers("127.0.0.1", port, "INCONNU", "IMAGUNITY_B")).as("il répond").isTrue();
+        assertThat(DicomEcho.unavailable(new AAssociateRJ(AAssociateRJ.RESULT_REJECTED_TRANSIENT,
+                AAssociateRJ.SOURCE_SERVICE_PROVIDER_PRES, AAssociateRJ.REASON_TEMPORARY_CONGESTION)))
+                .as("PACS débordé").isTrue();
+    }
+
+    @Test
+    void aPacsLostDuringTheTransmissionIsUnavailable() throws Exception {
+        StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
+        // Entre la box et le PACS : laisse passer l'ouverture de l'association, puis coupe à la première image.
+        try (ServerSocket relay = new ServerSocket(0)) {
+            Thread.ofVirtual().start(() -> {
+                try (Socket box = relay.accept(); Socket target = new Socket("127.0.0.1", port)) {
+                    byte[] buffer = new byte[1 << 16];
+                    target.getOutputStream().write(buffer, 0, box.getInputStream().read(buffer));
+                    box.getOutputStream().write(buffer, 0, target.getInputStream().read(buffer));
+                    box.getInputStream().read(buffer);
+                } catch (IOException ignored) {
+                    // fin du test
+                }
+            });
+            DicomRestorer cut = restorerTo(new RestoreConfig("127.0.0.1", relay.getLocalPort(), "ORTHANC_B",
+                    "IMAGUNITY_B"));
+
+            assertThat(unavailable(cut, instance)).hasMessageContaining("ne répond plus");
+        }
     }
 }

@@ -138,10 +138,20 @@ public final class CentralDicom {
             }
             List<RestoreConfig> targets = new ArrayList<>();
             for (String name : route.to()) {
-                DicomRouting.Node node = d.nodes().get(name);
-                targets.add(new RestoreConfig(node.host(), node.port(), node.aet(), d.aet()));
+                targets.add(target(name));
             }
             return targets;
+        }
+
+        @Override
+        public boolean uses(RestoreConfig target) {
+            return d.aet() != null && d.incoming().stream().flatMap(route -> route.to().stream())
+                    .anyMatch(name -> target(name).equals(target));
+        }
+
+        private RestoreConfig target(String name) {
+            DicomRouting.Node node = d.nodes().get(name);
+            return new RestoreConfig(node.host(), node.port(), node.aet(), d.aet());
         }
     }
 

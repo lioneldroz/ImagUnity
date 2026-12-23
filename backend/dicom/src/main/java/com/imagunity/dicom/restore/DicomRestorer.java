@@ -1,8 +1,10 @@
 package com.imagunity.dicom.restore;
 
+import com.imagunity.dicom.DicomEcho;
 import com.imagunity.dicom.DicomFiles;
 import com.imagunity.dicom.DicomScu;
 import com.imagunity.dicom.SopIds;
+import com.imagunity.domain.exam.PacsUnavailableException;
 import com.imagunity.domain.exam.StudyRestorer;
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,13 +13,16 @@ import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
@@ -42,7 +47,8 @@ import org.dcm4che3.net.pdu.PresentationContext;
  *       (aucune conversion, aucune perte), lue en flux depuis le fichier.</li>
  * </ol>
  * Les statuts d'avertissement du PACS (classe {@code Bxxx}) sont acceptés ; tout autre statut fait échouer
- * la restitution.
+ * la restitution. Un PACS injoignable, ou qui ne répond plus, est signalé à part
+ * ({@link PacsUnavailableException}) : l'étude pourra lui être envoyée à son retour.
  */
 public final class DicomRestorer implements StudyRestorer {
 
@@ -68,6 +74,11 @@ public final class DicomRestorer implements StudyRestorer {
          * @throws DicomValidationException si aucune route ne correspond : rien n'est restitué
          */
         List<RestoreConfig> targets(UUID origin, Attributes dataset) throws DicomValidationException;
+
+        /** Vrai si ce PACS est toujours une destination possible. */
+        default boolean uses(RestoreConfig target) {
+            return true;
+        }
 
         /** Nom lisible d'une destination, pour les journaux. */
         default String describe(RestoreConfig target) {
@@ -95,6 +106,21 @@ public final class DicomRestorer implements StudyRestorer {
     private record Pc(String sopClassUid, String transferSyntaxUid) {
     }
 
+    /**
+     * PACS trouvé injoignable : pendant cette durée, les études suivantes ne l'essaient pas, pour ne pas attendre
+     * chacune son délai.
+     */
+    private static final Duration DOWN_FOR = Duration.ofMinutes(1);
+
+    /**
+     * PACS dont le dernier envoi n'a pas abouti.
+     *
+     * @param since quand il a été trouvé injoignable ; {@link Instant#MIN} s'il répond de nouveau
+     */
+    private record Down(RestoreConfig target, Instant since) {
+    }
+
+    private final Map<String, Down> down = new ConcurrentHashMap<>();
     private final DicomScu.Timeouts timeouts;
     /** Routeur de la configuration centralisée, relu à chaque étude ; vide : restitution impossible. */
     private volatile Supplier<Optional<Router>> router = Optional::empty;
@@ -133,11 +159,48 @@ public final class DicomRestorer implements StudyRestorer {
                 byTarget.computeIfAbsent(target, t -> new ArrayList<>()).add(v.outgoing());
             }
         }
-        for (Map.Entry<RestoreConfig, List<Outgoing>> e : byTarget.entrySet()) {
-            send(e.getKey(), e.getValue());
-            LOG.log(Level.INFO, "Étude restituée à {0} : {1} instance(s)", routes.describe(e.getKey()),
-                    e.getValue().size());
+        // Le PACS douteux d'abord : s'il ne répond toujours pas, les autres ne reçoivent pas l'étude à chaque essai.
+        List<RestoreConfig> targets = byTarget.keySet().stream()
+                .sorted(Comparator.comparing((RestoreConfig t) -> !down.containsKey(name(t)))).toList();
+        Instant limit = Instant.now().minus(DOWN_FOR);
+        for (RestoreConfig target : targets) {
+            Down known = down.get(name(target));
+            if (known != null && known.since().isAfter(limit)) {
+                throw new PacsUnavailableException(name(target), "PACS " + target.calledAet()
+                        + " injoignable il y a moins d'une minute", null);
+            }
         }
+        for (RestoreConfig target : targets) {
+            try {
+                send(target, byTarget.get(target));
+            } catch (PacsUnavailableException e) {
+                down.put(name(target), new Down(target, Instant.now()));
+                throw e;
+            }
+            down.remove(name(target));
+            LOG.log(Level.INFO, "Étude restituée à {0} : {1} instance(s)", routes.describe(target),
+                    byTarget.get(target).size());
+        }
+    }
+
+    @Override
+    public boolean reachable(String pacs) {
+        Down known = down.get(pacs);
+        if (known == null) {
+            return true;
+        }
+        RestoreConfig target = known.target();
+        if (!router.get().map(routes -> routes.uses(target)).orElse(false)) {
+            down.remove(pacs); // la configuration a changé : l'étude ira peut-être ailleurs
+            return true;
+        }
+        boolean answers = DicomEcho.answers(target.host(), target.port(), target.calledAet(), target.callingAet());
+        down.put(pacs, new Down(target, answers ? Instant.MIN : Instant.now()));
+        return answers;
+    }
+
+    private static String name(RestoreConfig target) {
+        return target.calledAet() + "@" + target.host() + ":" + target.port() + "/" + target.callingAet();
     }
 
     private static Validated validate(String studyUid, Instance instance) throws DicomValidationException {
@@ -188,12 +251,14 @@ public final class DicomRestorer implements StudyRestorer {
                 Thread.currentThread().interrupt();
                 throw new IOException("Connexion au PACS interrompue", e);
             } catch (IncompatibleConnectionException | GeneralSecurityException | IOException e) {
-                throw new IOException("PACS " + target.calledAet() + " injoignable ou association refusée : "
-                        + e.getMessage(), e);
+                String reason = "PACS " + target.calledAet() + " injoignable ou association refusée : "
+                        + e.getMessage();
+                throw DicomEcho.unavailable(e) ? new PacsUnavailableException(name(target), reason, e)
+                        : new IOException(reason, e);
             }
             for (Outgoing o : instances) {
                 checkNotInterrupted();
-                store(as, o).ifPresent(failures::add);
+                store(target, as, o).ifPresent(failures::add);
             }
         }
         if (!failures.isEmpty()) {
@@ -220,17 +285,23 @@ public final class DicomRestorer implements StudyRestorer {
     }
 
     /** @return vide si le PACS a accepté l'instance ; sinon la raison du refus, en clair */
-    private static Optional<String> store(Association as, Outgoing o) throws IOException {
+    private static Optional<String> store(RestoreConfig target, Association as, Outgoing o) throws IOException {
         if (!as.getTransferSyntaxesFor(o.sopClassUid()).contains(o.transferSyntaxUid())) {
             return Optional.of("classe SOP " + o.sopClassUid() + " non acceptée en syntaxe de transfert "
                     + o.transferSyntaxUid());
         }
         try (InputStream in = Files.newInputStream(o.instance().file())) {
             in.skipNBytes(o.datasetOffset());
-            DimseRSP rsp = as.cstore(o.sopClassUid(), o.instance().sopInstanceUid(), Priority.NORMAL,
-                    new InputStreamDataWriter(in), o.transferSyntaxUid());
-            rsp.next();
-            Attributes command = rsp.getCommand();
+            Attributes command;
+            try {
+                DimseRSP rsp = as.cstore(o.sopClassUid(), o.instance().sopInstanceUid(), Priority.NORMAL,
+                        new InputStreamDataWriter(in), o.transferSyntaxUid());
+                rsp.next();
+                command = rsp.getCommand();
+            } catch (IOException e) {
+                throw new PacsUnavailableException(name(target), "PACS " + target.calledAet()
+                        + " ne répond plus : " + e.getMessage(), e);
+            }
             int status = command.getInt(Tag.Status, -1);
             if (accepted(status)) {
                 return Optional.empty();

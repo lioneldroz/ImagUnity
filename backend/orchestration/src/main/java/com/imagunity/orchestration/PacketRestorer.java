@@ -40,8 +40,14 @@ final class PacketRestorer {
     record Restored(int instances, int expected) {
     }
 
+    /** Vrai s'il vaut la peine de réessayer ce PACS ({@link StudyRestorer#reachable}). */
+    boolean reachable(String pacs) {
+        return restorer.reachable(pacs);
+    }
+
     /**
      * @param origin box émettrice, {@code null} si elle n'est pas connue
+     * @throws com.imagunity.domain.exam.PacsUnavailableException si le PACS ne répond pas : le paquet pourra resservir
      * @throws IOException si le paquet est refusé, ou n'a pas pu être restitué
      */
     Restored restore(UUID origin, InboundTransfer transfer, TransferAnnouncement a, TransferAnnouncement.Part part,

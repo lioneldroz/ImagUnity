@@ -193,6 +193,9 @@ class CentralDicomTest {
                 new RestoreConfig("10.2.0.16", 11112, "PACS_IRM", "IMAGUNITY_NORD"));
         assertThat(router.targets(C, modality("MR"))).extracting(RestoreConfig::calledAet)
                 .containsExactly("PACS_NORD", "PACS_IRM");
+        assertThat(router.uses(new RestoreConfig("10.2.0.16", 11112, "PACS_IRM", "IMAGUNITY_NORD"))).isTrue();
+        assertThat(router.uses(new RestoreConfig("10.2.0.99", 11112, "PACS_IRM", "IMAGUNITY_NORD")))
+                .as("adresse changée depuis").isFalse();
         current.set(Optional.of(DicomRouting.compile(null, List.of(new DicomRouting.Node("pacs", "PACS", "h", 1,
                 false, true)), List.of(), List.of(new DicomRouting.RouteSpec("seule-b", List.of(B.toString()), null,
                 Map.of(), null, List.of("pacs"))))));

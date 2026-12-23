@@ -1,5 +1,6 @@
 package com.imagunity.orchestration;
 
+import com.imagunity.domain.exam.PacsUnavailableException;
 import com.imagunity.domain.inbound.InboundFile;
 import com.imagunity.domain.inbound.InboundRepository;
 import com.imagunity.domain.inbound.InboundTransfer;
@@ -7,9 +8,13 @@ import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -26,10 +31,40 @@ import java.util.function.Consumer;
  * <p>La restitution elle-même se fait sur son propre fil : un PACS lent ou figé ne retient ni les envois, ni les autres
  * réceptions. Tout le reste (états, base) reste sur le fil de l'orchestrateur, qui reçoit le résultat. Un transfert n'a
  * qu'un paquet en restitution à la fois.
+ *
+ * <p>Un PACS injoignable ne met pas le transfert en échec : ses paquets sont gardés, et la restitution reprend au
+ * retour du PACS, essayé à chaque {@link #retryWaiting}. L'échec n'est déclaré qu'au bout de {@link #PATIENCE}. L'attente est
+ * comptée depuis le démarrage de la box : arrêtée avec son PACS, elle lui laisse le temps de revenir.
  */
 final class Restorations {
 
     private static final System.Logger LOG = System.getLogger(Restorations.class.getName());
+
+    /** Attente d'un PACS injoignable avant de déclarer l'échec du transfert. */
+    static final Duration PATIENCE = Duration.ofHours(24);
+    /** Plus long délai entre deux essais d'un PACS qui répond, mais où l'envoi n'aboutit pas. */
+    private static final Duration LONGEST_PAUSE = Duration.ofMinutes(30);
+
+    /**
+     * Transfert dont le PACS est injoignable.
+     *
+     * @param pacs     le PACS en cause
+     * @param since    premier essai manqué
+     * @param last     dernier essai manqué
+     * @param attempts nombre d'essais manqués
+     */
+    private record Waiting(String pacs, Instant since, Instant last, int attempts) {
+
+        boolean expired(Instant now) {
+            return !now.isBefore(since.plus(PATIENCE));
+        }
+
+        /** Vrai s'il est temps de réessayer : après 1, 2, 4… minutes, puis toutes les 30. */
+        boolean due(Instant now) {
+            Duration pause = Duration.ofMinutes(1L << Math.min(attempts - 1, 5));
+            return !now.isBefore(last.plus(pause.compareTo(LONGEST_PAUSE) < 0 ? pause : LONGEST_PAUSE));
+        }
+    }
 
     /** Transfert reçu, désigné comme dans la base. */
     private record Key(String peerName, UUID transferId) {
@@ -56,6 +91,10 @@ final class Restorations {
     private final BiConsumer<InboundTransfer, String> failure;
     /** Transferts dont un paquet est en restitution ; lu et modifié sur le fil de l'orchestrateur seulement. */
     private final Set<Key> running = new HashSet<>();
+    /** Transferts qui attendent leur PACS ; même fil. */
+    private final Map<Key, Waiting> waiting = new LinkedHashMap<>();
+    /** PACS dont l'essai est en cours ; même fil. */
+    private final Set<String> probing = new HashSet<>();
 
     /**
      * @param executor  fil de l'orchestrateur
@@ -78,12 +117,90 @@ final class Restorations {
         this.failure = failure;
     }
 
-    /** Poursuit la restitution du transfert de ce groupe de paquets, s'il est en cours et a un paquet à restituer. */
+    /**
+     * Poursuit la restitution du transfert de ce groupe de paquets, s'il est en cours, a un paquet à restituer et
+     * n'attend pas son PACS.
+     */
     void advance(String peerName, String groupId) {
         inbound.findTransferByGroup(peerName, groupId)
                 .filter(t -> t.state() == InboundTransfer.State.ANNOUNCED)
-                .filter(t -> !running.contains(Key.of(t)))
+                .filter(t -> !running.contains(Key.of(t)) && !waiting.containsKey(Key.of(t)))
                 .ifPresent(this::advance);
+    }
+
+    /** Essaie de nouveau, à part, chaque PACS attendu ; les transferts reprennent s'il répond. */
+    void retryWaiting() {
+        for (String pacs : waiting.values().stream().map(Waiting::pacs).distinct().toList()) {
+            if (probing.add(pacs)) {
+                try {
+                    restoring.execute(() -> {
+                        boolean up = answers(pacs);
+                        executor.execute(() -> probed(pacs, up));
+                    });
+                } catch (RejectedExecutionException e) { // arrêt de la box
+                    probing.remove(pacs);
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /** Sur le fil des restitutions. */
+    private boolean answers(String pacs) {
+        try {
+            return restorer.reachable(pacs);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Essai du PACS " + pacs + " impossible", e);
+            return false;
+        }
+    }
+
+    private void probed(String pacs, boolean up) {
+        probing.remove(pacs);
+        Instant now = clock.instant();
+        Map.copyOf(waiting).forEach((key, wait) -> {
+            if (!wait.pacs().equals(pacs) || running.contains(key)) {
+                return;
+            }
+            try {
+                Optional<InboundTransfer> transfer = inbound.findTransfer(key.peerName(), key.transferId());
+                if (transfer.isEmpty()) {
+                    waiting.remove(key);
+                } else if (up && wait.due(now)) {
+                    advance(transfer.get());
+                } else if (wait.expired(now)) {
+                    abandon(transfer.get(), "PACS " + pacs);
+                }
+            } catch (RuntimeException e) { // base indisponible, par exemple : les autres transferts reprennent
+                LOG.log(Level.ERROR, "Reprise du transfert " + key.transferId() + " impossible", e);
+            }
+        });
+    }
+
+    /** Le PACS n'a pas répondu : le transfert l'attend, sauf s'il l'a déjà trop attendu. */
+    private void await(InboundTransfer transfer, PacsUnavailableException cause) {
+        Key key = Key.of(transfer);
+        Instant now = clock.instant();
+        Waiting before = waiting.get(key);
+        Waiting wait = before == null ? new Waiting(cause.pacs(), now, now, 1)
+                : new Waiting(cause.pacs(), before.since(), now, before.attempts() + 1);
+        if (wait.expired(now)) {
+            abandon(transfer, cause.getMessage());
+            return;
+        }
+        waiting.put(key, wait);
+        LOG.log(before == null ? Level.WARNING : Level.DEBUG, "Transfert {0} de {1} : {2}. Paquets gardés, "
+                + "restitution au retour du PACS (attendu {3} h)", transfer.transferId(), transfer.peerName(),
+                cause.getMessage(), PATIENCE.toHours());
+    }
+
+    private void abandon(InboundTransfer transfer, String reason) {
+        failure.accept(transfer, "PACS sans réponse depuis " + PATIENCE.toHours() + " h : " + reason);
+    }
+
+    /** Le transfert a échoué : relancé, il repartira sans attendre. */
+    void forget(InboundTransfer transfer) {
+        waiting.remove(Key.of(transfer));
     }
 
     private void advance(InboundTransfer transfer) {
@@ -161,12 +278,17 @@ final class Restorations {
         // celui de la tentative précédente, dont les paquets ont pu être supprimés. Il ne compte pas.
         boolean overtaken = current.filter(t -> t.state() == InboundTransfer.State.ANNOUNCED)
                 .filter(t -> t.announcement().equals(job.transfer().announcement())).isEmpty();
+        if (!overtaken && error instanceof PacsUnavailableException unavailable) {
+            await(current.get(), unavailable);
+            return;
+        }
         if (!overtaken && error != null) {
             failure.accept(current.get(), "Restitution impossible : " + error.getMessage());
             return;
         }
         if (!overtaken) {
             InboundTransfer transfer = current.get();
+            waiting.remove(Key.of(transfer));
             InboundTransfer progressed = transfer.partRestored(job.part().index(), result.instances(),
                     result.expected(), clock.instant());
             inbound.saveTransfer(progressed);
