@@ -28,7 +28,9 @@ Chaque box est enrôlée comme en production :
 2. le responsable la signe ;
 3. l'entrée signée est publiée dans l'annuaire ;
 4. la box A est appairée à la box B par l'API de la console (`POST /api/v1/directory/boxes/{id}/pair`), et la poignée de main signée lie les deux box ;
-5. le responsable signe et publie la configuration centrale de chaque box (`Bench.configure()`) : son PACS et ses routes.
+5. le responsable signe et publie la configuration centrale de chaque box : son PACS et ses routes.
+
+`Bench.connect(a, b)` fait ces cinq étapes.
 
 Les paquets voyagent chiffrés pour la box destinataire et l'accusé revient signé.
 
@@ -120,25 +122,23 @@ Pour un seul scénario :
 Bench bench = new Bench();
 Box a = bench.box(Box.Spec.of("box-a").route("IU_TO_B", "box-b"));
 Box b = bench.box(Box.Spec.of("box-b"));
-bench.enroll(a);
-bench.enroll(b);
-bench.pair(a, b, "box-b");
-bench.configure();                                   // routes et PACS : sans elle, aucun envoi n'est accepté
+bench.connect(a, b);                                 // enrôlement, appairage, configuration centrale
 
 Studies.Study study = Studies.ct(2, 3);              // 2 séries de 3 images
-a.cstore("IU_TO_B", study);                          // ou a.stow("IU_TO_B", study)
-Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B");
+a.cstore("IU_TO_B", study);                          // ou a.dicomWeb.stow("IU_TO_B", study)
+a.console.awaitSent(study.uid(), "ACKNOWLEDGED");    // accusé de B
 assertThat(b.pacs.study(study.uid())).hasSize(6);
 ```
 
 Outils disponibles :
 
 - **Box** : `Box.stop()` et `Box.start()` éteignent puis rallument une box, qui garde son état.
+- **Console** : `box.console` lit les transferts (`sent`, `sentError`, `receivedState`), attend un envoi (`awaitSent`) et le relance (`retry`).
 - **PACS** : `FakePacs.stop()` et `FakePacs.refuse(true)` simulent un PACS en panne.
-- **Relais** : `Bench.stopRelay()` et `Bench.startRelay()`.
-- **Annuaire** : `Bench.revoke(box, motif)`, `Bench.renew(box, durée)` et `Bench.enroll(box, durée)`. `Bench.awaitRelayView(box, état)` attend que le relais ait lu le changement.
+- **Relais** : `bench.relay.stop()` et `bench.relay.start()`.
+- **Annuaire** : `bench.responsible` enrôle (`enroll`), renouvelle (`renew`) et révoque (`revoke`) une box. `bench.relay.awaitView(box, état)` attend que le relais ait lu le changement.
 - **Ports** : `Ports.free()` donne un port que le système n'attribuera pas à une autre connexion.
-- **Attentes** : `Bench.await(condition, description)` attend un résultat, et `Bench.never(condition, description, durée)` vérifie qu'un événement ne se produit pas.
+- **Attentes** : `Waits.await(condition, description)` attend un résultat, et `Waits.never(condition, description, durée)` vérifie qu'un événement ne se produit pas.
 
 Mieux vaut une preuve positive qu'un `never` seul : un état d'échec, un code de refus ou un motif. Un `never` passe aussi quand rien ne s'est produit pour une autre raison.
 
