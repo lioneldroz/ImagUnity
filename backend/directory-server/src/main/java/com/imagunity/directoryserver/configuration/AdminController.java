@@ -2,7 +2,6 @@ package com.imagunity.directoryserver.configuration;
 
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directoryserver.common.Deposits;
-import com.imagunity.rules.RuleSet;
 import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -47,7 +46,7 @@ class AdminController {
     }
 
     @PostMapping(path = "/admin/api/trial", consumes = MediaType.APPLICATION_JSON_VALUE)
-    RuleSet.Trial trial(@RequestBody TrialRequest request) {
+    AdminService.Trial trial(@RequestBody TrialRequest request) {
         return admin.trial(request.draft(), request.header() == null ? Map.of() : request.header());
     }
 

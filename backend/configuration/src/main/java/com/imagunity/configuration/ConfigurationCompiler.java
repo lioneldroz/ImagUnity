@@ -1,9 +1,11 @@
 package com.imagunity.configuration;
 
 import com.imagunity.directory.CentralConfiguration;
+import com.imagunity.domain.exam.SeriesPriority;
 import com.imagunity.rules.DicomCondition;
 import com.imagunity.rules.DicomRouting;
-import com.imagunity.rules.RuleSet;
+import com.imagunity.rules.PriorityRule;
+import com.imagunity.rules.PriorityRules;
 import java.util.List;
 
 /**
@@ -15,9 +17,10 @@ public final class ConfigurationCompiler {
     /**
      * Règles et configuration DICOM compilées d'un document.
      *
-     * @param dicom {@code null} si le document n'en porte pas
+     * @param priority {@code null} si le document n'en porte pas
+     * @param dicom    {@code null} si le document n'en porte pas
      */
-    public record Compiled(RuleSet rules, DicomRouting dicom) {
+    public record Compiled(PriorityRules priority, DicomRouting dicom) {
     }
 
     private ConfigurationCompiler() {
@@ -29,9 +32,16 @@ public final class ConfigurationCompiler {
      * @throws IllegalArgumentException au premier élément invalide
      */
     public static Compiled compile(CentralConfiguration configuration) {
-        CentralConfiguration.Priority priority = configuration.priority();
-        return new Compiled(RuleSet.compile(priority == null ? null : priority.defaultPriority(),
-                priority == null ? null : specs(priority.rules())), dicom(configuration.dicom()));
+        return new Compiled(priority(configuration.priority()), dicom(configuration.dicom()));
+    }
+
+    private static PriorityRules priority(CentralConfiguration.Priority priority) {
+        if (priority == null) {
+            return null;
+        }
+        return new PriorityRules(priority.defaultPriority() == null ? SeriesPriority.DEFAULT
+                : priority.defaultPriority(), priority.rules().stream().map(r -> new PriorityRule(r.name(),
+                        r.priority(), new DicomCondition(r.and(), r.or()))).toList());
     }
 
     /**
@@ -70,9 +80,5 @@ public final class ConfigurationCompiler {
     private static List<DicomRouting.RouteSpec> routes(List<CentralConfiguration.Route> routes) {
         return routes.stream().map(r -> new DicomRouting.RouteSpec(r.name(), r.from(), r.calledAet(), r.and(), r.or(),
                 r.to())).toList();
-    }
-
-    private static List<RuleSet.Spec> specs(List<CentralConfiguration.Rule> rules) {
-        return rules.stream().map(r -> new RuleSet.Spec(r.name(), r.priority(), r.and(), r.or())).toList();
     }
 }

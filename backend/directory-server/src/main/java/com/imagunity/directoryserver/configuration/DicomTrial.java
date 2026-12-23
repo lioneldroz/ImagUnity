@@ -4,7 +4,7 @@ import com.imagunity.configuration.ConfigurationCompiler;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationTrial;
 import com.imagunity.rules.DicomRouting;
-import com.imagunity.rules.RuleSet;
+import com.imagunity.rules.SampleHeader;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,7 +22,7 @@ public final class DicomTrial implements ConfigurationTrial {
             throw new IllegalArgumentException("« " + node + " » n'est pas un appareil source de cette configuration");
         }
         String called = calledAet == null || calledAet.isBlank() ? routing.aet() : calledAet.strip();
-        Attributes dataset = RuleSet.dataset(fields);
+        Attributes dataset = SampleHeader.of(fields);
         List<DicomRouting.Outgoing> routes = routing.outgoing();
         return routing.outgoingFor(source.aet(), called, dataset).map(r -> new Result(r.name(),
                 routes.indexOf(r) + 1, r.to().stream().map(UUID::toString).toList()))
@@ -32,7 +32,7 @@ public final class DicomTrial implements ConfigurationTrial {
     @Override
     public Result incoming(CentralConfiguration.Dicom dicom, UUID origin, Map<String, String> fields) {
         DicomRouting routing = ConfigurationCompiler.dicom(dicom);
-        Attributes dataset = RuleSet.dataset(fields);
+        Attributes dataset = SampleHeader.of(fields);
         List<DicomRouting.Incoming> routes = routing.incoming();
         return routing.incomingFor(origin, dataset).map(r -> new Result(r.name(), routes.indexOf(r) + 1, r.to()))
                 .orElse(new Result(null, 0, List.of()));

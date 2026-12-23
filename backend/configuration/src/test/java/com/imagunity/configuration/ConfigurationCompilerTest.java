@@ -1,9 +1,12 @@
 package com.imagunity.configuration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.directory.CentralConfiguration;
+import com.imagunity.rules.PriorityRule;
+import com.imagunity.rules.PriorityRules;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,5 +54,21 @@ class ConfigurationCompilerTest {
         assertThatCode(() -> ConfigurationCompiler.requireEffectiveFilters(CentralConfiguration.draft("chu-exemple",
                 CentralConfiguration.Target.everyone(), 1, Instant.now(), null, null, null, null, dicom)))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void priorityRulesAreCompiledInOrderWithTheirDefault() {
+        CentralConfiguration.Dicom dicom = new CentralConfiguration.Dicom("IMAGUNITY", List.of(), List.of(), List.of());
+        assertThat(ConfigurationCompiler.compile(CentralConfiguration.draft("chu-exemple",
+                CentralConfiguration.Target.everyone(), 1, Instant.now(), null, null, null, null, dicom)).priority())
+                .as("bloc absent").isNull();
+
+        PriorityRules rules = ConfigurationCompiler.compile(CentralConfiguration.draft("chu-exemple",
+                CentralConfiguration.Target.everyone(), 1, Instant.now(), null, null,
+                new CentralConfiguration.Priority(null, List.of(
+                        new CentralConfiguration.Rule("thorax", 1, Map.of("Modality", "CT"), null, null),
+                        new CentralConfiguration.Rule("reste", 9, null, null, null))), null, null)).priority();
+        assertThat(rules.defaultPriority()).as("priorité par défaut absente").isEqualTo(5);
+        assertThat(rules.rules()).extracting(PriorityRule::name).containsExactly("thorax", "reste");
     }
 }

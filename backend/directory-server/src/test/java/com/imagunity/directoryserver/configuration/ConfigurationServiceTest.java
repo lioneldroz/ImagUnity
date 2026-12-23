@@ -100,4 +100,11 @@ class ConfigurationServiceTest {
                 null, priority("SOPClassUID", "1.2*"), null, route("Rows", "512"))))
                 .as("texte, identifiant ou nombre").doesNotThrowAnyException();
     }
+
+    @Test
+    void aTrialWithoutPriorityRulesGivesNoPriority() {
+        AdminService.DraftRequest routesOnly = new AdminService.DraftRequest(CentralConfiguration.Target.everyone(),
+                null, null, null, null, route("Modality", "CT"));
+        assertThat(admin.trial(routesOnly, Map.of("Modality", "CT"))).isEqualTo(new AdminService.Trial(0, null));
+    }
 }

@@ -4,7 +4,9 @@ import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.entries.PublishedBoxes;
-import com.imagunity.rules.RuleSet;
+import com.imagunity.rules.PriorityRule;
+import com.imagunity.rules.PriorityRules;
+import com.imagunity.rules.SampleHeader;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
@@ -12,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.dcm4che3.data.Attributes;
 
 /**
  * Page d'administration : état du parc, préparation et essai des configurations. Le service ne signe rien : la clé du
@@ -77,7 +80,7 @@ public class AdminService {
     }
 
     /** Brouillon vérifié, et ses règles compilées. */
-    private record Prepared(CentralConfiguration draft, RuleSet rules) {
+    private record Prepared(CentralConfiguration draft, PriorityRules priority) {
     }
 
     private Prepared prepare(DraftRequest request) {
@@ -89,7 +92,7 @@ public class AdminService {
         } catch (DirectoryException | NullPointerException e) {
             throw new InvalidDocumentException(e.getMessage() == null ? "Brouillon incomplet" : e.getMessage());
         }
-        return new Prepared(draft, configurations.checkBeforePublication(draft));
+        return new Prepared(draft, configurations.checkBeforePublication(draft).priority());
     }
 
     /** Prépare le document à signer : prochain numéro, date d'émission, règles vérifiées comme par la box. */
@@ -97,11 +100,22 @@ public class AdminService {
         return prepare(request).draft();
     }
 
+    /**
+     * Résultat d'un essai sur un en-tête.
+     *
+     * @param priority     priorité de la série, ou 0 sans règles de priorité
+     * @param priorityRule règle de priorité appliquée, ou {@code null} (priorité par défaut)
+     */
+    public record Trial(int priority, String priorityRule) {
+    }
+
     /** Essaie des règles (brouillon) sur un en-tête d'essai. */
-    public RuleSet.Trial trial(DraftRequest request, Map<String, String> header) {
-        RuleSet rules = prepare(request).rules();
+    public Trial trial(DraftRequest request, Map<String, String> header) {
+        PriorityRules rules = prepare(request).priority();
         try {
-            return rules.trial(RuleSet.dataset(header));
+            Attributes dataset = SampleHeader.of(header);
+            return rules == null ? new Trial(0, null) : new Trial(rules.priorityOf(dataset),
+                    rules.ruleFor(dataset).map(PriorityRule::name).orElse(null));
         } catch (IllegalArgumentException e) {
             throw new InvalidDocumentException(e.getMessage());
         }

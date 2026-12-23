@@ -9,8 +9,8 @@ import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.rules.DicomRouting;
+import com.imagunity.rules.PriorityRules;
 import com.imagunity.rules.PrioritySource;
-import com.imagunity.rules.RuleSet;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -72,7 +72,7 @@ public final class CentralRules implements CentralConfigurationStatus {
     static final int REMEMBERED = 32;
 
     /** Version appliquée. */
-    record Applied(CentralConfiguration configuration, RuleSet rules, DicomRouting dicom, Instant appliedAt) {
+    record Applied(CentralConfiguration configuration, PriorityRules priority, DicomRouting dicom, Instant appliedAt) {
     }
 
     /**
@@ -176,7 +176,7 @@ public final class CentralRules implements CentralConfigurationStatus {
                         + "la prochaine lecture de l'annuaire", e.getMessage());
                 return;
             }
-            applied = new Applied(configuration, rules.rules(), rules.dicom(), stored.appliedAt());
+            applied = new Applied(configuration, rules.priority(), rules.dicom(), stored.appliedAt());
             appliedDocument = stored.document();
             floor = Math.max(floor, configuration.sequence());
             LOG.info("Configuration centrale {} en vigueur (appliquée le {})", configuration.describe(),
@@ -239,7 +239,7 @@ public final class CentralRules implements CentralConfigurationStatus {
                 continue;
             }
             Instant now = clock.instant();
-            applied = new Applied(candidate, rules.rules(), rules.dicom(), now);
+            applied = new Applied(candidate, rules.priority(), rules.dicom(), now);
             appliedDocument = found.document().toJson();
             unverifiedDocument = null;
             floor = Math.max(floor, candidate.sequence());
@@ -310,10 +310,10 @@ public final class CentralRules implements CentralConfigurationStatus {
     /** Règles de priorité centrales, si la version appliquée en fixe. */
     public Optional<PrioritySource.Snapshot> priority() {
         Applied a = applied;
-        if (a == null || a.rules().priority() == null) {
+        if (a == null || a.priority() == null) {
             return Optional.empty();
         }
-        return Optional.of(new PrioritySource.Snapshot(a.rules().priority(), "configuration centrale n° "
+        return Optional.of(new PrioritySource.Snapshot(a.priority(), "configuration centrale n° "
                 + a.configuration().sequence(), a.appliedAt(), refusal));
     }
 
@@ -376,7 +376,7 @@ public final class CentralRules implements CentralConfigurationStatus {
         CentralConfiguration c = a == null ? null : a.configuration();
         return new Snapshot(c == null ? 0 : c.sequence(), c == null ? null : c.issuedAt(),
                 c == null ? null : c.author(), c == null ? null : c.comment(), a == null ? null : a.appliedAt(),
-                a != null && a.rules().priority() != null, c != null && c.routing() != null, refused, refusal,
+                a != null && a.priority() != null, c != null && c.routing() != null, refused, refusal,
                 checkedAt, error);
     }
 

@@ -59,7 +59,7 @@ public record PriorityRules(int defaultPriority, List<PriorityRule> rules) imple
     }
 
     /** Première règle remplie par cet en-tête ; vide : la priorité par défaut s'applique. */
-    Optional<PriorityRule> ruleFor(Attributes dataset) {
+    public Optional<PriorityRule> ruleFor(Attributes dataset) {
         return rules.stream().filter(rule -> rule.matches(dataset)).findFirst();
     }
 

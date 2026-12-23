@@ -43,18 +43,18 @@ class DicomRoutingTest {
         assertThat(d.calledAets("LOCAL")).containsExactly("IMAGUNITY_NORD", "IU_TO_C");
         assertThat(d.outgoingBoxes()).containsExactly(B, C);
 
-        var ct = RuleSet.dataset(Map.of("Modality", "CT", "SeriesDescription", "THORAX"));
+        var ct = SampleHeader.of(Map.of("Modality", "CT", "SeriesDescription", "THORAX"));
         assertThat(d.outgoingFor("CT_URG", "IMAGUNITY_NORD", ct)).hasValueSatisfying(r -> assertThat(r.name())
                 .isEqualTo("ct-vers-b"));
         assertThat(d.outgoingFor("PACS_NORD", "IMAGUNITY_NORD", ct)).hasValueSatisfying(r -> assertThat(r.to())
                 .containsExactly(B, C));
-        assertThat(d.outgoingFor("PACS_NORD", "IU_TO_C", RuleSet.dataset(Map.of("Modality", "MR"))))
+        assertThat(d.outgoingFor("PACS_NORD", "IU_TO_C", SampleHeader.of(Map.of("Modality", "MR"))))
                 .hasValueSatisfying(r -> assertThat(r.name()).isEqualTo("ancienne-route"));
-        assertThat(d.outgoingFor("PACS_NORD", "IMAGUNITY_NORD", RuleSet.dataset(Map.of("Modality", "MR"))))
+        assertThat(d.outgoingFor("PACS_NORD", "IMAGUNITY_NORD", SampleHeader.of(Map.of("Modality", "MR"))))
                 .as("aucune route").isEmpty();
         assertThat(d.outgoingFor(null, null, ct)).isEmpty();
 
-        var mr = RuleSet.dataset(Map.of("Modality", "MR"));
+        var mr = SampleHeader.of(Map.of("Modality", "MR"));
         assertThat(d.incomingFor(B, mr)).hasValueSatisfying(r -> assertThat(r.to()).containsExactly("pacs-irm"));
         assertThat(d.incomingFor(C, mr)).hasValueSatisfying(r -> assertThat(r.name()).isEqualTo("reste"));
         assertThat(d.incomingFor(null, mr)).hasValueSatisfying(r -> assertThat(r.name()).isEqualTo("reste"));

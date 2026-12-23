@@ -11,7 +11,6 @@ import com.imagunity.directoryserver.common.ConflictException;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.common.Outcome;
 import com.imagunity.directoryserver.entries.PublishedBoxes;
-import com.imagunity.rules.RuleSet;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -91,9 +90,9 @@ public class ConfigurationService {
     }
 
     /** Vérifie les règles et la configuration DICOM en les compilant, comme la box le fera. */
-    private static RuleSet check(CentralConfiguration configuration) {
+    private static ConfigurationCompiler.Compiled check(CentralConfiguration configuration) {
         try {
-            return ConfigurationCompiler.compile(configuration).rules();
+            return ConfigurationCompiler.compile(configuration);
         } catch (IllegalArgumentException e) {
             throw new InvalidDocumentException("Règle invalide : " + e.getMessage());
         }
@@ -133,10 +132,10 @@ public class ConfigurationService {
     }
 
     /** Vérifie un document avant sa publication : règles et configuration DICOM, puis garde-fous. */
-    public RuleSet checkBeforePublication(CentralConfiguration configuration) {
-        RuleSet rules = check(configuration);
+    public ConfigurationCompiler.Compiled checkBeforePublication(CentralConfiguration configuration) {
+        ConfigurationCompiler.Compiled compiled = check(configuration);
         checkPublication(configuration);
-        return rules;
+        return compiled;
     }
 
     /**
