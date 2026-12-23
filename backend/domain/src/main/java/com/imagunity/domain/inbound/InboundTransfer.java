@@ -121,7 +121,8 @@ public record InboundTransfer(UUID transferId, String peerName, String packageGr
     public InboundTransfer failed(String reason, Instant now) {
         requireAnnounced();
         return new InboundTransfer(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement,
-                State.FAILED, FailureReason.bounded(reason), createdAt, now, restoredInstances, false, restoredParts, expectedInstances);
+                State.FAILED, FailureReason.bounded(reason), createdAt, now, restoredInstances, false,
+                restoredParts, expectedInstances);
     }
 
     /** L'accusé du transfert terminé est parti (il peut repartir, si l'émetteur ne l'a pas eu). */

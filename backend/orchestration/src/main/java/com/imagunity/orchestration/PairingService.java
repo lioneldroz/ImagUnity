@@ -67,7 +67,8 @@ public final class PairingService {
     public synchronized void join(String name, String address, UUID expectedBox) {
         Peer.requireValidName(name);
         if (RESERVED.matcher(name).matches()) {
-            throw new IllegalArgumentException("Nom de partenaire réservé aux connexions pas encore vérifiées : " + name);
+            throw new IllegalArgumentException(
+                    "Nom de partenaire réservé aux connexions pas encore vérifiées : " + name);
         }
         // Avant l'appel : la connexion peut être signalée avant son retour.
         pending = new Pending(name, clock.instant(), expectedBox);

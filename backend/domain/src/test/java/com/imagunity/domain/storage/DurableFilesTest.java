@@ -38,9 +38,9 @@ class DurableFilesTest {
 
     @Test
     void aDirectoryOutsideTheTopIsRefused() {
-        List<Path> forced = new ArrayList<>();
+        Path top = Path.of("a").toAbsolutePath();
 
-        assertThatThrownBy(() -> DurableFiles.forceDirectories(Path.of("a/b"), Path.of("a").toAbsolutePath(), forced::add))
+        assertThatThrownBy(() -> DurableFiles.forceDirectories(Path.of("a/b"), top, DurableFiles::force))
                 .as("rien ne serait forcé, sans que rien ne le dise").isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -56,8 +56,8 @@ public record Transfer(
      * Passe à l'état {@code next} ; le message d'erreur est effacé.
      *
      * @throws IllegalStateException si la transition n'est pas autorisée, ou s'il lui manque quelque chose : la cause
-     *                               d'un échec (utiliser {@link #failed}), les paquets d'un transfert empaqueté (utiliser
-     *                               {@link #packaged} la première fois)
+     *                               d'un échec (utiliser {@link #failed}), les paquets d'un transfert empaqueté
+     *                               (utiliser {@link #packaged} la première fois)
      */
     public Transfer moveTo(TransferState next, Instant now) {
         requireTransition(next);
@@ -72,7 +72,8 @@ public record Transfer(
     public Transfer failed(String reason, Instant now) {
         requireTransition(TransferState.FAILED);
         return new Transfer(id, studyInstanceUid, calledAet, destination, TransferState.FAILED, sizeBytes,
-                packageGroupId, partCount, FailureReason.bounded(Objects.requireNonNull(reason, "reason")), createdAt, now);
+                packageGroupId, partCount, FailureReason.bounded(Objects.requireNonNull(reason, "reason")),
+                createdAt, now);
     }
 
     /** Enregistre le résultat de l'empaquetage et passe à {@link TransferState#PACKAGED}. */
