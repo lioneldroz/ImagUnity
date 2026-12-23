@@ -4,6 +4,7 @@ import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
@@ -155,6 +156,12 @@ final class Bench implements AutoCloseable {
             relay.close();
             relay = null;
         }
+    }
+
+    /** Attend que le relais ait lu dans l'annuaire que la box a cet état : il accepte ou refuse ses requêtes d'après lui. */
+    void awaitRelayView(Box box, String status) {
+        LocalDirectory view = relay.getBean(LocalDirectory.class);
+        await(() -> status.equals(view.status(box.boxId()).name()), "le relais voit " + box.spec.name() + " " + status);
     }
 
     // --- Box ---

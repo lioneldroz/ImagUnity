@@ -85,7 +85,7 @@ class RevocationScenarioTest {
         bench.revoke(a, "box compromise (scénario)");
         awaitStatus(b, a.boxId(), "REVOKED");
         awaitStatus(a, a.boxId(), "REVOKED");
-        Bench.sleep(Duration.ofSeconds(3)); // le relais relit l'annuaire chaque seconde
+        bench.awaitRelayView(a, "REVOKED");
         Studies.Study study = Studies.ct(1, 2);
 
         // La box révoquée reçoit encore de son PACS, mais le relais refuse ses dépôts : son transfert échoue.
@@ -116,7 +116,7 @@ class RevocationScenarioTest {
         bench.renew(b, Duration.ofDays(30));
         awaitStatus(a, b.boxId(), "ACTIVE");
         awaitStatus(b, b.boxId(), "ACTIVE");
-        Bench.sleep(Duration.ofSeconds(3)); // relecture de l'annuaire par le relais
+        bench.awaitRelayView(b, "ACTIVE");
         assertThat(a.retry(a.sentTransfer(study.uid()).orElseThrow().path("id").asString()).statusCode())
                 .isEqualTo(200);
 
