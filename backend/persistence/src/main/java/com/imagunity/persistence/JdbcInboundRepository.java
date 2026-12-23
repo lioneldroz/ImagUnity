@@ -6,10 +6,12 @@ import com.imagunity.domain.inbound.InboundTransfer;
 import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -58,7 +60,7 @@ public final class JdbcInboundRepository implements InboundRepository {
                 .params(t.transferId(), t.peerName(), t.packageGroupId(), t.studyInstanceUid(), t.partCount(),
                         t.announcement(), t.state().name(), t.errorMessage(), Sql.utc(t.createdAt()),
                         Sql.utc(t.updatedAt()), t.restoredInstances(), t.ackSent(),
-                        t.restoredParts().stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")),
+                        t.restoredParts().stream().map(String::valueOf).collect(Collectors.joining(",")),
                         t.expectedInstances())
                 .update();
     }
@@ -114,10 +116,10 @@ public final class JdbcInboundRepository implements InboundRepository {
                 rs.getBoolean("ack_sent"), parts(rs.getString("restored_parts")), rs.getInt("expected_instances"));
     }
 
-    private static java.util.List<Integer> parts(String csv) {
+    private static List<Integer> parts(String csv) {
         if (csv == null || csv.isBlank()) {
-            return java.util.List.of();
+            return List.of();
         }
-        return java.util.Arrays.stream(csv.split(",")).map(String::strip).map(Integer::valueOf).toList();
+        return Arrays.stream(csv.split(",")).map(String::strip).map(Integer::valueOf).toList();
     }
 }

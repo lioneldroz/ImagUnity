@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -85,7 +87,7 @@ class JdbcInboundRepositoryTest {
         InboundTransfer restored = announced("box-a", "g2").restored(6, t0.plusSeconds(1));
         InboundTransfer failed = announced("box-a", "g3").failed("x", t0.plusSeconds(2));
         InboundTransfer acked = announced("box-a", "g4").restored(1, t0).acknowledged(t0.plusSeconds(3));
-        for (InboundTransfer t : java.util.List.of(pending, restored, failed, acked)) {
+        for (InboundTransfer t : List.of(pending, restored, failed, acked)) {
             repository.saveTransfer(t);
         }
 
@@ -106,9 +108,9 @@ class JdbcInboundRepositoryTest {
 
         assertThat(repository.findRecentTransfers(2)).containsExactly(second, third);
         assertThat(repository.countTransfersByState()).containsOnly(
-                java.util.Map.entry(InboundTransfer.State.ANNOUNCED, 1L),
-                java.util.Map.entry(InboundTransfer.State.RESTORED, 1L),
-                java.util.Map.entry(InboundTransfer.State.FAILED, 1L));
+                Map.entry(InboundTransfer.State.ANNOUNCED, 1L),
+                Map.entry(InboundTransfer.State.RESTORED, 1L),
+                Map.entry(InboundTransfer.State.FAILED, 1L));
     }
 
     /** Cf. {@code JdbcTransferRepositoryTest#syncedRecordsSurviveABrutalStop}. */

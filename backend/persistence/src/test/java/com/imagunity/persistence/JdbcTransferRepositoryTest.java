@@ -12,6 +12,7 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -102,11 +103,11 @@ class JdbcTransferRepositoryTest {
         repository.create(transfer);
         assertThat(repository.instances(transfer.id())).as("transfert d'une version antérieure").isEmpty();
 
-        repository.saveInstances(transfer.id(), java.util.Map.of("2.25.1.1.1", "a".repeat(64),
+        repository.saveInstances(transfer.id(), Map.of("2.25.1.1.1", "a".repeat(64),
                 "2.25.1.1.2", "b".repeat(64)));
-        assertThat(repository.instances(transfer.id())).containsOnly(java.util.Map.entry("2.25.1.1.1", "a".repeat(64)),
-                java.util.Map.entry("2.25.1.1.2", "b".repeat(64)));
-        repository.saveInstances(transfer.id(), java.util.Collections.singletonMap("2.25.1.1.3", null));
+        assertThat(repository.instances(transfer.id())).containsOnly(Map.entry("2.25.1.1.1", "a".repeat(64)),
+                Map.entry("2.25.1.1.2", "b".repeat(64)));
+        repository.saveInstances(transfer.id(), Collections.singletonMap("2.25.1.1.3", null));
         assertThat(repository.instances(transfer.id())).as("contenu inconnu").containsOnlyKeys("2.25.1.1.3")
                 .containsEntry("2.25.1.1.3", null);
 
@@ -199,9 +200,9 @@ class JdbcTransferRepositoryTest {
         assertThat(repository.findRecent(2)).extracting(Transfer::id).containsExactly(b.id(), c.id());
         assertThat(repository.findRecent(10)).hasSize(3);
         assertThat(repository.countByState()).containsOnly(
-                java.util.Map.entry(TransferState.RECEIVED, 1L),
-                java.util.Map.entry(TransferState.PACKAGED, 1L),
-                java.util.Map.entry(TransferState.FAILED, 1L));
+                Map.entry(TransferState.RECEIVED, 1L),
+                Map.entry(TransferState.PACKAGED, 1L),
+                Map.entry(TransferState.FAILED, 1L));
     }
 
     @Test

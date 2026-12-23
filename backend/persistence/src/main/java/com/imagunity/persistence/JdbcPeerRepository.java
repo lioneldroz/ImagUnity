@@ -6,6 +6,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -53,7 +54,7 @@ public final class JdbcPeerRepository implements PeerRepository {
     }
 
     @Override
-    public Optional<Peer> findByBoxId(java.util.UUID boxId) {
+    public Optional<Peer> findByBoxId(UUID boxId) {
         return jdbc.sql("SELECT * FROM peer WHERE box_id = ? ORDER BY name").param(boxId)
                 .query(JdbcPeerRepository::peer).list().stream().findFirst();
     }
@@ -65,6 +66,6 @@ public final class JdbcPeerRepository implements PeerRepository {
 
     private static Peer peer(ResultSet rs, int row) throws SQLException {
         return new Peer(rs.getString("name"), rs.getLong("transport_peer_id"), rs.getString("display_name"),
-                Sql.instant(rs, "paired_at"), rs.getObject("box_id", java.util.UUID.class));
+                Sql.instant(rs, "paired_at"), rs.getObject("box_id", UUID.class));
     }
 }

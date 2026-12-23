@@ -9,12 +9,13 @@ import com.imagunity.domain.peer.Peer;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 class JdbcDirectoryStoreTest {
 
-    private final javax.sql.DataSource dataSource = TestDatabase.migrated();
+    private final DataSource dataSource = TestDatabase.migrated();
     private final JdbcDirectoryStore store = new JdbcDirectoryStore(dataSource);
     private final Instant now = Instant.parse("2026-11-12T10:00:00Z");
 

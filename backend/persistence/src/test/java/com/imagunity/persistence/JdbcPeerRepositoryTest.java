@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.imagunity.domain.peer.Peer;
 import java.time.Instant;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class JdbcPeerRepositoryTest {
@@ -28,13 +29,13 @@ class JdbcPeerRepositoryTest {
 
     @Test
     void findsAPeerByItsBoxId() {
-        java.util.UUID box = java.util.UUID.randomUUID();
+        UUID box = UUID.randomUUID();
         repository.save(new Peer("box-c", 6, null, now).boundTo(box));
         repository.save(new Peer("box-b", 5, null, now).boundTo(box)); // même box, deux contacts
         repository.save(new Peer("box-d", 7, null, now));
 
         assertThat(repository.findByBoxId(box)).map(Peer::name).as("le premier par nom").contains("box-b");
-        assertThat(repository.findByBoxId(java.util.UUID.randomUUID())).isEmpty();
+        assertThat(repository.findByBoxId(UUID.randomUUID())).isEmpty();
     }
 
     @Test
