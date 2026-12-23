@@ -286,6 +286,10 @@ class DirectoryWiringTest {
         assertThatThrownBy(() -> DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment()
                 .withProperty("imagunity.central-configuration.enabled", " false ")))
                 .hasMessageContaining("IMAGUNITY_CENTRAL_CONFIGURATION");
+        // Nom exact de l'ancienne variable d'environnement.
+        assertThatThrownBy(() -> DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment()
+                .withProperty("IMAGUNITY_CENTRAL_CONFIGURATION", "false")))
+                .hasMessageContaining("IMAGUNITY_CENTRAL_CONFIGURATION=false");
     }
 
     @Test

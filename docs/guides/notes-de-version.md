@@ -9,6 +9,7 @@
   - Une box nommée « Attente 3 » dans l'annuaire est appairée automatiquement ; son nom de contact, réservé, était refusé à chaque essai.
   - Si la clé de signature de la box a disparu, ses clés de chiffrement sont mises de côté (`.chiffrement.ancien`) avec un avertissement ; elles étaient effacées en silence.
   - **À vérifier** : la box refuse de démarrer si son fichier de phrase de passe (`IMAGUNITY_DIRECTORY_IDENTITY_PASSPHRASE_FILE`) est vide ; sa clé restait alors en clair, avec un simple avertissement.
+  - **À vérifier** : une box encore réglée avec `IMAGUNITY_CENTRAL_CONFIGURATION=false` refuse de démarrer, comme annoncé ; ce réglage était ignoré en silence. Le retirer.
 
 - **Filtres DICOM (priorité et routes) : anomalies corrigées**. À déployer : service d'annuaire, box et poste du responsable.
   - Un fichier fabriqué exprès, avec un très long champ, ne peut plus occuper la box pendant l'évaluation d'un filtre à plusieurs `*` (`*THORAX*PELVIS*`).

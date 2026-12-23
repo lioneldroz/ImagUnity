@@ -358,7 +358,8 @@ class DirectoryConfiguration {
      */
     static void refuseRemovedSwitches(Environment environment) {
         REMOVED_SWITCHES.forEach((property, variable) -> {
-            String value = environment.getProperty(property);
+            // IMAGUNITY_CENTRAL_CONFIGURATION ne correspond pas au nom de sa propriété : Spring ne fait pas le lien.
+            String value = environment.getProperty(property, environment.getProperty(variable));
             if (value != null && !Boolean.parseBoolean(value.strip())) {
                 throw new IllegalStateException(variable + "=" + value + " n'est plus possible : l'annuaire et la "
                         + "configuration centrale sont obligatoires. Retirer ce réglage");
