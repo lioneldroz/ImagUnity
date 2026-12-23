@@ -82,11 +82,6 @@ public record InboundTransfer(UUID transferId, String peerName, String packageGr
         return state != State.ANNOUNCED && !ackSent;
     }
 
-    /** Vrai si des paquets sont déjà restitués, mais pas tous. */
-    public boolean partiallyRestored() {
-        return state == State.ANNOUNCED && !restoredParts.isEmpty();
-    }
-
     /**
      * Un paquet de plus restitué au PACS.
      *

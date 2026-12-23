@@ -103,9 +103,7 @@ class InboundTest {
     void aNewAnnouncementKeepsTheRestoredParts() {
         InboundTransfer announced = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "première",
                 t0, t0);
-        assertThat(announced.partiallyRestored()).isFalse();
         InboundTransfer progressed = announced.partRestored(2, 3, 5, t1);
-        assertThat(progressed.partiallyRestored()).isTrue();
 
         InboundTransfer again = progressed.announcedAgain("relance", t1.plusSeconds(1));
 
