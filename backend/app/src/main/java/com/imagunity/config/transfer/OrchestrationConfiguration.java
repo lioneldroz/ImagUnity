@@ -45,8 +45,8 @@ import org.springframework.core.env.Environment;
 @Configuration(proxyBeanMethods = false)
 class OrchestrationConfiguration {
 
-    /** Intervalle entre deux essais des accusés qui n'ont pas pu partir. */
-    private static final Duration PENDING_ACKS_EVERY = Duration.ofMinutes(5);
+    /** Intervalle entre deux reprises des restitutions et accusés en attente. */
+    private static final Duration PENDING_EVERY = Duration.ofMinutes(1);
     private static final Logger LOG = LoggerFactory.getLogger(OrchestrationConfiguration.class);
 
     /** Dépôt SQL ; chaque changement est signalé aux consoles connectées. */
@@ -70,6 +70,12 @@ class OrchestrationConfiguration {
     @Bean(destroyMethod = "shutdown")
     ExecutorService orchestrationExecutor() {
         return Executors.newSingleThreadExecutor(Thread.ofPlatform().name("orchestrateur").daemon().factory());
+    }
+
+    /** Restitutions au PACS, une à la fois : un PACS lent ou figé ne retient pas les autres étapes des transferts. */
+    @Bean(destroyMethod = "shutdown")
+    ExecutorService restoringExecutor() {
+        return Executors.newSingleThreadExecutor(Thread.ofPlatform().name("restitution").daemon().factory());
     }
 
     /**
@@ -116,13 +122,14 @@ class OrchestrationConfiguration {
     @Bean
     ReceiveOrchestrator receiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
                                             StudyRestorer restorer, RestoreProperties properties,
-                                            ExecutorService orchestrationExecutor, Clock clock,
+                                            ExecutorService orchestrationExecutor,
+                                            ExecutorService restoringExecutor, Clock clock,
                                             ObjectProvider<PeerAuthorization> authorization,
                                             ObjectProvider<MessageSigner> signer,
                                             ObjectProvider<PacketEncryption> encryption) {
         return new ReceiveOrchestrator(inbound, peers, transport,
                 new PackageReader(properties.maxUnpackedSize().toBytes()), restorer, properties.inboxDir(),
-                properties.maxInboundFileSize().toBytes(), orchestrationExecutor, clock,
+                properties.maxInboundFileSize().toBytes(), orchestrationExecutor, restoringExecutor, clock,
                 new PeerSecurity(authorization.getObject(), signer.getObject(), encryption.getObject()));
     }
 
@@ -139,7 +146,7 @@ class OrchestrationConfiguration {
     @Bean
     SmartLifecycle orchestrationLifecycle(SendOrchestrator orchestrator, ReceiveOrchestrator receiver,
                                           PairingService pairing, TransportPort transport) {
-        PendingAcks acks = new PendingAcks(receiver, PENDING_ACKS_EVERY);
+        PendingReceptions pending = new PendingReceptions(receiver, PENDING_EVERY);
         return new Lifecycle(Phases.ORCHESTRATION, () -> {
             pairing.start();
             orchestrator.start();
@@ -149,7 +156,7 @@ class OrchestrationConfiguration {
             } catch (TransportException e) {
                 LOG.warn("Rattrapage des arrivées impossible : {}", e.getMessage());
             }
-            acks.start();
-        }, acks::stop);
+            pending.start();
+        }, pending::stop);
     }
 }

@@ -11,7 +11,8 @@
   - Un examen reçu, ou une réception en échec, que la box n'a pas pu traiter (base indisponible un instant) est repris au bout d'une minute ; il restait en attente jusqu'au redémarrage de la box, ou pour toujours pour un échec.
   - Côté émetteur, la fin ou l'échec d'un envoi est repris de la même façon, y compris si la box s'arrête juste après un échec : le transfert restait affiché en cours.
   - Une réception interrompue par un disque plein est déclarée en échec ; elle restait en attente jusqu'au redémarrage de la box.
-  - Un accusé qui n'a pas pu partir (annuaire pas à jour, disque plein) est renvoyé toutes les cinq minutes, et non plus au redémarrage seulement.
+  - Un accusé qui n'a pas pu partir (annuaire pas à jour, disque plein) est renvoyé chaque minute, et non plus au redémarrage seulement.
+  - Un PACS lent ou figé ne retient plus les envois ni les autres réceptions de la box : la restitution se fait à part.
 
 - **Démarrage et arrêt de la box : anomalies corrigées**. À déployer : la box seule.
   - L'appairage automatique demande toutes les box désignées par les routes. Quand deux box ne répondaient pas, les suivantes n'étaient jamais demandées.

@@ -2,8 +2,6 @@ package com.imagunity.orchestration;
 
 import com.imagunity.domain.exam.StudyRestorer;
 import com.imagunity.domain.inbound.InboundTransfer;
-import com.imagunity.domain.peer.Peer;
-import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.domain.storage.FileDigests;
 import com.imagunity.packaging.PackageManifest;
 import com.imagunity.packaging.PackageReader;
@@ -11,7 +9,6 @@ import com.imagunity.packaging.UnpackedPackage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -22,29 +19,33 @@ import java.util.UUID;
  */
 final class PacketRestorer {
 
-    private final PeerRepository peers;
     private final PackageReader reader;
     private final StudyRestorer restorer;
     private final PacketEncryption encryption;
     private final Path inboxDir;
-    private final Clock clock;
 
-    PacketRestorer(PeerRepository peers, PackageReader reader, StudyRestorer restorer, PacketEncryption encryption,
-                   Path inboxDir, Clock clock) {
-        this.peers = peers;
+    PacketRestorer(PackageReader reader, StudyRestorer restorer, PacketEncryption encryption, Path inboxDir) {
         this.reader = reader;
         this.restorer = restorer;
         this.encryption = encryption;
         this.inboxDir = inboxDir;
-        this.clock = clock;
     }
 
     /**
-     * @return le transfert, avec ce paquet restitué (pas encore enregistré)
+     * Paquet restitué.
+     *
+     * @param instances instances envoyées au PACS
+     * @param expected  instances de l'étude entière, d'après le manifeste du paquet
+     */
+    record Restored(int instances, int expected) {
+    }
+
+    /**
+     * @param origin box émettrice, {@code null} si elle n'est pas connue
      * @throws IOException si le paquet est refusé, ou n'a pas pu être restitué
      */
-    InboundTransfer restore(InboundTransfer transfer, TransferAnnouncement a, TransferAnnouncement.Part part,
-                            Path packet) throws IOException {
+    Restored restore(UUID origin, InboundTransfer transfer, TransferAnnouncement a, TransferAnnouncement.Part part,
+                     Path packet) throws IOException {
         Path work = inboxDir.resolve(transfer.peerName()).resolve("restore-" + transfer.transferId() + "-"
                 + part.index());
         // Restes d'une restitution interrompue (arrêt de la box pendant le dépaquetage) : on repart de zéro, sinon
@@ -73,11 +74,8 @@ final class PacketRestorer {
                 instances.add(new StudyRestorer.Instance(instance.seriesInstanceUid(),
                         instance.entry().sopInstanceUid(), instance.file()));
             }
-            // Box émettrice : les routes entrantes centrales peuvent choisir les PACS selon elle.
-            UUID origin = peers.findByName(transfer.peerName()).map(Peer::boxId).orElse(null);
             restorer.restore(origin, a.studyInstanceUid(), instances);
-            return transfer.partRestored(part.index(), instances.size(), m.studyTotals().instances(),
-                    clock.instant());
+            return new Restored(instances.size(), m.studyTotals().instances());
         } finally {
             LocalFiles.deleteTree(work);
         }

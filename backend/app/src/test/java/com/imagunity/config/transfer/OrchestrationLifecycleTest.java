@@ -78,7 +78,7 @@ class OrchestrationLifecycleTest {
         SendOrchestrator sender = new SendOrchestrator(null, null, new StudyPackager(PackagingConfig.defaults()),
                 transport, Path.of("outbox"), idle, Clock.systemUTC(), PeerSecurity.none());
         ReceiveOrchestrator receiver = new ReceiveOrchestrator(null, null, transport, new PackageReader(1), null,
-                Path.of("inbox"), 1, idle, Clock.systemUTC(), PeerSecurity.none());
+                Path.of("inbox"), 1, idle, idle, Clock.systemUTC(), PeerSecurity.none());
         PairingService pairing = new PairingService(null, transport, Clock.systemUTC(), Duration.ofHours(1));
         return new OrchestrationConfiguration().orchestrationLifecycle(sender, receiver, pairing, transport);
     }

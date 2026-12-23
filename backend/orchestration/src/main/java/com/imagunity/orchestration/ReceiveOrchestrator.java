@@ -1,7 +1,6 @@
 package com.imagunity.orchestration;
 
 import com.imagunity.domain.exam.StudyRestorer;
-import com.imagunity.domain.inbound.InboundFile;
 import com.imagunity.domain.inbound.InboundRepository;
 import com.imagunity.domain.inbound.InboundTransfer;
 import com.imagunity.domain.peer.Peer;
@@ -10,12 +9,10 @@ import com.imagunity.packaging.PackageReader;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportPort;
-import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -35,7 +32,7 @@ import java.util.concurrent.Executor;
  * </pre>
  * Les fichiers et l'annonce arrivent dans n'importe quel ordre : la restitution est tentée à chaque arrivée.
  * Une fois le transfert restitué ou en échec, un {@link TransferAck accusé} part vers l'émetteur ; s'il n'a pas pu
- * partir, il est renvoyé plus tard ({@link #sendPendingAcks}).
+ * partir, il est renvoyé plus tard ({@link #resumePending}).
  *
  * <p>Relance par l'émetteur : une nouvelle annonce d'un transfert en échec (même groupe de paquets) ouvre une
  * nouvelle tentative ; les paquets de la tentative ratée ont été écartés à l'échec. Une nouvelle annonce d'un
@@ -56,9 +53,10 @@ import java.util.concurrent.Executor;
  * </ul>
  *
  * <p>Il traite les annonces et les accusés ; {@link InboundPackets} suit les fichiers téléchargés,
- * {@link PacketRestorer} vérifie un paquet et le restitue.
+ * {@link Restorations} enchaîne les restitutions, {@link PacketRestorer} vérifie un paquet et le restitue.
  *
- * <p>Toutes les étapes s'exécutent sur l'{@link Executor} fourni, prévu à un seul fil.
+ * <p>Toutes les étapes s'exécutent sur l'{@link Executor} fourni, prévu à un seul fil ; seule la restitution au PACS,
+ * qui peut être longue, a le sien.
  */
 public final class ReceiveOrchestrator {
 
@@ -72,13 +70,17 @@ public final class ReceiveOrchestrator {
     private final TransferMessages messages;
     private final PeerAuthorization authorization;
     private final InboundPackets packets;
-    private final PacketRestorer restorer;
+    private final Restorations restorations;
     /** Transferts dont l'accusé attend, déjà signalés dans le journal. */
     private final Set<UUID> delayedAcks = new HashSet<>();
 
+    /**
+     * @param executor  fil des étapes, à un seul fil
+     * @param restoring fil des restitutions, à un seul fil : un PACS lent ou figé n'y retient que les restitutions
+     */
     public ReceiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
                                PackageReader reader, StudyRestorer restorer, Path inboxDir, long maxFileSize,
-                               Executor executor, Clock clock, PeerSecurity security) {
+                               Executor executor, Executor restoring, Clock clock, PeerSecurity security) {
         this.inbound = inbound;
         this.peers = peers;
         this.transport = transport;
@@ -87,8 +89,10 @@ public final class ReceiveOrchestrator {
         this.messages = new TransferMessages(security.signer());
         this.authorization = security.authorization();
         this.packets = new InboundPackets(inbound, transport, inboxDir, maxFileSize, clock, messages,
-                this::tryComplete, this::fail);
-        this.restorer = new PacketRestorer(peers, reader, restorer, security.encryption(), inboxDir, clock);
+                this::advance, this::fail);
+        this.restorations = new Restorations(inbound, peers, messages, packets,
+                new PacketRestorer(reader, restorer, security.encryption(), inboxDir), executor, restoring, clock,
+                this::sendAck, this::fail);
     }
 
     /** S'abonne aux événements du transport, reprend les transferts annoncés et les accusés en attente. */
@@ -99,11 +103,28 @@ public final class ReceiveOrchestrator {
     }
 
     /**
-     * Envoie les accusés qui n'ont pas pu partir (annuaire pas à jour, disque plein…) ; à appeler de temps en temps.
-     * Sans eux, l'émetteur attendrait jusqu'au redémarrage de cette box.
+     * Reprend ce qui attend : restitution dont le résultat n'a pas pu être enregistré, accusé qui n'a pas pu partir
+     * (base indisponible un instant, annuaire pas à jour, disque plein…). À appeler de temps en temps : sans cela, le
+     * transfert attendrait le redémarrage de cette box.
      */
-    public void sendPendingAcks() {
-        run(() -> inbound.findAwaitingAck().forEach(t -> recover(t, () -> sendAck(t))));
+    public void resumePending() {
+        run(() -> {
+            inbound.findTransfers(InboundTransfer.State.ANNOUNCED).forEach(this::resumeRestoration);
+            inbound.findAwaitingAck().forEach(this::resumeAck);
+        });
+    }
+
+    private void resumeRestoration(InboundTransfer transfer) {
+        recover(transfer, () -> advance(transfer.peerName(), transfer.packageGroupId()));
+    }
+
+    private void resumeAck(InboundTransfer transfer) {
+        recover(transfer, () -> sendAck(transfer));
+    }
+
+    /** Un paquet ou une annonce est arrivé : la restitution du transfert avance. */
+    private void advance(String peerName, String groupId) {
+        restorations.advance(peerName, groupId);
     }
 
     private void run(Runnable step) {
@@ -175,7 +196,7 @@ public final class ReceiveOrchestrator {
             InboundTransfer known = existing.get();
             if (isReplay(known, a)) {
                 // Même annonce, remise après un redémarrage ou une erreur : ce qui restait à faire reprend.
-                tryComplete(peer.get().name(), known.packageGroupId());
+                advance(peer.get().name(), known.packageGroupId());
                 return;
             }
             if (known.state() == InboundTransfer.State.RESTORED) {
@@ -187,7 +208,7 @@ public final class ReceiveOrchestrator {
                 inbound.saveTransfer(known.announcedAgain(messages.store(a), clock.instant()));
                 LOG.log(Level.INFO, "Transfert {0} relancé par {1} pendant sa réception", a.transferId(),
                         peer.get().name());
-                tryComplete(peer.get().name(), a.packageGroupId());
+                advance(peer.get().name(), a.packageGroupId());
                 return;
             }
             if (known.state() != InboundTransfer.State.FAILED || !known.packageGroupId().equals(a.packageGroupId())) {
@@ -202,7 +223,7 @@ public final class ReceiveOrchestrator {
                 a.studyInstanceUid(), a.parts().size(), messages.store(a), createdAt, clock.instant()));
         LOG.log(Level.INFO, "Transfert {0} annoncé par {1} ({2} paquet(s))", a.transferId(), peer.get().name(),
                 a.parts().size());
-        tryComplete(peer.get().name(), a.packageGroupId());
+        advance(peer.get().name(), a.packageGroupId());
     }
 
     /** Vrai si l'annonce reçue est celle déjà enregistrée (même date d'émission, ou sans date des deux côtés). */
@@ -220,84 +241,19 @@ public final class ReceiveOrchestrator {
                         .map(stored -> stored.isBefore(received.announcedAt())).orElse(true);
     }
 
-    // --- Restitution ---
-
-    /**
-     * Restitue au fil de l'eau : chaque paquet reçu (et annoncé) est vérifié et restitué au PACS sans attendre les
-     * autres ; les séries prioritaires, dans les premiers paquets, arrivent ainsi les premières. Une fois tous les
-     * paquets restitués, le nombre d'instances est contrôlé et l'accusé part.
-     */
-    private void tryComplete(String peerName, String groupId) {
-        Optional<InboundTransfer> found = inbound.findTransferByGroup(peerName, groupId)
-                .filter(t -> t.state() == InboundTransfer.State.ANNOUNCED);
-        if (found.isEmpty()) {
-            return;
-        }
-        InboundTransfer transfer = found.get();
-        TransferAnnouncement a = messages.decodeAnnouncement(transfer.announcement()).orElseThrow();
-        List<TransferAnnouncement.Part> parts = a.parts().stream()
-                .sorted(Comparator.comparingInt(TransferAnnouncement.Part::index)).toList();
-        for (TransferAnnouncement.Part part : parts) {
-            if (transfer.restoredParts().contains(part.index())) {
-                // Copie restée sur le disque si la box s'est arrêtée juste après la restitution du paquet.
-                packets.discardRestored(peerName, part.fileName());
-                continue;
-            }
-            Optional<InboundFile> file = inbound.findFiles(peerName, part.fileName()).stream()
-                    .filter(f -> f.state() == InboundFile.State.DOWNLOADED).findFirst();
-            if (file.isEmpty()) {
-                continue; // pas encore reçu : restitué à son arrivée
-            }
-            Optional<InboundTransfer> progressed = restorePart(transfer, a, part, file.get());
-            if (progressed.isEmpty()) {
-                return; // échec : transfert en échec, accusé envoyé
-            }
-            transfer = progressed.get();
-        }
-        if (transfer.restoredParts().size() < parts.size()) {
-            return; // en attente d'autres paquets
-        }
-        if (transfer.restoredInstances() != transfer.expectedInstances()) {
-            fail(transfer, "Étude incomplète : " + transfer.restoredInstances() + " instance(s) sur "
-                    + transfer.expectedInstances());
-            return;
-        }
-        InboundTransfer restored = transfer.restored(clock.instant());
-        inbound.saveTransfer(restored);
-        LOG.log(Level.INFO, "Transfert {0} de {1} restitué au PACS local ({2} instance(s))", transfer.transferId(),
-                transfer.peerName(), restored.restoredInstances());
-        sendAck(restored);
-    }
-
-    /** Restitue un paquet et enregistre l'avancement ; rend le transfert mis à jour, vide en cas d'échec. */
-    private Optional<InboundTransfer> restorePart(InboundTransfer transfer, TransferAnnouncement a,
-                                                  TransferAnnouncement.Part part, InboundFile file) {
-        InboundTransfer progressed;
-        try {
-            progressed = restorer.restore(transfer, a, part, file.file());
-        } catch (IOException | RuntimeException e) {
-            fail(transfer, "Restitution impossible : " + e.getMessage());
-            return Optional.empty();
-        }
-        inbound.saveTransfer(progressed);
-        packets.discardRestored(transfer.peerName(), part.fileName());
-        LOG.log(Level.INFO, "Transfert {0} de {1} : paquet {2}/{3} restitué au PACS local ({4} instance(s), {5}/{3} "
-                + "paquet(s))", transfer.transferId(), transfer.peerName(), part.index(), part.count(),
-                progressed.restoredInstances() - transfer.restoredInstances(), progressed.restoredParts().size());
-        return Optional.of(progressed);
-    }
+    // --- Reprise ---
 
     void recover() {
         List<InboundTransfer> announced = inbound.findTransfers(InboundTransfer.State.ANNOUNCED);
         if (!announced.isEmpty()) {
             LOG.log(Level.INFO, "Reprise : {0} transfert(s) reçu(s) en attente", announced.size());
         }
-        announced.forEach(t -> recover(t, () -> tryComplete(t.peerName(), t.packageGroupId())));
+        announced.forEach(this::resumeRestoration);
         List<InboundTransfer> awaitingAck = inbound.findAwaitingAck();
         if (!awaitingAck.isEmpty()) {
             LOG.log(Level.INFO, "Reprise : {0} accusé(s) à envoyer", awaitingAck.size());
         }
-        awaitingAck.forEach(t -> recover(t, () -> sendAck(t)));
+        awaitingAck.forEach(this::resumeAck);
     }
 
     /** Reprend un transfert ; une erreur (annonce enregistrée illisible, par exemple) n'arrête pas les suivants. */
@@ -312,7 +268,7 @@ public final class ReceiveOrchestrator {
 
     // --- Accusé ---
 
-    /** Envoie l'accusé d'un transfert terminé ; s'il ne peut pas partir, voir {@link #sendPendingAcks}. */
+    /** Envoie l'accusé d'un transfert terminé ; s'il ne peut pas partir, voir {@link #resumePending}. */
     private void sendAck(InboundTransfer transfer) {
         Optional<Peer> peer = peers.findByName(transfer.peerName());
         if (peer.isEmpty()) {

@@ -23,13 +23,16 @@ import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +56,10 @@ class ReceiveOrchestratorTest {
     private final List<Path> restoredFilesSeen = new ArrayList<>();
     private IOException restoreFailure;
     private ReceiveOrchestrator orchestrator;
+    /** Fil des restitutions : aussitôt, ou retenu dans {@link #held} (PACS lent). */
+    private final Executor restoring = this::onRestoringThread;
+    private final Deque<Runnable> held = new ArrayDeque<>();
+    private boolean slowPacs;
     private long nextFileId = 500;
 
     @BeforeEach
@@ -71,7 +78,7 @@ class ReceiveOrchestratorTest {
             instances.forEach(i -> restoredFilesSeen.add(i.file()));
         };
         return new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(1L << 30), pacs,
-                dir.resolve("inbox"), maxFileSize, Runnable::run, clock, PeerSecurity.none());
+                dir.resolve("inbox"), maxFileSize, Runnable::run, restoring, clock, PeerSecurity.none());
     }
 
     /** Paquets produits par un vrai empaqueteur, comme chez l'émetteur. */
@@ -530,7 +537,7 @@ class ReceiveOrchestratorTest {
     void failingStepIsLoggedNotPropagated() {
         // Dépôt des partenaires absent : l'étape échoue, l'erreur est journalisée et rien n'est enregistré.
         ReceiveOrchestrator fragile = new ReceiveOrchestrator(inbound, null, transport, new PackageReader(1),
-                (origin, s, i) -> { }, dir, 10, Runnable::run, clock, PeerSecurity.none());
+                (origin, s, i) -> { }, dir, 10, Runnable::run, Runnable::run, clock, PeerSecurity.none());
         fragile.start();
 
         transport.emit(new TransportEvent.FileOffered(SENDER, 1, "x", 1));
@@ -733,7 +740,7 @@ class ReceiveOrchestratorTest {
     /** Orchestrateur abonné au transport, avec cette autorisation des partenaires. */
     private void startWith(PeerAuthorization authorization) {
         orchestrator = new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(1L << 30),
-                (origin, s, i) -> restored.add(i), dir.resolve("inbox"), 1L << 30, Runnable::run, clock,
+                (origin, s, i) -> restored.add(i), dir.resolve("inbox"), 1L << 30, Runnable::run, Runnable::run, clock,
                 new PeerSecurity(authorization, null, PacketEncryption.none()));
         orchestrator.start();
     }
@@ -885,7 +892,7 @@ class ReceiveOrchestratorTest {
         long fileId = offer(parts.getFirst());
         inbound.failTransferSave = 1;
 
-        assertThatThrownBy(() -> download(fileId, parts.getFirst())).hasMessageContaining("base indisponible");
+        download(fileId, parts.getFirst());
         assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.ANNOUNCED);
         orchestrator.onTransportEvent(new TransportEvent.FileReceived(SENDER, fileId, transport.downloads.get(fileId)));
 
@@ -900,7 +907,8 @@ class ReceiveOrchestratorTest {
         TransferAnnouncement a = announcement(parts);
         inbound.failTransferSave = 2; // l'annonce est enregistrée, pas la restitution
 
-        assertThatThrownBy(() -> announce(a)).hasMessageContaining("base indisponible");
+        announce(a);
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.ANNOUNCED);
         announce(a);
 
         assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
@@ -913,14 +921,101 @@ class ReceiveOrchestratorTest {
         download(offer(parts.getFirst()), parts.getFirst());
         transport.failSendMessage = true; // par exemple : annuaire pas à jour, partenaire refusé pour l'instant
         announce(announcement(parts));
-        orchestrator.sendPendingAcks();
+        orchestrator.resumePending();
         assertThat(onlyTransfer().ackSent()).isFalse();
 
         transport.failSendMessage = false;
-        orchestrator.sendPendingAcks();
-        orchestrator.sendPendingAcks();
+        orchestrator.resumePending();
+        orchestrator.resumePending();
 
         assertThat(onlyTransfer().ackSent()).isTrue();
         assertThat(transport.messages).as("envoyé une fois").hasSize(1);
+    }
+
+    // --- PACS lent : la restitution se fait à part ---
+
+    private void onRestoringThread(Runnable task) {
+        if (slowPacs) {
+            held.add(task);
+        } else {
+            task.run();
+        }
+    }
+
+    @Test
+    void aSlowPacsDoesNotHoldTheOtherSteps() throws IOException {
+        slowPacs = true;
+        List<PackagePart> parts = packages(3, 60); // une série par paquet
+        announce(announcement(parts));
+        download(offer(parts.get(0)), parts.get(0));
+        download(offer(parts.get(1)), parts.get(1)); // reçu pendant la restitution du premier
+        long third = offer(parts.get(2));
+
+        assertThat(transport.downloads).as("les fichiers suivants sont acceptés").containsKey(third);
+        assertThat(held).as("un paquet à la fois").hasSize(1);
+        orchestrator.resumePending();
+        assertThat(held).as("pas de restitution en double").hasSize(1);
+
+        held.remove().run();
+        assertThat(onlyTransfer().restoredParts()).containsExactly(1);
+        held.remove().run();
+        download(third, parts.get(2));
+        held.remove().run();
+
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(restored).hasSize(3);
+        assertThat(sentAck().result()).isEqualTo(TransferAck.Result.RESTORED);
+    }
+
+    @Test
+    void aRestorationOvertakenByAFailureDoesNotCount() throws IOException {
+        slowPacs = true;
+        List<PackagePart> parts = packages(2, 60);
+        TransferAnnouncement a = announcement(parts);
+        announce(a);
+        download(offer(parts.get(0)), parts.get(0));
+        long second = offer(parts.get(1));
+        orchestrator.onTransportEvent(new TransportEvent.FileFailed(second, "morceaux perdus"));
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.FAILED);
+
+        announce(reissued(a)); // relancé avant la fin de la restitution, dont le paquet a été supprimé
+        held.remove().run();
+
+        assertThat(onlyTransfer().state()).as("la nouvelle tentative continue")
+                .isEqualTo(InboundTransfer.State.ANNOUNCED);
+        slowPacs = false;
+        for (PackagePart part : parts) {
+            download(offer(part), part);
+        }
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(restored).hasSize(2);
+    }
+
+    @Test
+    void aRestorationThatEndsAfterTheTransferFailedChangesNothing() throws IOException {
+        slowPacs = true;
+        List<PackagePart> parts = packages(2, 60);
+        announce(announcement(parts));
+        download(offer(parts.get(0)), parts.get(0));
+        orchestrator.onTransportEvent(new TransportEvent.FileFailed(offer(parts.get(1)), "morceaux perdus"));
+
+        held.remove().run();
+
+        assertThat(onlyTransfer().errorMessage()).contains("morceaux perdus");
+        assertThat(sentAck().result()).as("un seul accusé").isEqualTo(TransferAck.Result.FAILED);
+    }
+
+    @Test
+    void aResultThatCouldNotBeSavedIsResumedWithoutARestart() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        announce(announcement(parts));
+        inbound.failTransferSave = 1;
+        download(offer(parts.getFirst()), parts.getFirst());
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.ANNOUNCED);
+
+        orchestrator.resumePending();
+
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(sentAck().result()).isEqualTo(TransferAck.Result.RESTORED);
     }
 }
