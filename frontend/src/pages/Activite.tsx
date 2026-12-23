@@ -1,3 +1,4 @@
+import type { HistoryRetention } from '../api/configuration'
 import type { Overview } from '../api/transfers'
 import { OUTBOUND_LABELS } from '../api/transfers'
 import { Etat, Pastille, Point, Section } from '../components/ui'
@@ -7,7 +8,12 @@ import { ilYa, shortUid } from '../format'
 
 const sum = (counts: Partial<Record<string, number>>, keys: string[]) => keys.reduce((s, k) => s + (counts[k] ?? 0), 0)
 
-function Indicateurs({ o }: { o: Overview }) {
+/** Période que couvre l'historique : la box efface ce qui est plus ancien. */
+function periode(history?: HistoryRetention | null) {
+  return history ? `sur les ${history.keepDays} derniers jours` : 'depuis la mise en service'
+}
+
+function Indicateurs({ o, history }: { o: Overview; history?: HistoryRetention | null }) {
   const failedOut = sum(o.outbound, ['FAILED'])
   const failedIn = sum(o.inbound, ['FAILED'])
   const tiles: { label: string; value: number; note: string; tone?: 'warn' | 'fail' | 'ok' }[] = [
@@ -16,8 +22,8 @@ function Indicateurs({ o }: { o: Overview }) {
       note: o.ackOverdue > 0 ? `${o.ackOverdue} accusé${o.ackOverdue > 1 ? 's' : ''} en retard` : 'aucun accusé en retard',
       tone: o.ackOverdue > 0 ? 'warn' : undefined,
     },
-    { label: 'Envois confirmés', value: sum(o.outbound, ['ACKNOWLEDGED']), note: 'depuis la mise en service' },
-    { label: 'Réceptions restituées', value: sum(o.inbound, ['RESTORED']), note: 'depuis la mise en service', tone: 'ok' },
+    { label: 'Envois confirmés', value: sum(o.outbound, ['ACKNOWLEDGED']), note: periode(history) },
+    { label: 'Réceptions restituées', value: sum(o.inbound, ['RESTORED']), note: periode(history), tone: 'ok' },
     {
       label: 'Échecs', value: failedOut + failedIn,
       note: `${failedOut} envoi${failedOut > 1 ? 's' : ''}, ${failedIn} réception${failedIn > 1 ? 's' : ''}`,
@@ -84,7 +90,7 @@ export function Activite({ now }: { now: number }) {
         </Section>
       )}
 
-      {overview.data ? <Indicateurs o={overview.data} /> : <Etat pending={overview.isPending} error={overview.error} />}
+      {overview.data ? <Indicateurs o={overview.data} history={conf.data?.history} /> : <Etat pending={overview.isPending} error={overview.error} />}
 
       <div className="deux-colonnes">
         <Section id="derniers-envois" title="Derniers envois" aside={<a href="#envois">Tous les envois →</a>}>

@@ -155,6 +155,12 @@ export function Configuration({ now }: { now: number }) {
             Priorité des séries : {v.priority ? 'règles centrales' : 'aucune règle, priorité 5'} — appareils et routes DICOM :{' '}
             {v.devices ? 'configuration centrale' : 'aucun, entrée DICOM fermée'}.
           </p>
+          {v.history && (
+            <p className="petit">
+              Historique des transferts : conservé {v.history.keepDays} jours{v.history.central ? '' : ' (durée par défaut)'},
+              effacé au-delà chaque jour à {v.history.purgeAt}.
+            </p>
+          )}
           {v.refused > 0 && v.refusal && (
             <p className="message-etat message-warn">
               Version n° {v.refused} refusée, la configuration en vigueur reste appliquée : {v.refusal}

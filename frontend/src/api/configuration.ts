@@ -23,6 +23,16 @@ export interface CentralConfigurationView {
   groups: string[]
   /** Nœuds et routes DICOM centraux (null : entrée DICOM fermée). */
   devices?: DicomDevices | null
+  /** Conservation de l'historique des transferts (null : aucune version appliquée, rien n'est effacé). */
+  history?: HistoryRetention | null
+}
+
+export interface HistoryRetention {
+  keepDays: number
+  /** Heure de la purge quotidienne, HH:mm, heure de la box. */
+  purgeAt: string
+  /** Fixée par la version appliquée (sinon : durée par défaut). */
+  central: boolean
 }
 
 /** Ce que la box constate d'un appareil : essais de connexion (destination), envois reçus (source). */
