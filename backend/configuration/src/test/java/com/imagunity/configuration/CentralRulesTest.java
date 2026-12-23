@@ -6,7 +6,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.NodeCheck;
@@ -174,54 +173,6 @@ class CentralRulesTest {
     }
 
     @Test
-    void reportsAreSentOnChangeAndHourly() {
-        HybridKeyPair box = HybridKeyPair.generate();
-        CentralRules rules = rules();
-        SignedDocument first = rules.reportIfDue(box).orElseThrow();
-        ConfigurationReport report = ConfigurationReport.verify(first, id -> java.util.Optional.of(box.publicKey()));
-        assertThat(report.applied()).isZero();
-        rules.reported();
-        assertThat(rules.reportIfDue(box)).as("rien de neuf").isEmpty();
-        rules.synchronize(List.of(document(2, CentralConfiguration.Target.everyone(), "Modality", false)));
-        SignedDocument changed = rules.reportIfDue(box).orElseThrow();
-        assertThat(ConfigurationReport.verify(changed, id -> java.util.Optional.of(box.publicKey())).applied())
-                .isEqualTo(2);
-        rules.reported();
-        clock.now.set(clock.instant().plus(Duration.ofMinutes(61)));
-        assertThat(rules.reportIfDue(box)).as("toutes les heures").isPresent();
-    }
-
-    @Test
-    void reportsCarryTheDevicesStateAndAChangeIsReportedAtOnce() {
-        HybridKeyPair box = HybridKeyPair.generate();
-        CentralRules rules = rules();
-        java.util.concurrent.atomic.AtomicReference<List<com.imagunity.directory.NodeCheck>> checks =
-                new java.util.concurrent.atomic.AtomicReference<>(List.of(new com.imagunity.directory.NodeCheck(
-                        "pacs", clock.instant(), null, null, null, null)));
-        rules.nodeChecks(checks::get);
-        SignedDocument first = rules.reportIfDue(box).orElseThrow();
-        assertThat(ConfigurationReport.verify(first, id -> java.util.Optional.of(box.publicKey())).nodes())
-                .singleElement().satisfies(c -> assertThat(c.echoOk()).isTrue());
-        rules.reported();
-        checks.set(List.of(new com.imagunity.directory.NodeCheck("pacs", clock.instant(), "x".repeat(300), null,
-                null, null)));
-        SignedDocument changed = rules.reportIfDue(box).orElseThrow();
-        assertThat(ConfigurationReport.verify(changed, id -> java.util.Optional.of(box.publicKey())).nodes())
-                .singleElement().satisfies(c -> assertThat(c.echoError()).hasSize(200));
-        rules.reported();
-        assertThat(rules.reportIfDue(box)).isEmpty();
-        rules.answered("demande-1");
-        SignedDocument answer = rules.reportIfDue(box).orElseThrow();
-        assertThat(ConfigurationReport.verify(answer, id -> java.util.Optional.of(box.publicKey())).answered())
-                .as("réponse à la demande d'essai, aussitôt").isEqualTo("demande-1");
-        rules.reported();
-        java.util.List<String> order = new java.util.ArrayList<>();
-        rules.synchronizeWith(new com.imagunity.directory.DirectoryClient(java.net.URI.create("http://127.0.0.1:9"),
-                java.time.Duration.ofMillis(200)), box, () -> order.add("essais"));
-        assertThat(order).as("annuaire injoignable : pas d'essais").isEmpty();
-    }
-
-    @Test
     void centralPriorityRulesReplaceTheFallback() {
         ReloadablePriority priority = new ReloadablePriority(clock);
         CentralRules rules = rules();
@@ -268,7 +219,9 @@ class CentralRulesTest {
         } finally {
             server.stop(0);
         }
-        rules.synchronizeWith(client, boxKeys);
+        List<String> tested = new ArrayList<>();
+        rules.synchronizeWith(client, boxKeys, () -> tested.add("essais"));
+        assertThat(tested).as("annuaire injoignable : pas d'essais").isEmpty();
         assertThat(rules.status().error()).contains("injoignable");
         assertThat(rules.status().sequence()).isEqualTo(6);
     }
@@ -467,23 +420,6 @@ class CentralRulesTest {
     }
 
     @Test
-    void aChangeDuringTheSendingOfAReportIsReportedAtOnce() {
-        HybridKeyPair box = HybridKeyPair.generate();
-        CentralRules rules = rules();
-        AtomicReference<List<NodeCheck>> checks = new AtomicReference<>(List.of(new NodeCheck("pacs",
-                clock.instant(), null, null, null, null)));
-        rules.nodeChecks(checks::get);
-        assertThat(rules.reportIfDue(box)).isPresent();
-        checks.set(List.of(new NodeCheck("pacs", clock.instant(), "connexion refusée", null, null, null)));
-        rules.reported();
-        SignedDocument next = rules.reportIfDue(box).orElseThrow();
-        assertThat(ConfigurationReport.verify(next, id -> Optional.of(box.publicKey())).nodes()).singleElement()
-                .satisfies(c -> assertThat(c.echoError()).isEqualTo("connexion refusée"));
-        rules.reported();
-        assertThat(rules.reportIfDue(box)).as("rien de neuf").isEmpty();
-    }
-
-    @Test
     void aRefusalIsForgottenOnceANewerVersionIsApplied() {
         CentralRules rules = rules();
         rules.synchronize(List.of(document(1, CentralConfiguration.Target.everyone(), "Modality", false)));
@@ -494,10 +430,6 @@ class CentralRulesTest {
         assertThat(rules.status().refused()).isZero();
         assertThat(rules.status().refusal()).isNull();
         assertThat(rules.priority()).get().satisfies(p -> assertThat(p.error()).isNull());
-        ConfigurationReport report = ConfigurationReport.verify(rules.reportIfDue(ORG).orElseThrow(),
-                id -> Optional.of(ORG.publicKey()));
-        assertThat(report.refused()).as("effacé aussi chez le responsable").isZero();
-        assertThat(report.refusal()).isNull();
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.imagunity.configuration;
 
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridKeyPair;
@@ -15,7 +14,6 @@ import com.imagunity.rules.PrioritySource;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -46,9 +44,6 @@ import org.slf4j.LoggerFactory;
 public final class CentralRules implements CentralConfigurationStatus {
 
     private static final Logger LOG = LoggerFactory.getLogger(CentralRules.class);
-    /** Compte rendu renvoyé au moins à cet intervalle, même sans changement. */
-    static final Duration REPORT_EVERY = Duration.ofHours(1);
-
     /**
      * Documents vérifiés gardés en mémoire : quand la box n'est plus visée par le document appliqué, elle se replie
      * sur le plus récent de ceux qu'elle a déjà vus et qui la visent encore, et un service d'annuaire compromis ne
@@ -84,13 +79,7 @@ public final class CentralRules implements CentralConfigurationStatus {
     private volatile String refusal;
     private volatile Instant checkedAt;
     private volatile String error;
-    private Instant reportedAt;
-    private String reportedState;
-    /** État décrit par le dernier compte rendu préparé : c'est lui que l'annuaire accuse, pas l'état du moment. */
-    private String preparedState;
-    private volatile Supplier<List<NodeCheck>> nodeChecks = List::of;
-    /** Dernière demande d'essai traitée, reprise dans le compte rendu. */
-    private volatile String answered;
+    private final ConfigurationReports reports;
 
     /** Groupes de cette box, d'après son entrée d'annuaire vérifiée ; vide si cette entrée est indisponible. */
     private final Supplier<Optional<List<String>>> groups;
@@ -119,6 +108,7 @@ public final class CentralRules implements CentralConfigurationStatus {
         this.organizationKey = organizationKey;
         this.file = new ConfigurationFile(file, flusher);
         this.clock = clock;
+        this.reports = new ConfigurationReports(boxId, clock);
     }
 
     /** Relit le document appliqué avant l'arrêt, revérifié ; ignoré (avec avertissement) s'il ne l'est plus. */
@@ -325,7 +315,7 @@ public final class CentralRules implements CentralConfigurationStatus {
                 .map(r -> r.name() + " → " + String.join(", ", r.to())).toList();
         return new View(c.sequence(), c.issuedAt(), c.author(), c.comment(), a.appliedAt(), a.priority() != null,
                 c.routing() != null, formerRouting, refused, refusal, checkedAt, error, boxGroups,
-                a.dicom() == null ? null : Dicom.of(a.dicom(), nodeChecks.get()));
+                a.dicom() == null ? null : Dicom.of(a.dicom(), reports.nodeChecks()));
     }
 
     /**
@@ -353,53 +343,23 @@ public final class CentralRules implements CentralConfigurationStatus {
         } catch (RuntimeException e) {
             LOG.warn("Essais des appareils DICOM en échec : {}", e.getMessage());
         }
-        reportIfDue(boxKeys).ifPresent(report -> {
+        reports.due(status(), boxKeys).ifPresent(report -> {
             try {
                 client.report(report);
-                reported();
+                reports.received();
             } catch (DirectoryException e) {
                 LOG.debug("Compte rendu de configuration non remis : {}", e.getMessage());
             }
         });
     }
 
-    /**
-     * Compte rendu à envoyer à l'annuaire : à chaque changement d'état, et au moins une fois par heure ; vide sinon.
-     */
-    public synchronized Optional<SignedDocument> reportIfDue(HybridKeyPair boxKeys) {
-        View status = status();
-        List<NodeCheck> checks = nodeChecks.get();
-        String answer = answered;
-        String state = state(status, checks, answer);
-        Instant now = clock.instant();
-        if (state.equals(reportedState) && reportedAt != null && now.isBefore(reportedAt.plus(REPORT_EVERY))) {
-            return Optional.empty();
-        }
-        preparedState = state;
-        return Optional.of(ConfigurationReport.of(boxId, status.sequence(), status.appliedAt(), status.refused(),
-                status.refusal(), now)
-                .withNodes(checks).withAnswered(answer).sign(boxKeys));
-    }
-
     /** Une demande d'essai vient d'être traitée : le compte rendu suivant part tout de suite, et la nomme. */
     public void answered(String requestId) {
-        this.answered = requestId;
+        reports.answered(requestId);
     }
 
     /** État des appareils DICOM du site, joint au compte rendu (essais de connexion, envois reçus). */
     public void nodeChecks(Supplier<List<NodeCheck>> checks) {
-        this.nodeChecks = checks;
-    }
-
-    private static String state(View status, List<NodeCheck> checks, String answer) {
-        StringBuilder state = new StringBuilder(status.sequence() + "/" + status.refused() + "/" + answer);
-        checks.forEach(c -> state.append('|').append(c.state()));
-        return state.toString();
-    }
-
-    /** Le dernier compte rendu préparé par {@link #reportIfDue} a été reçu par l'annuaire. */
-    public synchronized void reported() {
-        reportedAt = clock.instant();
-        reportedState = preparedState;
+        reports.nodeChecks(checks);
     }
 }
