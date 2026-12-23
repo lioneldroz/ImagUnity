@@ -3,6 +3,7 @@ package com.imagunity.persistence;
 import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import java.lang.System.Logger.Level;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +17,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * retours en arrière), en base, pour survivre aux redémarrages et à un annuaire momentanément injoignable.
  */
 public final class JdbcDirectoryStore implements SerialMemory, EntryCache {
+
+    private static final System.Logger LOG = System.getLogger(JdbcDirectoryStore.class.getName());
 
     private final JdbcClient jdbc;
 
@@ -63,6 +66,16 @@ public final class JdbcDirectoryStore implements SerialMemory, EntryCache {
     @Override
     public List<SignedDocument> entries() {
         return jdbc.sql("SELECT document FROM directory_entry ORDER BY box_id").query(String.class).list().stream()
-                .map(SignedDocument::fromJson).toList();
+                .flatMap(json -> readable(json).stream()).toList();
+    }
+
+    /** Un document illisible est écarté : l'annuaire le rendra, et les autres suffisent à démarrer sans lui. */
+    private static Optional<SignedDocument> readable(String json) {
+        try {
+            return Optional.of(SignedDocument.fromJson(json));
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Document d'annuaire en cache illisible : écarté", e);
+            return Optional.empty();
+        }
     }
 }

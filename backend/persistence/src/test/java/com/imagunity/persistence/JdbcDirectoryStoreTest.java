@@ -7,8 +7,10 @@ import com.imagunity.directory.HybridSignature;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.domain.peer.Peer;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 class JdbcDirectoryStoreTest {
 
@@ -71,5 +73,16 @@ class JdbcDirectoryStoreTest {
         assertThat(peers.findByName("box-c")).hasValueSatisfying(p -> assertThat(p.boxId()).isNull());
         peers.delete("box-c");
         assertThat(peers.findByName("box-c")).isEmpty();
+    }
+
+    @Test
+    void anUnreadableDocumentDoesNotHideTheOthers() {
+        SignedDocument readable = new SignedDocument("{\"serial\":1}", new HybridSignature("IU1", "a", "b"));
+        store.save(UUID.randomUUID(), 1, readable, now);
+        JdbcClient.create(dataSource)
+                .sql("INSERT INTO directory_entry (box_id, serial, document, fetched_at) VALUES (?, 1, 'abîmé', ?)")
+                .params(UUID.randomUUID(), now.atOffset(ZoneOffset.UTC)).update();
+
+        assertThat(store.entries()).containsExactly(readable);
     }
 }
