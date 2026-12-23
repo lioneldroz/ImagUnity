@@ -125,12 +125,24 @@ public final class ReleaseStore {
                 log.accept("Version " + manifest.label() + " déposée : installée");
             } catch (ReleaseException | DirectoryException | IOException | IllegalArgumentException e) {
                 log.accept("Version déposée refusée (" + name + ") : " + e.getMessage());
-                Path refused = Files.createDirectories(depot.resolve("refusees"));
-                // Le manifeste a pu disparaître entre-temps : le choix au démarrage et la mise à jour de la nuit
-                // peuvent lire le dépôt ensemble, et l'autre a pu installer puis supprimer la version.
-                moveIfPresent(manifestFile, refused.resolve(name));
-                moveIfPresent(artifact, refused.resolve(artifact.getFileName()));
+                setAside(manifestFile, artifact);
             }
+        }
+    }
+
+    /**
+     * Range une version refusée dans {@code refusees/}. Un échec n'est que signalé : une pièce déposée n'empêche pas
+     * la box de démarrer sur la version qu'elle a.
+     */
+    private void setAside(Path manifestFile, Path artifact) {
+        try {
+            Path refused = Files.createDirectories(manifestFile.resolveSibling("refusees"));
+            // Le manifeste a pu disparaître entre-temps : le choix au démarrage et la mise à jour de la nuit
+            // peuvent lire le dépôt ensemble, et l'autre a pu installer puis supprimer la version.
+            moveIfPresent(manifestFile, refused.resolve(manifestFile.getFileName()));
+            moveIfPresent(artifact, refused.resolve(artifact.getFileName()));
+        } catch (IOException e) {
+            log.accept("Version déposée non rangée dans refusees (" + manifestFile.getFileName() + ") : " + e);
         }
     }
 

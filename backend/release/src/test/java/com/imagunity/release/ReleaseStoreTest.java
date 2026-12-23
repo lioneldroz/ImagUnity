@@ -166,4 +166,18 @@ class ReleaseStoreTest {
         durable.choose(dir.resolve("absent.jar"));
         assertThat(forced).containsExactly("etat.json.nouveau", "");
     }
+
+    @Test
+    void anIncidentInTheDepositNeverPreventsStarting() throws IOException {
+        Path latest = installed("3", "0.3.0", 3);
+        Path depot = Files.createDirectories(dir.resolve("maj/depot"));
+        Files.writeString(depot.resolve("box.jar" + ReleaseStore.MANIFEST_SUFFIX), "pas du json");
+        Files.writeString(depot.resolve("refusees"), "fichier à la place du dossier");
+
+        store().importDepot();
+
+        assertThat(messages).anyMatch(m -> m.contains("Version déposée refusée"))
+                .anyMatch(m -> m.contains("non rangée dans refusees"));
+        assertThat(store().choose(dir.resolve("absent.jar")).jar()).isEqualTo(latest);
+    }
 }
