@@ -166,7 +166,7 @@ class ReleaseStoreTest {
                 Clock.fixed(NOW, ZoneOffset.UTC), messages::add, path -> {
                     assertThat(path).exists();
                     forced.add(maj.relativize(path).toString().replaceAll("installation-2-[0-9]+", "prepa"));
-                }, new TimedInputStream.Limits(Duration.ofMinutes(1), Duration.ofHours(1)));
+                });
 
         durable.importDepot();
         assertThat(forced).containsExactly("versions/.prepa/box.jar", "versions/.prepa/manifeste.json",
@@ -206,9 +206,8 @@ class ReleaseStoreTest {
         server.createContext("/box.jar", sender);
         server.start();
         try (HttpClient http = HttpClient.newHttpClient()) {
-            new ReleaseStore(dir.resolve("maj"), new ReleaseVerifier(PUBLISHER.publicKey(), ReleaseManifest.BOX),
-                    Clock.fixed(NOW, ZoneOffset.UTC), messages::add, path -> { }, limits)
-                    .fetch(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), http, 0, 0);
+            URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+            store().fetch(new UpdateServer(base, http, limits), 0, 0);
         } finally {
             executor.shutdownNow();
             server.stop(0);

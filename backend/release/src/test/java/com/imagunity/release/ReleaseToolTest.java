@@ -278,7 +278,7 @@ class ReleaseToolTest {
             assertThat(run("choisir")).isZero();
             assertThat(errors()).contains("HTTP 404 pour imagunity-box-0.5.0.jar");
 
-            Files.writeString(site.resolve("latest.json"), "x".repeat(ReleaseStore.MAX_MANIFEST + 1));
+            Files.writeString(site.resolve("latest.json"), "x".repeat(UpdateServer.MAX_MANIFEST + 1));
             assertThat(run("choisir")).isZero();
             assertThat(errors()).contains("latest.json trop long");
         } finally {

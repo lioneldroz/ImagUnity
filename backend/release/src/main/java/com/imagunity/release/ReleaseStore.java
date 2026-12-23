@@ -5,12 +5,7 @@ import com.imagunity.directory.Json;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,31 +40,27 @@ public final class ReleaseStore {
 
     /** Suffixe du manifeste signé d'un artefact. */
     public static final String MANIFEST_SUFFIX = ".manifeste.json";
-    static final String LATEST = "latest.json";
 
     private final Path dir;
     private final ReleaseVerifier verifier;
     private final Clock clock;
     private final Consumer<String> log;
     private final DurableFiles.Flusher flusher;
-    private final TimedInputStream.Limits limits;
 
     /**
      * @param log messages pour l'exploitant
      */
     public ReleaseStore(Path dir, ReleaseVerifier verifier, Clock clock, Consumer<String> log) {
-        this(dir, verifier, clock, log, DurableFiles::force,
-                new TimedInputStream.Limits(Duration.ofMinutes(1), Duration.ofHours(1)));
+        this(dir, verifier, clock, log, DurableFiles::force);
     }
 
     ReleaseStore(Path dir, ReleaseVerifier verifier, Clock clock, Consumer<String> log,
-                 DurableFiles.Flusher flusher, TimedInputStream.Limits limits) {
+                 DurableFiles.Flusher flusher) {
         this.dir = dir;
         this.verifier = verifier;
         this.clock = clock;
         this.log = log;
         this.flusher = flusher;
-        this.limits = limits;
     }
 
     /**
@@ -168,29 +159,17 @@ public final class ReleaseStore {
     }
 
     /**
-     * Télécharge la dernière version publiée ({@code <base>/latest.json}, puis {@code <base>/<artefact>}) si elle est
-     * plus récente que celles connues. Une erreur n'est que signalée : la box démarre sur ce qu'elle a.
+     * Télécharge et installe la dernière version publiée si elle est plus récente que celles connues. Une erreur n'est
+     * que signalée : la box démarre sur ce qu'elle a.
      *
-     * <p>La version retenue comme exécutée ({@code knownSequence}) est téléchargée de nouveau si elle n'est plus disponible (ni
-     * installée, ni livrée avec l'image) : {@link #choose} supprime une version installée altérée, et sans ce nouveau
-     * téléchargement, la box ne démarrerait plus jusqu'à la version suivante de l'éditeur (anti-retour en arrière).
+     * <p>La version retenue comme exécutée ({@code knownSequence}) est téléchargée de nouveau si elle n'est plus
+     * disponible (ni installée, ni livrée avec l'image) : {@link #choose} supprime une version installée altérée, et
+     * sans ce nouveau téléchargement, la box ne démarrerait plus jusqu'à la version suivante de l'éditeur
+     * (anti-retour en arrière).
      */
-    public void fetch(URI base, HttpClient http, long knownSequence, long bundledSequence) {
-        String root = base.toString().replaceAll("/+$", "");
+    public void fetch(UpdateServer server, long knownSequence, long bundledSequence) {
         try {
-            HttpResponse<InputStream> latest = http.send(request(root + "/" + LATEST),
-                    HttpResponse.BodyHandlers.ofInputStream());
-            byte[] latestBody;
-            try (InputStream body = new TimedInputStream(latest.body(), limits)) {
-                if (latest.statusCode() != 200) {
-                    throw new IOException("HTTP " + latest.statusCode() + " pour " + LATEST);
-                }
-                latestBody = body.readNBytes(MAX_MANIFEST + 1);
-            }
-            if (latestBody.length > MAX_MANIFEST) {
-                throw new IOException(LATEST + " trop long");
-            }
-            SignedDocument document = SignedDocument.fromJson(new String(latestBody, StandardCharsets.UTF_8));
+            SignedDocument document = server.latest();
             ReleaseManifest manifest = verifier.verifyManifest(document);
             long available = Math.max(highestInstalled(), bundledSequence);
             if (manifest.sequence() < knownSequence || manifest.sequence() <= available) {
@@ -200,38 +179,8 @@ public final class ReleaseStore {
             }
             Path download = Files.createDirectories(dir.resolve("telechargement"))
                     .resolve(manifest.artifact().name());
-            HttpResponse<InputStream> artifact = http.send(request(root + "/" + manifest.artifact().name()),
-                    HttpResponse.BodyHandlers.ofInputStream());
-            try (InputStream body = new TimedInputStream(artifact.body(), limits)) {
-                if (artifact.statusCode() != 200) {
-                    throw new IOException("HTTP " + artifact.statusCode() + " pour " + manifest.artifact().name());
-                }
-                // Pas plus que la taille signée dans le manifeste : un serveur compromis ne remplit pas le disque.
-                long expected = manifest.artifact().size();
-                long copied;
-                try (java.io.OutputStream out = Files.newOutputStream(download)) {
-                    copied = body.transferTo(new java.io.FilterOutputStream(out) {
-                        private long written;
-
-                        @Override
-                        public void write(int b) throws IOException {
-                            write(new byte[] {(byte) b}, 0, 1);
-                        }
-
-                        @Override
-                        public void write(byte[] bytes, int offset, int length) throws IOException {
-                            written += length;
-                            if (written > expected) {
-                                throw new IOException("Artefact plus long que la taille signée (" + expected
-                                        + " octets) : téléchargement abandonné");
-                            }
-                            out.write(bytes, offset, length);
-                        }
-                    });
-                }
-                if (copied != expected) {
-                    throw new IOException("Artefact tronqué : " + copied + " octets sur " + expected);
-                }
+            try {
+                server.download(manifest.artifact(), download);
                 install(document, download);
             } finally {
                 Files.deleteIfExists(download);
@@ -243,13 +192,6 @@ public final class ReleaseStore {
             Thread.currentThread().interrupt();
             log.accept("Mise à jour par le serveur interrompue");
         }
-    }
-
-    /** Plus long manifeste lu. */
-    static final int MAX_MANIFEST = 1024 * 1024;
-
-    private static HttpRequest request(String url) {
-        return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(10)).GET().build();
     }
 
     /** Vérifie, puis installe d'un coup une version et son artefact (copié). */

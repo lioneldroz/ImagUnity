@@ -312,7 +312,7 @@ public final class ReleaseTool {
     private void fetch(ReleaseStore store, long running, long bundledSequence) {
         String url = environment.get("IMAGUNITY_UPDATE_URL");
         if (url != null && !url.isBlank()) {
-            store.fetch(updateServer(url), http, running, bundledSequence);
+            store.fetch(new UpdateServer(updateServer(url), http), running, bundledSequence);
         }
     }
 
