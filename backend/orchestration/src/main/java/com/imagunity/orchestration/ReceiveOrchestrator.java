@@ -108,7 +108,12 @@ public final class ReceiveOrchestrator {
             case TransportEvent.FileOffered offered -> onFileOffered(offered);
             case TransportEvent.FileReceived received -> packets.onReceived(received);
             case TransportEvent.FileFailed failed -> packets.onFailed(failed);
-            case TransportEvent.MessageReceived message -> onMessage(message);
+            case TransportEvent.MessageReceived message -> {
+                onMessage(message);
+                if (TransferMessages.looksLikeAnnouncement(message.text())) {
+                    inbound.sync(); // le transport oublie l'annonce dès la fin de ce traitement
+                }
+            }
             default -> {
                 // connexion, progression, fin d'envoi : sans objet pour la réception
             }

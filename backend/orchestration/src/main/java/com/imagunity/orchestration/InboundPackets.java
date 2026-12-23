@@ -131,9 +131,9 @@ final class InboundPackets {
     }
 
     /**
-     * Supprime les fichiers reçus d'un paquet restitué, une fois sûr que la base a gardé sa restitution : après un arrêt
-     * brutal, elle pourrait sinon l'avoir oubliée alors que le paquet n'existe plus, et le transfert échouerait. Dans
-     * le doute, ils sont gardés : au prochain démarrage, le paquet sera reconnu comme déjà restitué.
+     * Supprime les fichiers reçus d'un paquet restitué, une fois sûr que la base a gardé sa restitution : après un
+     * arrêt brutal, elle pourrait sinon l'avoir oubliée alors que le paquet n'existe plus, et le transfert échouerait.
+     * Dans le doute, ils sont gardés : au prochain démarrage, le paquet sera reconnu comme déjà restitué.
      */
     void discardRestored(String peerName, String fileName) {
         List<InboundFile> copies = inbound.findFiles(peerName, fileName).stream()

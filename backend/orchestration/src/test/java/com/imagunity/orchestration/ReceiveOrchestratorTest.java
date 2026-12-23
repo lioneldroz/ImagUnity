@@ -2,6 +2,7 @@ package com.imagunity.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
@@ -856,5 +857,21 @@ class ReceiveOrchestratorTest {
         orchestrator.recover();
         assertThat(transport.downloads.get(fileId)).as("supprimé au démarrage suivant").doesNotExist();
         assertThat(restored).as("pas restitué deux fois").hasSize(1);
+    }
+
+    @Test
+    void anAnnouncementIsHandledOnlyOnceTheDatabaseIsOnDisk() throws IOException {
+        TransferAnnouncement a = announcement(packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE));
+        inbound.onSync = () -> {
+            assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.ANNOUNCED);
+            throw new IllegalStateException("disque en panne");
+        };
+
+        assertThatThrownBy(() -> announce(a)).as("le transport garde l'annonce").hasMessage("disque en panne");
+
+        List<UUID> onDisk = new ArrayList<>();
+        inbound.onSync = () -> onDisk.add(onlyTransfer().transferId());
+        announce(a); // remise de nouveau par le transport
+        assertThat(onDisk).containsExactly(a.transferId());
     }
 }

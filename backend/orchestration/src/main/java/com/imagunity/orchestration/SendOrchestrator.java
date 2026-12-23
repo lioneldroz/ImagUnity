@@ -240,7 +240,10 @@ public final class SendOrchestrator {
                     .filter(t -> !t.state().isTerminal())
                     .ifPresent(t -> fail(t, "Transport : " + failed.reason()));
             case TransportEvent.MessageReceived message -> peers.findByTransportPeerId(message.peer().value())
-                    .ifPresent(peer -> messages.receiveAck(peer, message.text()).ifPresent(ack -> onAck(peer, ack)));
+                    .ifPresent(peer -> messages.receiveAck(peer, message.text()).ifPresent(ack -> {
+                        onAck(peer, ack);
+                        transfers.sync(); // le transport oublie l'accusé dès la fin de ce traitement
+                    }));
             default -> {
                 // Les autres événements (réception, appairage, annonces) concernent d'autres composants.
             }

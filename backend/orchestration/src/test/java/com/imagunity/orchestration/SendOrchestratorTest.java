@@ -1026,4 +1026,15 @@ class SendOrchestratorTest {
 
         assertThat(transport.discarded).as("le destinataire les télécharge peut-être encore").isEmpty();
     }
+
+    @Test
+    void anAckIsHandledOnlyOnceTheDatabaseIsOnDisk() throws IOException {
+        Transfer transfer = announcedTransfer();
+        List<TransferState> onDisk = new ArrayList<>();
+        transfers.onSync = () -> onDisk.add(transfers.only().state());
+
+        receive(BOX_B, ack(transfer, TransferAck.Result.RESTORED, null));
+
+        assertThat(onDisk).containsExactly(TransferState.ACKNOWLEDGED);
+    }
 }
