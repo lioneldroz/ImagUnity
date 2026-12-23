@@ -137,7 +137,7 @@ final class Part10Intake {
             try (OutputStream out = Files.newOutputStream(temp)) {
                 part10.transferTo(disk.limit(out, maxInstanceSize.getAsLong()));
             }
-            try (DicomInputStream in = new DicomInputStream(temp.toFile())) {
+            try (DicomInputStream in = DicomFiles.open(temp)) {
                 fmi = in.readFileMetaInformation();
             }
         } catch (IOException | RuntimeException e) {

@@ -11,7 +11,6 @@ import java.util.List;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.io.DicomInputStream;
-import org.dcm4che3.io.DicomInputStream.IncludeBulkData;
 import org.dcm4che3.net.Status;
 import org.dcm4che3.net.service.DicomServiceException;
 
@@ -49,8 +48,7 @@ final class InstanceIntake {
             throws DicomServiceException {
         try {
             Attributes dataset;
-            try (DicomInputStream in = new DicomInputStream(temp.toFile())) {
-                in.setIncludeBulkData(IncludeBulkData.NO);
+            try (DicomInputStream in = DicomFiles.open(temp)) {
                 dataset = in.readDatasetUntilPixelData();
             }
             String studyUid = dataset.getString(Tag.StudyInstanceUID);

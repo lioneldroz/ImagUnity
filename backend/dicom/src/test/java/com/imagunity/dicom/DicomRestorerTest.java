@@ -348,4 +348,16 @@ class DicomRestorerTest {
             return socket.getLocalPort();
         }
     }
+
+    @Test
+    void aFileMeantToExhaustTheStackIsRefused() throws Exception {
+        Attributes dataset = TestDatasets.ct(STUDY, STUDY + ".1", STUDY + ".1.9");
+        dataset.remove(Tag.PixelData);
+        Path file = HostileFiles.write(dir.resolve("imbrique.dcm"), dataset, UID.ExplicitVRLittleEndian,
+                HostileFiles.nested(20_000));
+
+        assertThatThrownBy(() -> restorer.restore(STUDY,
+                List.of(new StudyRestorer.Instance(STUDY + ".1", STUDY + ".1.9", file))))
+                .isInstanceOf(DicomValidationException.class);
+    }
 }

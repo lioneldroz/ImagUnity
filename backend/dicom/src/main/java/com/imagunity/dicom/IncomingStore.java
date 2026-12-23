@@ -221,7 +221,7 @@ final class IncomingStore {
 
     private static Recovered read(Location location, Path file) throws IOException {
         Attributes fmi;
-        try (DicomInputStream in = new DicomInputStream(file.toFile())) {
+        try (DicomInputStream in = DicomFiles.open(file)) {
             fmi = in.readFileMetaInformation();
         }
         if (fmi == null) {

@@ -205,4 +205,15 @@ class InstanceIntakeTest {
             }
         };
     }
+
+    @Test
+    void aFileMeantToExhaustTheStackIsRefusedAndRemoved() throws Exception {
+        Attributes dataset = TestDatasets.ct(STUDY, SERIES, SOP);
+        dataset.remove(Tag.PixelData);
+        Path temp = HostileFiles.write(store.newTempFile(), dataset, UID.ExplicitVRLittleEndian,
+                HostileFiles.nested(20_000));
+
+        assertThatThrownBy(() -> accept(INPUT, "IU_TO_B", temp, null)).isInstanceOf(DicomServiceException.class);
+        assertThat(temp).doesNotExist();
+    }
 }

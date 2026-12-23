@@ -20,7 +20,6 @@ import java.util.function.Supplier;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.io.DicomInputStream;
-import org.dcm4che3.io.DicomInputStream.IncludeBulkData;
 import org.dcm4che3.net.Association;
 import org.dcm4che3.net.DimseRSP;
 import org.dcm4che3.net.IncompatibleConnectionException;
@@ -137,7 +136,7 @@ public final class DicomRestorer implements StudyRestorer {
     }
 
     private static Validated validate(String studyUid, Instance instance) throws DicomValidationException {
-        try (DicomInputStream in = new DicomInputStream(instance.file().toFile())) {
+        try (DicomInputStream in = DicomFiles.open(instance.file())) {
             Attributes fmi = in.readFileMetaInformation();
             if (fmi == null) {
                 throw new DicomValidationException("Méta-informations DICOM absentes");
@@ -151,7 +150,6 @@ public final class DicomRestorer implements StudyRestorer {
             }
             // Lecture complète du jeu de données (sans conserver les pixels) : un fichier tronqué
             // ou mal formé est refusé ici, pas par le PACS.
-            in.setIncludeBulkData(IncludeBulkData.NO);
             Attributes ds = in.readDataset();
             require(iuid.equals(instance.sopInstanceUid()), "SOP Instance UID différent du manifeste");
             require(iuid.equals(ds.getString(Tag.SOPInstanceUID)), "SOP Instance UID incohérent dans le fichier");
