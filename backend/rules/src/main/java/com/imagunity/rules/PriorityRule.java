@@ -9,7 +9,7 @@ import org.dcm4che3.data.Attributes;
  *
  * @param name      nom de la règle (journaux, console)
  * @param priority  de 1 (la plus haute) à 9
- * @param condition condition sur les champs de l'instance ({@link DicomCondition})
+ * @param condition condition sur les champs de l'instance, ou {@code null} : toujours vraie
  */
 public record PriorityRule(String name, int priority, DicomCondition condition) {
 
@@ -23,8 +23,7 @@ public record PriorityRule(String name, int priority, DicomCondition condition) 
             throw new IllegalArgumentException("Règle de priorité " + name + " : priorité " + priority
                     + " hors de 1 à 9");
         }
-        condition = condition == null ? DicomCondition.ALWAYS
-                : DicomCondition.of("Règle de priorité " + name, condition.and(), condition.or());
+        condition = condition == null ? DicomCondition.ALWAYS : condition;
     }
 
     public boolean matches(Attributes dataset) {

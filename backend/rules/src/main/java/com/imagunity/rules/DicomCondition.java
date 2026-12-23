@@ -1,14 +1,16 @@
 package com.imagunity.rules;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.dcm4che3.data.Attributes;
 
 /**
- * Condition sur les champs DICOM d'une instance, commune aux règles de routage et de priorité.
+ * Condition sur les champs DICOM d'une instance, commune aux règles de priorité et aux filtres des routes. Vérifiée
+ * et préparée une fois, puis évaluée pour chaque instance.
  *
  * <ul>
  *   <li>{@code and} : tous les champs doivent correspondre ; {@code or} : un seul suffit ; les deux ensemble : tous
@@ -22,45 +24,56 @@ import org.dcm4che3.data.Attributes;
  *   <li>Un champ à plusieurs valeurs ({@code ImageType}) correspond si l'une d'elles correspond ; un champ absent
  *       vaut la chaîne vide ({@code ""} : absent ; {@code "!"} : présent).</li>
  * </ul>
- *
- * @param and champs qui doivent tous correspondre : mot-clé → motif
- * @param or  champs dont un seul suffit
  */
-public record DicomCondition(Map<String, String> and, Map<String, String> or) {
+public final class DicomCondition {
 
     /** Toujours vraie. */
-    public static final DicomCondition ALWAYS = new DicomCondition(Map.of(), Map.of());
+    public static final DicomCondition ALWAYS = new DicomCondition(List.of(), List.of());
 
-    public DicomCondition {
-        and = copy(and);
-        or = copy(or);
+    /** Champ d'une condition : le mot-clé et le motif tels qu'écrits, l'étiquette et le motif préparés. */
+    private record Field(String keyword, String pattern, int tag, FieldPattern compiled) {
+
+        boolean matches(Attributes dataset) {
+            return compiled.matches(dataset.getStrings(tag));
+        }
+
+        @Override
+        public String toString() {
+            return keyword + "=" + pattern;
+        }
     }
 
-    private static Map<String, String> copy(Map<String, String> fields) {
-        return fields == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(fields));
+    private final List<Field> and;
+    private final List<Field> or;
+
+    private DicomCondition(List<Field> and, List<Field> or) {
+        this.and = and;
+        this.or = or;
     }
 
     /**
      * Condition vérifiée : mots-clés connus, motifs présents.
      *
-     * @param context début des messages d'erreur, par exemple « Règle de routage scanner-chu »
+     * @param context début des messages d'erreur, par exemple « Route sortante scanner »
+     * @param and     champs qui doivent tous correspondre : mot-clé → motif, ou {@code null}
+     * @param or      champs dont un seul suffit, ou {@code null}
      * @throws IllegalArgumentException si un mot-clé est inconnu ou un motif absent
      */
     public static DicomCondition of(String context, Map<String, String> and, Map<String, String> or) {
-        DicomCondition condition = new DicomCondition(and, or);
-        condition.check(context);
-        return condition;
+        return new DicomCondition(fields(context, and), fields(context, or));
     }
 
-    private void check(String context) {
-        for (Map<String, String> fields : List.of(and, or)) {
-            fields.forEach((keyword, pattern) -> {
-                DicomKeywords.tagOf(keyword, context);
-                if (pattern == null) {
-                    throw new IllegalArgumentException(context + " : motif absent pour " + keyword);
-                }
-            });
+    private static List<Field> fields(String context, Map<String, String> fields) {
+        return fields == null ? List.of() : fields.entrySet().stream().map(e -> field(context, e.getKey(),
+                e.getValue())).toList();
+    }
+
+    private static Field field(String context, String keyword, String pattern) {
+        int tag = DicomKeywords.tagOf(keyword, context);
+        if (pattern == null) {
+            throw new IllegalArgumentException(context + " : motif absent pour " + keyword);
         }
+        return new Field(keyword, pattern, tag, new FieldPattern(pattern));
     }
 
     /**
@@ -71,63 +84,41 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
      * @throws IllegalArgumentException au premier champ concerné
      */
     public void requireEffective(String context) {
-        for (Map<String, String> fields : List.of(and, or)) {
-            fields.forEach((keyword, pattern) -> {
-                DicomKeywords.requireUsable(DicomKeywords.tagOf(keyword, context), keyword, context);
-                String motif = pattern.strip();
-                for (String alternative : (motif.startsWith("!") ? motif.substring(1) : motif).split("\\|", -1)) {
-                    if (alternative.strip().startsWith("!")) {
-                        throw new IllegalArgumentException(context + " : motif « " + pattern + " » pour " + keyword
-                                + " : « ! » s'écrit une seule fois, en tête, et inverse tout le motif ; « !MR|CT » : "
-                                + "ni MR ni CT");
-                    }
-                }
-            });
-        }
+        Stream.concat(and.stream(), or.stream()).forEach(field -> {
+            DicomKeywords.requireUsable(field.tag(), field.keyword(), context);
+            if (field.compiled().hasMisplacedNegation()) {
+                throw new IllegalArgumentException(context + " : motif « " + field.pattern() + " » pour "
+                        + field.keyword() + " : « ! » s'écrit une seule fois, en tête, et inverse tout le motif ; "
+                        + "« !MR|CT » : ni MR ni CT");
+            }
+        });
     }
 
     /** Vrai si l'instance remplit la condition. */
     public boolean matches(Attributes dataset) {
-        for (Map.Entry<String, String> field : and.entrySet()) {
-            if (!holds(dataset, field.getKey(), field.getValue())) {
-                return false;
-            }
-        }
-        if (or.isEmpty()) {
-            return true;
-        }
-        for (Map.Entry<String, String> field : or.entrySet()) {
-            if (holds(dataset, field.getKey(), field.getValue())) {
-                return true;
-            }
-        }
-        return false;
+        return and.stream().allMatch(f -> f.matches(dataset))
+                && (or.isEmpty() || or.stream().anyMatch(f -> f.matches(dataset)));
     }
 
-    private static boolean holds(Attributes dataset, String keyword, String rawPattern) {
-        rawPattern = rawPattern.strip(); // « !SR|KO » (variable d'environnement, YAML) : inversion, pas « !SR »
-        boolean negated = rawPattern.startsWith("!");
-        List<Wildcard> alternatives = new ArrayList<>();
-        for (String alternative : (negated ? rawPattern.substring(1) : rawPattern).split("\\|", -1)) {
-            alternatives.add(new Wildcard(alternative));
-        }
-        String[] values = dataset.getStrings(DicomKeywords.tagOf(keyword, "Condition DICOM"));
-        boolean any = false;
-        if (values == null || values.length == 0) {
-            any = alternatives.stream().anyMatch(p -> p.matches(""));
-        } else {
-            outer:
-            for (String value : values) {
-                String clean = value == null ? "" : value.strip();
-                for (Wildcard alternative : alternatives) {
-                    if (alternative.matches(clean)) {
-                        any = true;
-                        break outer;
-                    }
-                }
-            }
-        }
-        return negated != any;
+    /** Vrai si la condition n'a aucun champ : toute instance la remplit. */
+    public boolean isAlways() {
+        return and.isEmpty() && or.isEmpty();
+    }
+
+    /** Champs qui doivent tous correspondre : mot-clé → motif, tels qu'écrits. */
+    public Map<String, String> and() {
+        return written(and);
+    }
+
+    /** Champs dont un seul suffit : mot-clé → motif, tels qu'écrits. */
+    public Map<String, String> or() {
+        return written(or);
+    }
+
+    private static Map<String, String> written(List<Field> fields) {
+        Map<String, String> written = new LinkedHashMap<>();
+        fields.forEach(f -> written.put(f.keyword(), f.pattern()));
+        return written;
     }
 
     /**
@@ -136,11 +127,9 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
      */
     public String describe() {
         List<String> parts = new ArrayList<>();
-        and.forEach((k, v) -> parts.add(k + "=" + v));
+        and.forEach(f -> parts.add(f.toString()));
         if (!or.isEmpty()) {
-            List<String> any = new ArrayList<>();
-            or.forEach((k, v) -> any.add(k + "=" + v));
-            parts.add("ou (" + String.join(" | ", any) + ")");
+            parts.add("ou (" + or.stream().map(Field::toString).collect(Collectors.joining(" | ")) + ")");
         }
         return parts.isEmpty() ? "toujours" : String.join(", ", parts);
     }

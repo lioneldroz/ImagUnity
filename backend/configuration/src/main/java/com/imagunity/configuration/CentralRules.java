@@ -8,6 +8,7 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.rules.DicomCondition;
 import com.imagunity.rules.DicomRouting;
 import com.imagunity.rules.PriorityRules;
 import com.imagunity.rules.PrioritySource;
@@ -362,13 +363,15 @@ public final class CentralRules implements CentralConfigurationStatus {
                         ? "source et destination" : n.source() ? "source" : "destination") + seen(checks.get(n.name()))));
         d.outgoing().forEach(r -> lines.add("Route sortante " + r.name() + " : " + (r.fromAets().isEmpty()
                 ? "toute source" : String.join(", ", r.fromAets())) + (r.calledAet() == null ? ""
-                : " vers " + r.calledAet()) + (r.condition().and().isEmpty() && r.condition().or().isEmpty() ? ""
-                : " [" + r.condition().describe() + "]") + " → " + r.to().size() + " box"));
+                : " vers " + r.calledAet()) + filter(r.condition()) + " → " + r.to().size() + " box"));
         d.incoming().forEach(r -> lines.add("Route entrante " + r.name() + " : " + (r.from().isEmpty()
-                ? "toute box" : r.from().size() + " box") + (r.condition().and().isEmpty()
-                && r.condition().or().isEmpty() ? "" : " [" + r.condition().describe() + "]") + " → "
+                ? "toute box" : r.from().size() + " box") + filter(r.condition()) + " → "
                 + String.join(", ", r.to())));
         return lines;
+    }
+
+    private static String filter(DicomCondition condition) {
+        return condition.isAlways() ? "" : " [" + condition.describe() + "]";
     }
 
     public Snapshot snapshot() {
@@ -402,8 +405,8 @@ public final class CentralRules implements CentralConfigurationStatus {
     static CentralConfigurationStatus.Dicom devices(DicomRouting d, java.util.Map<String, NodeCheck> checks) {
         java.util.Map<String, String> nameByAet = new java.util.HashMap<>();
         d.nodes().values().forEach(n -> nameByAet.putIfAbsent(n.aet(), n.name()));
-        java.util.function.Function<com.imagunity.rules.DicomCondition, String> filter = c ->
-                c.and().isEmpty() && c.or().isEmpty() ? null : c.describe();
+        java.util.function.Function<DicomCondition, String> filter = c ->
+                c.isAlways() ? null : c.describe();
         return new CentralConfigurationStatus.Dicom(d.aet(),
                 d.nodes().values().stream().map(n -> new CentralConfigurationStatus.Node(n.name(), n.aet(), n.host(),
                         n.port(), n.source(), n.destination(), checks.get(n.name()))).toList(),

@@ -18,7 +18,7 @@ class PriorityControllerTest {
     void showsTheRulesInForceAndTheirSource() {
         Instant loaded = Instant.parse("2026-11-12T10:00:00Z");
         PrioritySource source = () -> new PrioritySource.Snapshot(new PriorityRules(4, List.of(
-                new PriorityRule("scanner-thorax", 1, new DicomCondition(Map.of("Modality", "CT"),
+                new PriorityRule("scanner-thorax", 1, DicomCondition.of("Règle", Map.of("Modality", "CT"),
                         Map.of("SeriesDescription", "*THORAX*|*POUMON*"))))), "fichier /config/priorite.json",
                 loaded, "dernier fichier refusé");
         PriorityController.PriorityView view = new PriorityController(Providers.of(PrioritySource.class, source))

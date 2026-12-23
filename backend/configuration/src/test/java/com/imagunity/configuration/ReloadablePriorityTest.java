@@ -32,7 +32,7 @@ class ReloadablePriorityTest {
     void centralRulesApplyWithoutRestart() {
         ReloadablePriority priority = ReloadablePriority.none(clock);
         PrioritySource.Snapshot central = new PrioritySource.Snapshot(new PriorityRules(6, List.of(
-                new PriorityRule("irm", 2, new DicomCondition(Map.of("Modality", "MR"), null)))),
+                new PriorityRule("irm", 2, DicomCondition.of("Règle", Map.of("Modality", "MR"), null)))),
                 "configuration centrale n° 3", clock.instant(), null);
         AtomicReference<Optional<PrioritySource.Snapshot>> current = new AtomicReference<>(Optional.of(central));
         priority.central(current::get);

@@ -14,6 +14,8 @@ import java.util.List;
  */
 public final class ConfigurationCompiler {
 
+    private static final String PRIORITY_RULE = "Règle de priorité ";
+
     /**
      * Règles et configuration DICOM compilées d'un document.
      *
@@ -41,7 +43,7 @@ public final class ConfigurationCompiler {
         }
         return new PriorityRules(priority.defaultPriority() == null ? SeriesPriority.DEFAULT
                 : priority.defaultPriority(), priority.rules().stream().map(r -> new PriorityRule(r.name(),
-                        r.priority(), new DicomCondition(r.and(), r.or()))).toList());
+                        r.priority(), DicomCondition.of(PRIORITY_RULE + r.name(), r.and(), r.or()))).toList());
     }
 
     /**
@@ -65,15 +67,13 @@ public final class ConfigurationCompiler {
      * @throws IllegalArgumentException au premier filtre concerné
      */
     public static void requireEffectiveFilters(CentralConfiguration configuration) {
-        if (configuration.priority() != null) {
-            configuration.priority().rules().forEach(r ->
-                    new DicomCondition(r.and(), r.or()).requireEffective("Règle de priorité " + r.name()));
+        Compiled compiled = compile(configuration);
+        if (compiled.priority() != null) {
+            compiled.priority().rules().forEach(r -> r.condition().requireEffective(PRIORITY_RULE + r.name()));
         }
-        if (configuration.dicom() != null) {
-            configuration.dicom().outgoing().forEach(r ->
-                    new DicomCondition(r.and(), r.or()).requireEffective("Route sortante " + r.name()));
-            configuration.dicom().incoming().forEach(r ->
-                    new DicomCondition(r.and(), r.or()).requireEffective("Route entrante " + r.name()));
+        if (compiled.dicom() != null) {
+            compiled.dicom().outgoing().forEach(r -> r.condition().requireEffective("Route sortante " + r.name()));
+            compiled.dicom().incoming().forEach(r -> r.condition().requireEffective("Route entrante " + r.name()));
         }
     }
 

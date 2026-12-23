@@ -32,9 +32,9 @@ class PriorityRulesTest {
     }
 
     private static final PriorityRules RULES = new PriorityRules(5, List.of(
-            new PriorityRule("scanner-thorax", 1, new DicomCondition(
+            new PriorityRule("scanner-thorax", 1, DicomCondition.of("Règle",
                     ordered("Modality", "CT", "SeriesDescription", "*THORAX*|*POUMON*"), null)),
-            new PriorityRule("localisateurs-en-dernier", 9, new DicomCondition(null,
+            new PriorityRule("localisateurs-en-dernier", 9, DicomCondition.of("Règle", null,
                     ordered("ImageType", "*LOCALIZER*", "SeriesDescription", "*SCOUT*|*TOPO*")))));
 
     private Path file(String name, String modality, String description, String... imageType) throws IOException {
@@ -83,8 +83,6 @@ class PriorityRulesTest {
         assertThatThrownBy(() -> new PriorityRule("x", 0, null)).hasMessageContaining("hors de 1 à 9");
         assertThatThrownBy(() -> new PriorityRule("x", 10, null)).hasMessageContaining("hors de 1 à 9");
         assertThatThrownBy(() -> new PriorityRule("../x", 1, null)).hasMessageContaining("Nom");
-        assertThatThrownBy(() -> new PriorityRule("x", 1, new DicomCondition(Map.of("Modalite", "CT"), null)))
-                .hasMessageContaining("Règle de priorité x").hasMessageContaining("Modalite");
         assertThatThrownBy(() -> new PriorityRules(0, List.of())).hasMessageContaining("défaut");
         assertThatThrownBy(() -> new PriorityRules(5, List.of(new PriorityRule("a", 1, null),
                 new PriorityRule("a", 2, null)))).hasMessageContaining("Deux règles");
@@ -113,7 +111,7 @@ class PriorityRulesTest {
     }
 
     private static int priority(String keyword, String pattern, Path file) throws IOException {
-        return new PriorityRules(5, List.of(new PriorityRule("r", 1, new DicomCondition(Map.of(keyword, pattern),
-                null)))).of(List.of(instance(file)));
+        return new PriorityRules(5, List.of(new PriorityRule("r", 1, DicomCondition.of("Règle",
+                Map.of(keyword, pattern), null)))).of(List.of(instance(file)));
     }
 }

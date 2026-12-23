@@ -71,4 +71,12 @@ class ConfigurationCompilerTest {
         assertThat(rules.defaultPriority()).as("priorité par défaut absente").isEqualTo(5);
         assertThat(rules.rules()).extracting(PriorityRule::name).containsExactly("thorax", "reste");
     }
+
+    @Test
+    void anUnknownKeywordIsRefusedWithTheNameOfTheRule() {
+        assertThatThrownBy(() -> ConfigurationCompiler.compile(configuration(Map.of("Modalite", "CT"), VALID, VALID)))
+                .hasMessageContaining("Règle de priorité regle").hasMessageContaining("« Modalite »");
+        assertThatThrownBy(() -> ConfigurationCompiler.compile(configuration(VALID, Map.of("Modalite", "CT"), VALID)))
+                .hasMessageContaining("Route sortante sortie");
+    }
 }
