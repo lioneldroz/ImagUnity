@@ -29,9 +29,4 @@ public record PriorityRule(String name, int priority, DicomCondition condition) 
     public boolean matches(Attributes dataset) {
         return condition.matches(dataset);
     }
-
-    /** Résumé lisible, sans valeur de patient : {@code nom : priorité 1 (Modality=CT, …)}. */
-    public String describe() {
-        return name + " : priorité " + priority + " (" + condition.describe() + ")";
-    }
 }

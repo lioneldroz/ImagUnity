@@ -26,8 +26,7 @@ public final class ReloadablePriority implements SeriesPriority, PrioritySource 
 
     /** Sans règle : toutes les séries à la priorité par défaut, tant que la configuration centrale n'en fixe pas. */
     public static ReloadablePriority none(Clock clock) {
-        return new ReloadablePriority(new PriorityRules(SeriesPriority.DEFAULT, List.of()), "aucune règle centrale",
-                clock);
+        return new ReloadablePriority(PriorityRules.NONE, "aucune règle centrale", clock);
     }
 
     /** Règles de repli fixées (tests). */

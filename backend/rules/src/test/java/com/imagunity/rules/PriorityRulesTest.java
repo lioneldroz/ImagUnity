@@ -79,7 +79,7 @@ class PriorityRulesTest {
     }
 
     @Test
-    void invalidRulesAreRefusedAndDescribedWithoutPatientData() {
+    void invalidRulesAreRefused() {
         assertThatThrownBy(() -> new PriorityRule("x", 0, null)).hasMessageContaining("hors de 1 à 9");
         assertThatThrownBy(() -> new PriorityRule("x", 10, null)).hasMessageContaining("hors de 1 à 9");
         assertThatThrownBy(() -> new PriorityRule("../x", 1, null)).hasMessageContaining("Nom");
@@ -87,9 +87,6 @@ class PriorityRulesTest {
         assertThatThrownBy(() -> new PriorityRules(5, List.of(new PriorityRule("a", 1, null),
                 new PriorityRule("a", 2, null)))).hasMessageContaining("Deux règles");
         assertThat(new PriorityRules(5, null).rules()).isEmpty();
-        assertThat(RULES.describe()).containsExactly(
-                "scanner-thorax : priorité 1 (Modality=CT, SeriesDescription=*THORAX*|*POUMON*)",
-                "localisateurs-en-dernier : priorité 9 (ou (ImageType=*LOCALIZER* | SeriesDescription=*SCOUT*|*TOPO*))");
         assertThat(new PriorityRule("tout", 3, null).matches(new Attributes())).isTrue();
     }
 

@@ -5,8 +5,8 @@ package com.imagunity.rules;
  * autour du motif sont ignorés.
  *
  * <p>Pas d'expression régulière : avec plusieurs {@code *}, elle essaie toutes les répartitions possibles, et une
- * longue valeur fabriquée exprès par un émetteur l'occuperait très longtemps. Ici, seul le dernier {@code *} rencontré est
- * reconsidéré : le temps ne dépasse pas la longueur de la valeur multipliée par celle du motif.
+ * longue valeur fabriquée exprès par un émetteur l'occuperait très longtemps. Ici, seul le dernier {@code *} rencontré
+ * est reconsidéré : le temps ne dépasse pas la longueur de la valeur multipliée par celle du motif.
  */
 final class Wildcard {
 

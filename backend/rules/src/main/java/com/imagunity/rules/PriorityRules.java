@@ -86,9 +86,4 @@ public record PriorityRules(int defaultPriority, List<PriorityRule> rules) imple
         }
         return best > SeriesPriority.LOWEST ? defaultPriority : best;
     }
-
-    /** Résumé des règles pour les journaux, sans valeur de patient. */
-    public List<String> describe() {
-        return rules.stream().map(PriorityRule::describe).toList();
-    }
 }
