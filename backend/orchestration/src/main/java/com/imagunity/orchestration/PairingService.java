@@ -2,6 +2,7 @@ package com.imagunity.orchestration;
 
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
+import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportPort;
 import java.lang.System.Logger.Level;
@@ -70,6 +71,7 @@ public final class PairingService {
             throw new IllegalArgumentException(
                     "Nom de partenaire réservé aux connexions pas encore vérifiées : " + name);
         }
+        requireFree(name, expectedBox);
         // Avant l'appel : la connexion peut être signalée avant son retour.
         pending = new Pending(name, clock.instant(), expectedBox);
         try {
@@ -79,6 +81,15 @@ public final class PairingService {
             throw e;
         }
         LOG.log(Level.INFO, "Connexion demandée pour le partenaire {0}", name);
+    }
+
+    /** Un partenaire enregistré sous un nom déjà pris remplacerait l'autre, qui serait perdu. */
+    private void requireFree(String name, UUID expectedBox) {
+        Optional<UUID> holder = peers.findByName(name).flatMap(peer -> peer.boxId() != null
+                ? Optional.of(peer.boxId()) : transport.authenticatedBox(new PeerId(peer.transportPeerId())));
+        if (holder.isPresent() && !holder.get().equals(expectedBox)) {
+            throw new IllegalStateException("Nom de partenaire déjà utilisé par une autre box : " + name);
+        }
     }
 
     /** Vrai si un appairage est en cours (pas encore abouti ni expiré) : un seul à la fois. */

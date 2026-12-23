@@ -203,4 +203,25 @@ class PairingServiceTest {
         assertThatThrownBy(() -> pairing.join("attente-7", ADDRESS, null)).as("nom que la box donnera au contact n° 7")
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("réservé");
     }
+
+    @Test
+    void theNameOfAnotherPartnerIsRefused() {
+        UUID boxB = UUID.randomUUID();
+        UUID boxC = UUID.randomUUID();
+        peers.save(new Peer("site-b", 5, "b", clock.now, boxB));
+        transport.authenticated.put(6L, boxC);
+
+        assertThatThrownBy(() -> pairing.join("site-b", ADDRESS, boxC)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("déjà utilisé");
+        transport.emit(connected(6, "c"));
+        assertThat(peers.findByName("site-b")).map(Peer::boxId).as("partenaire gardé").contains(boxB);
+
+        // Connecté, mais pas encore vérifié par la poignée de main : son nom est déjà à lui.
+        UUID boxD = UUID.randomUUID();
+        transport.authenticated.put(7L, boxD);
+        pairing.join("site-d", ADDRESS, boxD);
+        transport.emit(connected(7, "d"));
+        assertThatThrownBy(() -> pairing.join("site-d", ADDRESS, boxC)).hasMessageContaining("déjà utilisé");
+        pairing.join("site-d", ADDRESS, boxD); // la même box peut être redemandée
+    }
 }
