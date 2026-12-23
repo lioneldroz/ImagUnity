@@ -87,7 +87,7 @@ public final class CentralRules implements CentralConfigurationStatus {
      * @param appliedAt date d'application
      * @param priority  vrai si la version fixe les règles de priorité
      * @param routing   vrai si elle contient l'ancien bloc de routage, ignoré
-     * @param refused   dernière version refusée, ou 0
+     * @param refused   version refusée plus récente que celle appliquée, ou 0
      * @param refusal   raison du refus
      * @param checkedAt dernière lecture des documents publiés
      * @param error     dernière erreur de lecture (annuaire injoignable…)
@@ -259,6 +259,11 @@ public final class CentralRules implements CentralConfigurationStatus {
             appliedDocument = found.document().toJson();
             unverifiedDocument = null;
             floor = Math.max(floor, candidate.sequence());
+            if (candidate.sequence() > refused) {
+                // Refus dépassé : le responsable a publié depuis une version valide.
+                refused = 0;
+                refusal = null;
+            }
             save(now);
             LOG.info("Configuration centrale {} appliquée{}", candidate.describe(), candidate.author() == null ? ""
                     : " (par " + candidate.author() + (candidate.comment() == null ? "" : " : " + candidate.comment())

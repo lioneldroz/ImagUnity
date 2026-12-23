@@ -495,4 +495,21 @@ class CentralRulesTest {
         rules.reported();
         assertThat(rules.reportIfDue(box)).as("rien de neuf").isEmpty();
     }
+
+    @Test
+    void aRefusalIsForgottenOnceANewerVersionIsApplied() {
+        CentralRules rules = rules();
+        rules.synchronize(List.of(document(1, CentralConfiguration.Target.everyone(), "Modality", false)));
+        rules.synchronize(List.of(document(2, CentralConfiguration.Target.everyone(), "Modalite", false)));
+        assertThat(rules.status().refused()).isEqualTo(2);
+        assertThat(rules.synchronize(List.of(document(3, CentralConfiguration.Target.everyone(), "Modality",
+                false)))).isTrue();
+        assertThat(rules.status().refused()).isZero();
+        assertThat(rules.status().refusal()).isNull();
+        assertThat(rules.priority()).get().satisfies(p -> assertThat(p.error()).isNull());
+        ConfigurationReport report = ConfigurationReport.verify(rules.reportIfDue(ORG).orElseThrow(),
+                id -> Optional.of(ORG.publicKey()));
+        assertThat(report.refused()).as("effacé aussi chez le responsable").isZero();
+        assertThat(report.refusal()).isNull();
+    }
 }
