@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Scénarios de routage et d'entrée DICOM, avec trois établissements : A envoie, B et C reçoivent.
- * Routes et émetteurs viennent de la configuration centrale de chaque box ({@link Bench#configure()}).
+ * Routes et émetteurs viennent de la configuration centrale de chaque box ({@link Bench#connect}).
  *
  * <ul>
  *   <li>destination DICOM fixe ({@code IU_TO_B}, {@code IU_TO_C}) ;</li>
@@ -80,7 +80,7 @@ class RoutingScenarioTest {
 
         Waits.await(() -> b.pacs.study(study.uid()).size() == 4 && c.pacs.study(study.uid()).size() == 4,
                 "IRM restituée chez B et chez C");
-        a.console.awaitSent(study.uid(), "ACKNOWLEDGED", 2, Waits.TIMEOUT);
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED", 2);
         assertThat(a.console.sent(study.uid())).extracting(t -> t.path("destination").asString())
                 .containsExactlyInAnyOrder("box-b", "box-c");
     }

@@ -105,10 +105,14 @@ final class BoxConsole {
 
     /** Attend que l'étude soit partie en un seul transfert, dans cet état. */
     void awaitSent(String studyUid, String state) {
-        awaitSent(studyUid, state, 1, Waits.TIMEOUT);
+        awaitSent(studyUid, state, 1);
     }
 
     /** Attend que l'étude soit partie en {@code count} transferts, tous dans cet état. */
+    void awaitSent(String studyUid, String state, int count) {
+        awaitSent(studyUid, state, count, Waits.TIMEOUT);
+    }
+
     void awaitSent(String studyUid, String state, int count, Duration timeout) {
         Waits.await(() -> {
             List<JsonNode> sent = sent(studyUid);

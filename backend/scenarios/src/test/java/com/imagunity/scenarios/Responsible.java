@@ -19,8 +19,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Responsable de l'organisation : sa paire de clés signe les entrées d'annuaire (enrôlement, renouvellement, révocation)
- * et la configuration centrale des box, qu'il publie dans le service d'annuaire.
+ * Responsable de l'organisation : sa paire de clés signe les entrées d'annuaire (enrôlement, renouvellement,
+ * révocation) et la configuration centrale des box, qu'il publie dans le service d'annuaire.
  */
 final class Responsible {
 

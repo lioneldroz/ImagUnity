@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Arrays;
 import org.dcm4che3.data.Tag;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -57,11 +58,12 @@ class DicomWebScenarioTest {
         String otherStudy = Studies.uid();
 
         // POST /dicomweb/IU_TO_B/studies/<UID d'une autre étude> : chaque instance est refusée, rien ne part.
-        HttpResponse<String> response = a.dicomWeb.stowRaw("/dicomweb/IU_TO_B/studies/" + otherStudy, StowClient.MULTIPART,
-                StowClient.multipart(study), StowClient.ACCOUNT);
+        HttpResponse<String> response = a.dicomWeb.stowRaw("/dicomweb/IU_TO_B/studies/" + otherStudy,
+                StowClient.MULTIPART, StowClient.multipart(study), StowClient.ACCOUNT);
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(409);
-        Waits.never(() -> a.console.sentTransfer(study.uid()).isPresent() || a.console.sentTransfer(otherStudy).isPresent(),
+        Waits.never(() -> a.console.sentTransfer(study.uid()).isPresent()
+                        || a.console.sentTransfer(otherStudy).isPresent(),
                 "transfert d'une étude refusée", Duration.ofSeconds(3));
     }
 
@@ -69,8 +71,8 @@ class DicomWebScenarioTest {
     void stowRsToTheRightStudyUrlIsAccepted() {
         Studies.Study study = Studies.ct(1, 2);
 
-        HttpResponse<String> response = a.dicomWeb.stowRaw("/dicomweb/IU_TO_B/studies/" + study.uid(), StowClient.MULTIPART,
-                StowClient.multipart(study), StowClient.ACCOUNT);
+        HttpResponse<String> response = a.dicomWeb.stowRaw("/dicomweb/IU_TO_B/studies/" + study.uid(),
+                StowClient.MULTIPART, StowClient.multipart(study), StowClient.ACCOUNT);
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         Waits.await(() -> b.pacs.study(study.uid()).size() == 2, "examen restitué dans le PACS de B");
@@ -110,8 +112,8 @@ class DicomWebScenarioTest {
 
     @Test
     void aDepositThatIsNotDicomIsRefused() {
-        HttpResponse<String> response = a.dicomWeb.stowRaw("/dicomweb/IU_TO_B/studies", "application/json", "{}".getBytes(),
-                StowClient.ACCOUNT);
+        HttpResponse<String> response = a.dicomWeb.stowRaw("/dicomweb/IU_TO_B/studies", "application/json",
+                "{}".getBytes(), StowClient.ACCOUNT);
 
         assertThat(response.statusCode()).isEqualTo(415);
     }
@@ -119,11 +121,12 @@ class DicomWebScenarioTest {
     @Test
     void aTruncatedMultipartBodyIsRefused() {
         byte[] full = StowClient.multipart(Studies.ct(1, 1));
-        byte[] truncated = java.util.Arrays.copyOf(full, 200); // coupé au milieu de la première instance
+        byte[] truncated = Arrays.copyOf(full, 200); // coupé au milieu de la première instance
 
         HttpResponse<String> response = a.dicomWeb.stowRaw("/dicomweb/IU_TO_B/studies", StowClient.MULTIPART, truncated,
                 StowClient.ACCOUNT);
 
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(409); // instance refusée, compte et adresse admis
+        // Instance refusée ; le compte et l'adresse, eux, sont admis.
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(409);
     }
 }

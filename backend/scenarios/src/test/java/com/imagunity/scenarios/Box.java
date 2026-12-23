@@ -25,7 +25,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 final class Box implements AutoCloseable {
 
     /**
-     * Configuration d'une box. Ses routes partent dans sa configuration centrale ({@link Bench#configure()}), qui
+     * Configuration d'une box. Ses routes partent dans sa configuration centrale ({@link Bench#connect}), qui
      * désigne les box destinataires par leur nom dans le banc.
      *
      * @param name        nom de la box (et AET de son PACS : {@code PACS_<NOM>})
@@ -43,7 +43,7 @@ final class Box implements AutoCloseable {
         Spec route(String calledAet, String destination) {
             Map<String, String> all = new LinkedHashMap<>(routes);
             all.put(calledAet, destination);
-            return new Spec(name, Map.copyOf(all), routingAet, rules, maxPartSize);
+            return new Spec(name, all, routingAet, rules, maxPartSize);
         }
 
         Spec routing(String aet, Rule... rules) {
@@ -113,7 +113,7 @@ final class Box implements AutoCloseable {
                 "--server.port=" + httpPort, "--server.address=127.0.0.1",
                 "--spring.datasource.url=jdbc:h2:file:" + dataDir.resolve("imagunity"),
                 "--imagunity.box.name=" + spec.name(),
-                // Entrée DICOM (émetteurs, routes et PACS de restitution : configuration centrale, Bench#configure)
+                // Entrée DICOM (émetteurs, routes et PACS de restitution : configuration centrale, Bench#connect)
                 "--imagunity.dicom.bind-address=127.0.0.1",
                 "--imagunity.dicom.port=" + dicomPort,
                 "--imagunity.dicom.storage-dir=" + dataDir.resolve("incoming"),

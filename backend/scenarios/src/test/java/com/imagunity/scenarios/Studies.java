@@ -3,6 +3,8 @@ package com.imagunity.scenarios;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigInteger;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -30,7 +32,7 @@ final class Studies {
     /** Nouvel UID DICOM unique (racine 2.25, dérivée d'un UUID). */
     static String uid() {
         UUID u = UUID.randomUUID();
-        return "2.25." + new java.math.BigInteger(1, java.nio.ByteBuffer.allocate(16)
+        return "2.25." + new BigInteger(1, ByteBuffer.allocate(16)
                 .putLong(u.getMostSignificantBits()).putLong(u.getLeastSignificantBits()).array());
     }
 

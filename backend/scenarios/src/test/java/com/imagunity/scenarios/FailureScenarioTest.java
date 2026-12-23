@@ -173,7 +173,7 @@ class FailureScenarioTest {
         }
         b.start();
 
-        a.console.awaitSent(study.uid(), "ACKNOWLEDGED", 2, Waits.TIMEOUT);
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED", 2);
         assertThat(b.pacs.study(study.uid())).hasSize(2);
         assertThat(b.pacs.instance(corrected.getString(Tag.SOPInstanceUID)).getString(Tag.PatientName))
                 .as("le PACS B a la version corrigée").isEqualTo("CORRIGE^NOM");

@@ -8,8 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -32,7 +35,6 @@ import java.util.UUID;
  */
 final class Bench implements AutoCloseable {
 
-
     final Path dir;
     final Path organizationKey;
     /** Responsable de l'organisation : il signe et publie dans l'annuaire. */
@@ -40,6 +42,7 @@ final class Bench implements AutoCloseable {
     final DirectoryServer directory;
     final RelayServer relay;
     private final Map<String, Box> boxes = new LinkedHashMap<>();
+
     Bench() {
         try {
             dir = Files.createTempDirectory("imagunity-scenario");
@@ -54,8 +57,6 @@ final class Bench implements AutoCloseable {
         relay.start();
     }
 
-    // --- Box ---
-
     /** Démarre une box (première fois : identité créée) ; voir {@link Box.Spec}. */
     Box box(Box.Spec spec) {
         Box box = new Box(this, spec);
@@ -68,10 +69,9 @@ final class Bench implements AutoCloseable {
      * Fait signer par le responsable, puis publie, la configuration centrale de chaque box du banc, et attend que
      * chacune l'applique : son PACS comme seul nœud (source et destination), ses routes sortantes d'après sa
      * {@link Box.Spec} (les box destinataires désignées par leur nom dans le banc), une route entrante vers son PACS.
-     * À appeler une fois les box enrôlées et appairées (une route vers une box pas encore appairée lancerait son
-     * appairage automatique) ; de nouveau après un changement.
+     * Publiée après l'appairage : une route vers une box pas encore appairée lancerait son appairage automatique.
      */
-    void configure() {
+    private void configure() {
         Map<Box, Long> published = new LinkedHashMap<>();
         for (Box box : boxes.values()) {
             published.put(box, responsible.configure(box, dicom(box)));
@@ -86,7 +86,7 @@ final class Bench implements AutoCloseable {
                 box.pacs.port, true, true);
         List<CentralConfiguration.Route> outgoing = new ArrayList<>();
         box.spec.routes().forEach((calledAet, destination) -> outgoing.add(new CentralConfiguration.Route(
-                calledAet.toLowerCase(java.util.Locale.ROOT).replace('_', '-'), List.of(), calledAet, Map.of(),
+                calledAet.toLowerCase(Locale.ROOT).replace('_', '-'), List.of(), calledAet, Map.of(),
                 Map.of(), List.of(boxId(destination)))));
         for (Box.Rule rule : box.spec.rules()) {
             outgoing.add(new CentralConfiguration.Route(rule.name(), List.of(), box.spec.routingAet(), rule.and(),
@@ -139,7 +139,7 @@ final class Bench implements AutoCloseable {
     @Override
     public void close() {
         List<Box> all = new ArrayList<>(boxes.values());
-        java.util.Collections.reverse(all);
+        Collections.reverse(all);
         all.forEach(Box::close);
         relay.close();
         directory.close();
@@ -148,7 +148,7 @@ final class Bench implements AutoCloseable {
 
     private static void deleteTree(Path root) {
         try (var files = Files.walk(root)) {
-            files.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+            files.sorted(Comparator.reverseOrder()).forEach(p -> {
                 try {
                     Files.deleteIfExists(p);
                 } catch (IOException e) {

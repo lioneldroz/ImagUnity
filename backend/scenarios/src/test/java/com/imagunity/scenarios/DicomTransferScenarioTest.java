@@ -57,7 +57,8 @@ class DicomTransferScenarioTest {
         a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
         assertSameStudy(study);
         assertThat(b.console.receivedState(study.uid())).isEqualTo("RESTORED");
-        assertThat(b.console.receivedTransfer(study.uid()).orElseThrow().path("restoredInstances").asInt()).isEqualTo(12);
+        assertThat(b.console.receivedTransfer(study.uid()).orElseThrow().path("restoredInstances").asInt())
+                .isEqualTo(12);
         assertThat(a.pacs.study(study.uid())).as("rien ne revient au PACS émetteur").isEmpty();
     }
 
