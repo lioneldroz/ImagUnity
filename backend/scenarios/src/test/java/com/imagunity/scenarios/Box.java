@@ -70,9 +70,9 @@ final class Box implements AutoCloseable {
     final Path dataDir;
     final int dicomPort = Ports.free();
     private final int httpPort = Ports.free();
+    private final URI url = URI.create("http://127.0.0.1:" + httpPort);
     final FakePacs pacs;
     private ConfigurableApplicationContext context;
-    private URI url;
     private UUID boxId;
 
     Box(Bench bench, Spec spec) {
@@ -130,7 +130,7 @@ final class Box implements AutoCloseable {
                 "--imagunity.console.password=" + Bench.CONSOLE_PASSWORD,
                 "--imagunity.console.generated-password-file=" + dataDir.resolve("mot-de-passe-console.txt"),
                 // Annuaire et configuration centralisée
-                "--imagunity.directory.url=" + bench.directoryUrl,
+                "--imagunity.directory.url=" + bench.directory.url(),
                 "--imagunity.directory.organization-key=" + bench.dir.resolve("organisation.pub.json"),
                 "--imagunity.directory.organization-code=" + bench.organizationCode(),
                 "--imagunity.directory.identity-file=" + dataDir.resolve("identite-box.json"),
@@ -138,12 +138,11 @@ final class Box implements AutoCloseable {
                 "--imagunity.directory.sync-interval=1s",
                 "--imagunity.central-configuration.file=" + dataDir.resolve("configuration-centrale.json"),
                 // Transport IU-T
-                "--imagunity.transport.iu.relay=" + bench.relayUrl,
+                "--imagunity.transport.iu.relay=" + bench.relay.url(),
                 "--imagunity.transport.iu.state-dir=" + dataDir.resolve("iu"),
                 "--imagunity.transport.iu.chunk-size=256KB",
                 "--spring.lifecycle.timeout-per-shutdown-phase=5s"));
         context = new SpringApplicationBuilder(BoxApplication.class).run(args.toArray(String[]::new));
-        url = Bench.url(context);
         boxId = UUID.fromString(Http.json(get("/api/v1/directory").body()).path("boxId").asString());
     }
 

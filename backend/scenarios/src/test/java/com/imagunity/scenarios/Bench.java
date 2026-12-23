@@ -4,12 +4,10 @@ import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
-import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -22,8 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.context.ConfigurableApplicationContext;
 
 /**
  * Banc de scénarios : une organisation complète, dans la JVM des tests.
@@ -49,20 +45,15 @@ final class Bench implements AutoCloseable {
     static final String DICOMWEB_USER = "pacs";
     static final String DICOMWEB_PASSWORD = "dicomweb-scenario";
     static final String CONSOLE_HEADER = "X-ImagUnity-Console";
-    private static final String PUBLISHER = "responsable:depot-scenario";
+    private static final String PUBLISHER_PASSWORD = "depot-scenario";
 
     final Path dir;
     /** Clés du responsable : elles signent les entrées d'annuaire et la configuration centrale. */
     private final HybridKeyPair organizationKeys = HybridKeyPair.generate();
     final Organization organization = new Organization("chu-scenarios", organizationKeys);
     private final Path organizationKey;
-    private final ConfigurableApplicationContext directory;
-    final URI directoryUrl;
-    private ConfigurableApplicationContext relay;
-    URI relayUrl;
-    private final int relayPort = Ports.free();
-    private final Path relayStorage;
-    private final String relayDatabase = "relais-" + UUID.randomUUID();
+    final DirectoryServer directory;
+    final RelayServer relay;
     private final Map<String, Box> boxes = new LinkedHashMap<>();
     /** Dernière entrée publiée de chaque box. */
     private final Map<UUID, SignedDocument> entries = new LinkedHashMap<>();
@@ -75,82 +66,16 @@ final class Bench implements AutoCloseable {
             dir = Files.createTempDirectory("imagunity-scenario");
             organizationKey = dir.resolve("organisation.pub.json");
             KeyFiles.writeOrganizationPublic(organizationKey, organization.id(), organization.publicKey());
-            relayStorage = Files.createDirectories(dir.resolve("relais/morceaux"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        directory = startDirectory();
-        directoryUrl = url(directory);
-        startRelay();
+        directory = new DirectoryServer(dir, organizationKey, organizationCode(), PUBLISHER_PASSWORD);
+        relay = new RelayServer(dir, organizationKey, organizationCode(), directory.url());
+        relay.start();
     }
 
     String organizationCode() {
         return organization.publicKey().shortCode();
-    }
-
-    // --- Service d'annuaire et relais ---
-
-    private ConfigurableApplicationContext startDirectory() {
-        Path conf = dir.resolve("conf/annuaire");
-        Class<?> app = AppFiles.load("com.imagunity.directoryserver.DirectoryServerApplication");
-        Path yml = AppFiles.copy(app, "application.yml", conf);
-        Path migrations = AppFiles.copy(app, "db/migration", conf);
-        return new SpringApplicationBuilder(app).run(
-                "--spring.config.location=file:" + yml,
-                "--spring.flyway.locations=filesystem:" + migrations,
-                "--spring.jmx.enabled=false",
-                "--server.port=0", "--server.address=127.0.0.1",
-                "--spring.datasource.url=jdbc:h2:mem:annuaire-" + UUID.randomUUID()
-                        + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-                "--spring.datasource.username=sa", "--spring.datasource.password=",
-                "--imagunity.directory.organization-key=" + organizationKey,
-                "--imagunity.directory.organization-code=" + organizationCode(),
-                "--imagunity.directory.publisher-password=" + PUBLISHER.substring(PUBLISHER.indexOf(':') + 1),
-                "--imagunity.directory.generated-password-file=" + dir.resolve("annuaire-mot-de-passe.txt"));
-    }
-
-    /** Démarre le relais (ou le redémarre après {@link #stopRelay()}), avec son état : base et morceaux. */
-    void startRelay() {
-        if (relay != null) {
-            return;
-        }
-        Path conf = dir.resolve("conf/relais");
-        Class<?> app = AppFiles.load("com.imagunity.relay.RelayApplication");
-        Path yml = AppFiles.copy(app, "application.yml", conf);
-        Path migrations = AppFiles.copy(app, "db/migration", conf);
-        relay = new SpringApplicationBuilder(app, RelaySecurity.class).run(
-                "--spring.config.location=file:" + yml,
-                "--spring.flyway.locations=filesystem:" + migrations,
-                "--spring.jmx.enabled=false",
-                "--server.port=" + relayPort, "--server.address=127.0.0.1",
-                // Base en mémoire gardée tant que la JVM vit : un relais redémarré retrouve ses files et morceaux.
-                "--spring.datasource.url=jdbc:h2:mem:" + relayDatabase + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
-                "--spring.datasource.username=sa", "--spring.datasource.password=",
-                "--imagunity.relay.instance-id=relais-scenario",
-                "--imagunity.relay.storage-dir=" + relayStorage,
-                "--imagunity.relay.min-free-space=1MB",
-                "--imagunity.relay.max-wait=2s",
-                "--imagunity.relay.max-queues-per-box=20",
-                "--imagunity.relay.directory.url=" + directoryUrl,
-                "--imagunity.relay.directory.organization-key=" + organizationKey,
-                "--imagunity.relay.directory.organization-code=" + organizationCode(),
-                "--imagunity.relay.directory.sync-interval=1s",
-                "--spring.lifecycle.timeout-per-shutdown-phase=2s");
-        relayUrl = url(relay);
-    }
-
-    /** Arrête le relais (panne) : les box ne peuvent plus déposer ni relever. */
-    void stopRelay() {
-        if (relay != null) {
-            relay.close();
-            relay = null;
-        }
-    }
-
-    /** Attend que le relais ait lu dans l'annuaire que la box a cet état : il accepte ou refuse ses requêtes d'après lui. */
-    void awaitRelayView(Box box, String status) {
-        LocalDirectory view = relay.getBean(LocalDirectory.class);
-        Waits.await(() -> status.equals(view.status(box.boxId()).name()), "le relais voit " + box.spec.name() + " " + status);
     }
 
     // --- Box ---
@@ -250,8 +175,8 @@ final class Bench implements AutoCloseable {
     }
 
     private void publish(String path, SignedDocument document) {
-        HttpResponse<String> response = Http.send(HttpRequest.newBuilder(directoryUrl.resolve(path))
-                .header("Authorization", Http.basic(PUBLISHER))
+        HttpResponse<String> response = Http.send(HttpRequest.newBuilder(directory.url().resolve(path))
+                .header("Authorization", Http.basic("responsable:" + PUBLISHER_PASSWORD))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(document.toJson())));
         if (response.statusCode() / 100 != 2) {
@@ -277,16 +202,12 @@ final class Bench implements AutoCloseable {
                 "poignée de main entre " + from.spec.name() + " et " + to.spec.name());
     }
 
-    static URI url(ConfigurableApplicationContext context) {
-        return URI.create("http://127.0.0.1:" + context.getEnvironment().getProperty("local.server.port"));
-    }
-
     @Override
     public void close() {
         List<Box> all = new ArrayList<>(boxes.values());
         java.util.Collections.reverse(all);
         all.forEach(Box::close);
-        stopRelay();
+        relay.close();
         directory.close();
         deleteTree(dir); // bases, morceaux, examens synthétiques : rien ne reste sur le disque
     }

@@ -38,7 +38,7 @@ class FailureScenarioTest {
     void repair() {
         b.pacs.refuse(false);
         b.pacs.start();
-        bench.startRelay();
+        bench.relay.start();
         b.start();
         a.start();
     }
@@ -120,7 +120,7 @@ class FailureScenarioTest {
 
     @Test
     void anExamSentWhileTheRelayIsDownLeavesOnceTheRelayIsBack() throws Exception {
-        bench.stopRelay();
+        bench.relay.stop();
         Studies.Study study = Studies.ct(1, 2);
 
         assertThat(a.cstore("IU_TO_B", study)).as("l'entrée DICOM reste ouverte sans relais").containsOnly(0);
@@ -128,7 +128,7 @@ class FailureScenarioTest {
         Waits.await(() -> a.sentTransfer(study.uid()).isPresent(), "transfert créé par A");
         Waits.never(() -> !b.pacs.study(study.uid()).isEmpty(), "examen arrivé sans relais", Duration.ofSeconds(3));
 
-        bench.startRelay();
+        bench.relay.start();
 
         Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé après le retour du relais",
                 Duration.ofSeconds(120));
