@@ -70,13 +70,6 @@ public record InboundTransfer(UUID transferId, String peerName, String packageGr
                 state, errorMessage, createdAt, now, restoredInstances, ackSent, restoredParts, expectedInstances);
     }
 
-    /** Un transfert terminé n'évolue plus ; relancé par l'émetteur, il est enregistré de nouveau depuis le début. */
-    private void requireAnnounced() {
-        if (state != State.ANNOUNCED) {
-            throw new IllegalStateException("Transfert reçu déjà terminé : " + state);
-        }
-    }
-
     /** Vrai si le transfert est terminé ({@code RESTORED} ou {@code FAILED}) et que l'accusé reste à envoyer. */
     public boolean awaitsAck() {
         return state != State.ANNOUNCED && !ackSent;
@@ -96,22 +89,19 @@ public record InboundTransfer(UUID transferId, String peerName, String packageGr
         }
         List<Integer> parts = new ArrayList<>(restoredParts);
         parts.add(index);
-        return new InboundTransfer(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement,
-                state, errorMessage, createdAt, now, restoredInstances + instances, ackSent, parts, expected);
+        return with(state, errorMessage, restoredInstances + instances, ackSent, parts, expected, now);
     }
 
     /** Tous les paquets sont restitués. */
     public InboundTransfer restored(Instant now) {
         requireAnnounced();
-        return new InboundTransfer(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement,
-                State.RESTORED, null, createdAt, now, restoredInstances, false, restoredParts, expectedInstances);
+        return with(State.RESTORED, null, restoredInstances, false, restoredParts, expectedInstances, now);
     }
 
     public InboundTransfer failed(String reason, Instant now) {
         requireAnnounced();
-        return new InboundTransfer(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement,
-                State.FAILED, FailureReason.bounded(reason), createdAt, now, restoredInstances, false,
-                restoredParts, expectedInstances);
+        return with(State.FAILED, FailureReason.bounded(reason), restoredInstances, false, restoredParts,
+                expectedInstances, now);
     }
 
     /** L'accusé du transfert terminé est parti (il peut repartir, si l'émetteur ne l'a pas eu). */
@@ -119,7 +109,20 @@ public record InboundTransfer(UUID transferId, String peerName, String packageGr
         if (state == State.ANNOUNCED) {
             throw new IllegalStateException("Accusé d'un transfert reçu qui n'est pas terminé");
         }
+        return with(state, errorMessage, restoredInstances, true, restoredParts, expectedInstances, now);
+    }
+
+    /** Un transfert terminé n'évolue plus ; relancé par l'émetteur, il est enregistré de nouveau depuis le début. */
+    private void requireAnnounced() {
+        if (state != State.ANNOUNCED) {
+            throw new IllegalStateException("Transfert reçu déjà terminé : " + state);
+        }
+    }
+
+    /** Le même transfert, dans un nouvel état d'avancement. */
+    private InboundTransfer with(State newState, String error, int instances, boolean ack, List<Integer> parts,
+                                 int expected, Instant now) {
         return new InboundTransfer(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement,
-                state, errorMessage, createdAt, now, restoredInstances, true, restoredParts, expectedInstances);
+                newState, error, createdAt, now, instances, ack, parts, expected);
     }
 }
