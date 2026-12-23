@@ -6,7 +6,6 @@ import com.imagunity.domain.inbound.InboundTransfer;
 import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -90,12 +89,7 @@ public final class JdbcInboundRepository implements InboundRepository {
 
     @Override
     public Map<InboundTransfer.State, Long> countTransfersByState() {
-        Map<InboundTransfer.State, Long> counts = new EnumMap<>(InboundTransfer.State.class);
-        jdbc.sql("SELECT state, COUNT(*) AS n FROM inbound_transfer GROUP BY state")
-                .query(rs -> {
-                    counts.put(InboundTransfer.State.valueOf(rs.getString("state")), rs.getLong("n"));
-                });
-        return counts;
+        return Sql.countByState(jdbc, "inbound_transfer", InboundTransfer.State.class);
     }
 
     @Override

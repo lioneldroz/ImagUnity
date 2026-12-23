@@ -8,7 +8,6 @@ import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Arrays;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -95,12 +94,7 @@ public final class JdbcTransferRepository implements TransferRepository {
 
     @Override
     public Map<TransferState, Long> countByState() {
-        Map<TransferState, Long> counts = new EnumMap<>(TransferState.class);
-        jdbc.sql("SELECT state, COUNT(*) AS n FROM transfer GROUP BY state")
-                .query(rs -> {
-                    counts.put(TransferState.valueOf(rs.getString("state")), rs.getLong("n"));
-                });
-        return counts;
+        return Sql.countByState(jdbc, "transfer", TransferState.class);
     }
 
     @Override
