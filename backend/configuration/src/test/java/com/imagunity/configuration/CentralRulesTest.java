@@ -314,14 +314,14 @@ class CentralRulesTest {
         assertThat(onlyGroups.priority()).isEmpty();
         assertThat(onlyGroups.synchronize(List.of(nord, sud))).isFalse();
 
-        // Rejointe plus tard : la n° 5, déjà appliquée, n'est pas réappliquée (jamais de retour en arrière), même
-        // après un redémarrage ; une version plus récente l'est.
+        // Rejointe plus tard : la n° 5, déjà vue, est reprise sans nouvelle publication, même après un redémarrage.
         CentralRules restarted = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), other, clock,
                 () -> Optional.ofNullable(groups.get()));
         restarted.load();
         groups.set(List.of("imagerie-nord"));
-        assertThat(restarted.synchronize(List.of(nord))).isFalse();
-        assertThat(restarted.snapshot().sequence()).isZero();
+        assertThat(restarted.synchronize(List.of(nord))).isTrue();
+        assertThat(restarted.snapshot().sequence()).isEqualTo(5);
+        assertThat(restarted.synchronize(List.of(nord))).as("une seule fois").isFalse();
         SignedDocument nord7 = document(7, CentralConfiguration.Target.groups(List.of("imagerie-nord")), "Modality",
                 false);
         assertThat(restarted.synchronize(List.of(nord, nord7))).isTrue();
@@ -538,5 +538,45 @@ class CentralRulesTest {
         } finally {
             logger.detachAppender(log);
         }
+    }
+
+    @Test
+    void aBoxBackInItsGroupLeavesTheFallbackForTheGroupDocument() {
+        AtomicReference<List<String>> groups = new AtomicReference<>(List.of("imagerie-nord"));
+        CentralRules rules = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), dir.resolve("retour.json"), clock,
+                () -> Optional.of(groups.get()));
+        SignedDocument everyone = document(4, CentralConfiguration.Target.everyone(), "Modality", false);
+        SignedDocument nord = document(5, CentralConfiguration.Target.groups(List.of("imagerie-nord")), "Modality",
+                false);
+        rules.synchronize(List.of(everyone, nord));
+        groups.set(List.of());
+        rules.synchronize(List.of(everyone, nord));
+        assertThat(rules.snapshot().sequence()).as("repli").isEqualTo(4);
+        groups.set(List.of("imagerie-nord"));
+        assertThat(rules.synchronize(List.of(everyone))).as("même cachée par l'annuaire").isTrue();
+        assertThat(rules.snapshot().sequence()).isEqualTo(5);
+        assertThat(rules.synchronize(List.of(everyone, nord))).as("pas de retour à la n° 4").isFalse();
+        assertThat(rules.snapshot().sequence()).isEqualTo(5);
+    }
+
+    @Test
+    void aBoxWithoutConfigurationIgnoresAnOldDocumentItNeverSaw() {
+        AtomicReference<List<String>> groups = new AtomicReference<>(List.of("imagerie-nord"));
+        CentralRules rules = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), dir.resolve("ancien.json"), clock,
+                () -> Optional.of(groups.get()));
+        SignedDocument old = document(2, CentralConfiguration.Target.everyone(), "Modality", false);
+        SignedDocument nord = document(5, CentralConfiguration.Target.groups(List.of("imagerie-nord")), "Modality",
+                false);
+        rules.synchronize(List.of(nord));
+        groups.set(List.of());
+        rules.synchronize(List.of(nord));
+        assertThat(rules.snapshot().sequence()).isZero();
+        // L'annuaire (compromis) ressort une n° 2 jamais montrée à cette box : deux lectures n'y changent rien.
+        assertThat(rules.synchronize(List.of(old, nord))).isFalse();
+        assertThat(rules.synchronize(List.of(old, nord))).isFalse();
+        assertThat(rules.snapshot().sequence()).isZero();
+        assertThat(rules.synchronize(List.of(old, nord, document(6, CentralConfiguration.Target.everyone(),
+                "Modality", false)))).isTrue();
+        assertThat(rules.snapshot().sequence()).isEqualTo(6);
     }
 }

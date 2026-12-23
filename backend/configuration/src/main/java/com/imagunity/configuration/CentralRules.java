@@ -41,7 +41,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>Ses règles sont compilées comme la configuration locale ; un document dont une règle est invalide est refusé,
  *       les règles précédentes restent en vigueur, et le refus est visible dans la console et remonté à l'annuaire.</li>
  *   <li>Un document plus ancien que celui appliqué n'est jamais appliqué (pas de retour en arrière imposé par un
- *       serveur compromis) ; le document appliqué est gardé sur disque et revérifié au démarrage.</li>
+ *       serveur compromis), sauf si la box n'est plus visée par ce dernier : elle prend alors le plus récent de ceux
+ *       qui la visent, et reprend le premier si elle est de nouveau visée. Le document appliqué est gardé sur disque
+ *       et revérifié au démarrage.</li>
  *   <li>Les règles centrales l'emportent sur les règles locales ; un bloc absent du document (priorité ou routage)
  *       laisse les règles locales en vigueur.</li>
  * </ul>
@@ -58,7 +60,8 @@ public final class CentralRules implements CentralConfigurationStatus {
      *
      * @param document  document appliqué, ou {@code null} (configuration locale)
      * @param appliedAt date d'application
-     * @param floor     plus haute version déjà appliquée : aucun document de numéro inférieur ou égal ne sera appliqué
+     * @param floor     plus haute version déjà appliquée : une box sans configuration n'applique un document de numéro
+     *                  inférieur ou égal que si elle l'a déjà vu ({@code seen})
      * @param seen      documents vérifiés déjà vus (les {@value #REMEMBERED} plus récents), pour le repli
      */
     record Stored(String document, Instant appliedAt, Long floor, List<String> seen) {
@@ -217,7 +220,7 @@ public final class CentralRules implements CentralConfigurationStatus {
         Applied current0 = applied;
         boolean dropped = false;
         // Groupes inconnus (entrée indisponible un instant) : la configuration appliquée reste. L'abandonner fermerait
-        // l'entrée DICOM, et son numéro, déjà appliqué, ne pourrait plus s'appliquer au retour de l'entrée.
+        // l'entrée DICOM jusqu'au retour de l'entrée.
         if (known.isPresent() && current0 != null && !current0.configuration().target().includes(boxId, boxGroups)) {
             // Box retirée du groupe visé (entrée réémise et signée par le responsable) : le document le plus récent
             // qui la vise encore s'applique, sinon la configuration locale.
@@ -227,20 +230,25 @@ public final class CentralRules implements CentralConfigurationStatus {
             appliedDocument = null;
             dropped = true;
         }
-        // Sinon, seuls les documents plus récents que tout ce qui a déjà été appliqué comptent (pas de retour en
-        // arrière, même après un redémarrage).
-        // Document enregistré non revérifié au démarrage : son propre numéro reste admis (pas un plus ancien).
-        long current = dropped ? 0 : unverifiedDocument != null ? floor - 1 : floor;
-        List<Candidate> published = documents.stream().map(this::verified).flatMap(Optional::stream).toList();
+        // Box sans configuration : un document publié qu'elle n'a jamais vu ne compte que s'il est plus récent que tout
+        // ce qu'elle a déjà appliqué. L'annuaire ne peut pas ressortir un ancien document pour l'imposer.
+        boolean onlyNewer = applied == null && !dropped && unverifiedDocument == null;
+        List<Candidate> published = documents.stream().map(this::verified).flatMap(Optional::stream)
+                .filter(c -> !onlyNewer || c.configuration().sequence() > floor
+                        || seen.containsKey(c.configuration().sequence())).toList();
         discarded.retainAll(new HashSet<>(documents));
         boolean learned = false;
         for (Candidate candidate : published) {
             learned |= remember(candidate);
         }
-        // Au repli, les documents déjà vus comptent aussi : l'annuaire ne choisit pas en les cachant.
-        java.util.Map<Long, Candidate> pool = new java.util.HashMap<>();
-        (dropped ? seen.values() : published).forEach(c -> pool.putIfAbsent(c.configuration().sequence(), c));
+        // Les documents déjà vus comptent aussi : l'annuaire ne choisit pas en les cachant, et une box remise dans un
+        // groupe reprend le plus récent qui la vise, même déjà appliqué.
+        java.util.Map<Long, Candidate> pool = new java.util.HashMap<>(seen);
         published.forEach(c -> pool.putIfAbsent(c.configuration().sequence(), c));
+        // Jamais plus ancien que le document en vigueur, ni que celui enregistré mais non revérifié au démarrage (son
+        // propre numéro reste admis).
+        long current = applied != null ? applied.configuration().sequence()
+                : unverifiedDocument != null ? floor - 1 : 0;
         List<Candidate> candidates = pool.values().stream()
                 .filter(c -> c.configuration().target().includes(boxId, boxGroups))
                 .filter(c -> c.configuration().sequence() > current)
