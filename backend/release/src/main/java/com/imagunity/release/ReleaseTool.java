@@ -58,6 +58,14 @@ public final class ReleaseTool {
 
     static final String PASSPHRASE = "IMAGUNITY_PHRASE_EDITEUR";
     private static final Set<String> FLAGS = Set.of("sans-phrase");
+    /** Options de chaque commande. */
+    private static final Map<String, Set<String>> COMMANDS = Map.of(
+            "cle-creer", Set.of("editeur", "cles", "sans-phrase"),
+            "empreinte", Set.of("cle-publique"),
+            "signer", Set.of("cles", "artefact", "registre", "sortie", "version", "sequence", "produit"),
+            "verifier", Set.of("cle-publique", "manifeste", "artefact", "produit"),
+            "choisir", Set.of(),
+            "telecharger", Set.of());
 
     /** Saisie masquée au terminal ; {@code null} si aucun terminal. */
     @FunctionalInterface
@@ -96,9 +104,13 @@ public final class ReleaseTool {
         if (args.length == 0) {
             return usage("Commande manquante");
         }
+        Set<String> known = COMMANDS.get(args[0]);
+        if (known == null) {
+            return usage("Commande inconnue : " + args[0]);
+        }
         Map<String, String> o;
         try {
-            o = options(args);
+            o = options(args, known);
         } catch (IllegalArgumentException e) {
             return usage(e.getMessage());
         }
@@ -110,7 +122,7 @@ public final class ReleaseTool {
                 case "verifier" -> verify(o);
                 case "choisir" -> choose();
                 case "telecharger" -> download();
-                default -> usage("Commande inconnue : " + args[0]);
+                default -> throw new IllegalStateException("Commande sans traitement : " + args[0]);
             };
         } catch (MissingOptionException e) {
             return usage(e.getMessage());
@@ -342,13 +354,16 @@ public final class ReleaseTool {
         return first;
     }
 
-    private static Map<String, String> options(String[] args) {
+    private static Map<String, String> options(String[] args, Set<String> known) {
         Map<String, String> options = new HashMap<>();
         for (int i = 1; i < args.length; i++) {
             if (!args[i].startsWith("--")) {
                 throw new IllegalArgumentException("Argument inattendu : " + args[i]);
             }
             String name = args[i].substring(2);
+            if (!known.contains(name)) {
+                throw new IllegalArgumentException("Option inconnue pour " + args[0] + " : --" + name);
+            }
             if (FLAGS.contains(name)) {
                 options.put(name, "");
             } else if (i + 1 < args.length) {

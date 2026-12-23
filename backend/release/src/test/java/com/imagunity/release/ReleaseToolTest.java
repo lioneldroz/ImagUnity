@@ -455,4 +455,15 @@ class ReleaseToolTest {
         }
         assertThat(VersionRegistry.read(registry).versions()).isEmpty();
     }
+
+    @Test
+    void unknownOptionsAreRefused() throws IOException {
+        publisher();
+        Path jar = jar("x.jar", "x");
+        assertThat(run("signer", "--cles", p("editeur.json"), "--artefact", jar.toString(), "--version", "1",
+                "--sequence", "1", "--sorti", p("ailleurs"))).isEqualTo(2);
+        assertThat(errors()).contains("Option inconnue pour signer : --sorti");
+        assertThat(Path.of(jar + ReleaseStore.MANIFEST_SUFFIX)).doesNotExist();
+        assertThat(run("choisir", "--sans-phrase")).isEqualTo(2);
+    }
 }
