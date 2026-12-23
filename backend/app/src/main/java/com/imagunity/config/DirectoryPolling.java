@@ -95,6 +95,6 @@ final class DirectoryPolling implements SmartLifecycle {
 
     @Override
     public int getPhase() {
-        return DirectoryConfiguration.PHASE;
+        return Phases.DIRECTORY;
     }
 }

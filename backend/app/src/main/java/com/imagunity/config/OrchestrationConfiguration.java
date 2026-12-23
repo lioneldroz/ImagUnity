@@ -41,9 +41,6 @@ import org.springframework.core.env.Environment;
 @Configuration(proxyBeanMethods = false)
 class OrchestrationConfiguration {
 
-    /** Démarre avant l'entrée DICOM (phase par défaut), qui peut lui signaler des études reprises. */
-    static final int PHASE = SmartLifecycle.DEFAULT_PHASE - 100;
-
     private static final Logger LOG = LoggerFactory.getLogger(OrchestrationConfiguration.class);
 
     /** Dépôt SQL ; chaque changement est signalé aux consoles connectées. */
@@ -136,7 +133,7 @@ class OrchestrationConfiguration {
     @Bean
     SmartLifecycle orchestrationLifecycle(SendOrchestrator orchestrator, ReceiveOrchestrator receiver,
                                           PairingService pairing, TransportPort transport) {
-        return new Lifecycle(PHASE, () -> {
+        return new Lifecycle(Phases.ORCHESTRATION, () -> {
             pairing.start();
             orchestrator.start();
             receiver.start();

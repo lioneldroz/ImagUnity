@@ -54,7 +54,7 @@ class DicomInputConfiguration {
      */
     @Bean
     SmartLifecycle dicomInputLifecycle(DicomStoreScp scp) {
-        return new Lifecycle(SmartLifecycle.DEFAULT_PHASE, () -> {
+        return new Lifecycle(Phases.DICOM_INPUT, () -> {
             try {
                 scp.start();
             } catch (IOException e) {

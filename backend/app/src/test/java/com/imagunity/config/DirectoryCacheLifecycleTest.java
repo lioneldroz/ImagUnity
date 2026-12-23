@@ -49,8 +49,8 @@ class DirectoryCacheLifecycleTest {
         SmartLifecycle lifecycle = new DirectoryConfiguration().directoryCacheLifecycle(directory);
 
         assertThat(lifecycle.getPhase()).as("avant l'orchestration et son rattrapage")
-                .isLessThan(OrchestrationConfiguration.PHASE);
-        assertThat(OrchestrationConfiguration.PHASE).isLessThan(DirectoryConfiguration.PHASE);
+                .isLessThan(Phases.ORCHESTRATION);
+        assertThat(Phases.ORCHESTRATION).isLessThan(Phases.DIRECTORY);
         assertThat(directory.entry(partner)).isEmpty();
 
         lifecycle.start();

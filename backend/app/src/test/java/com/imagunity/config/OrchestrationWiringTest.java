@@ -174,11 +174,11 @@ class OrchestrationWiringTest {
 
     @Test
     void orchestratorStartsBeforeDicomInput() {
-        SmartLifecycle orchestration = lifecycles.stream().filter(l -> l.getPhase() == OrchestrationConfiguration.PHASE)
+        SmartLifecycle orchestration = lifecycles.stream().filter(l -> l.getPhase() == Phases.ORCHESTRATION)
                 .findFirst().orElseThrow();
 
         assertThat(orchestration.isRunning()).isTrue();
-        assertThat(lifecycles).anySatisfy(l -> assertThat(l.getPhase()).isGreaterThan(OrchestrationConfiguration.PHASE));
+        assertThat(lifecycles).anySatisfy(l -> assertThat(l.getPhase()).isGreaterThan(Phases.ORCHESTRATION));
         orchestration.stop();
         assertThat(orchestration.isRunning()).isFalse();
         orchestration.start();

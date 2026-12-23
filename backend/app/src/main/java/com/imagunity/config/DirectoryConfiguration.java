@@ -49,12 +49,6 @@ import org.springframework.core.env.Environment;
 @Configuration(proxyBeanMethods = false)
 class DirectoryConfiguration {
 
-    /** Démarre après l'orchestration : la poignée de main s'abonne au transport après l'appairage. */
-    static final int PHASE = OrchestrationConfiguration.PHASE + 1;
-
-    /** Vue locale de l'annuaire : chargée avant l'orchestration et le rattrapage des messages. */
-    static final int CACHE_PHASE = OrchestrationConfiguration.PHASE - 1;
-
     private static final Logger LOG = LoggerFactory.getLogger(DirectoryConfiguration.class);
 
     /** Clé du responsable, épinglée : son empreinte doit être celle confirmée hors bande par l'installateur. */
@@ -141,7 +135,7 @@ class DirectoryConfiguration {
      */
     @Bean
     SmartLifecycle directoryCacheLifecycle(LocalDirectory directory) {
-        return new Lifecycle(CACHE_PHASE, directory::load);
+        return new Lifecycle(Phases.DIRECTORY_CACHE, directory::load);
     }
 
     /**

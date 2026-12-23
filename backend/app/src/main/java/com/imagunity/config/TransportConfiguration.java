@@ -50,6 +50,6 @@ class TransportConfiguration {
      */
     @Bean
     SmartLifecycle iuTransportLifecycle(TransportPort transport) {
-        return new Lifecycle(DirectoryConfiguration.PHASE + 1, transport::start);
+        return new Lifecycle(Phases.TRANSPORT, transport::start);
     }
 }

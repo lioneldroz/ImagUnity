@@ -67,7 +67,7 @@ class TransportConfigurationTest {
             assertThat(transport).isInstanceOf(IuTransport.class);
             assertThat(transport.addressKind()).isEqualTo("iu");
             SmartLifecycle lifecycle = configuration.iuTransportLifecycle(transport);
-            assertThat(lifecycle.getPhase()).as("après la poignée de main").isGreaterThan(DirectoryConfiguration.PHASE);
+            assertThat(lifecycle.getPhase()).as("après la poignée de main").isGreaterThan(Phases.DIRECTORY);
             lifecycle.start();
             assertThat(lifecycle.isRunning()).isTrue();
             lifecycle.stop();
