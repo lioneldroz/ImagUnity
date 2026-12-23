@@ -64,28 +64,30 @@ public record Transfer(
         if (next == TransferState.FAILED || next == TransferState.PACKAGED && packageGroupId == null) {
             throw new IllegalStateException("Transition incomplète : " + state + " → " + next);
         }
-        return new Transfer(id, studyInstanceUid, calledAet, destination, next, sizeBytes, packageGroupId,
-                partCount, null, createdAt, now);
+        return with(next, packageGroupId, partCount, null, now);
     }
 
     /** Passe à l'état {@link TransferState#FAILED} avec sa cause. */
     public Transfer failed(String reason, Instant now) {
         requireTransition(TransferState.FAILED);
-        return new Transfer(id, studyInstanceUid, calledAet, destination, TransferState.FAILED, sizeBytes,
-                packageGroupId, partCount, FailureReason.bounded(Objects.requireNonNull(reason, "reason")),
-                createdAt, now);
+        return with(TransferState.FAILED, packageGroupId, partCount,
+                FailureReason.bounded(Objects.requireNonNull(reason, "reason")), now);
     }
 
     /** Enregistre le résultat de l'empaquetage et passe à {@link TransferState#PACKAGED}. */
     public Transfer packaged(String groupId, int parts, Instant now) {
         requireTransition(TransferState.PACKAGED);
-        return new Transfer(id, studyInstanceUid, calledAet, destination, TransferState.PACKAGED, sizeBytes,
-                Objects.requireNonNull(groupId, "groupId"), parts, null, createdAt, now);
+        return with(TransferState.PACKAGED, Objects.requireNonNull(groupId, "groupId"), parts, null, now);
     }
 
     private void requireTransition(TransferState next) {
         if (!state.canTransitionTo(next)) {
             throw new IllegalStateException("Transition interdite : " + state + " → " + next);
         }
+    }
+
+    private Transfer with(TransferState newState, String groupId, int parts, String error, Instant now) {
+        return new Transfer(id, studyInstanceUid, calledAet, destination, newState, sizeBytes, groupId, parts, error,
+                createdAt, now);
     }
 }
