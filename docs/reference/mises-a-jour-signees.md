@@ -67,7 +67,7 @@ L'image démarre par `demarrer.sh`. Le lanceur choisit la version, puis le scrip
 `deploy/banc-essai/compose.mises-a-jour.yml` configure les deux box du Compose (clé dans `mises-a-jour/editeur.pub.json`, non versionnée).
 
 **Arrivée d'une nouvelle version**, au démarrage :
-- **Dépôt manuel**, pour une box sans accès sortant : copier `<artefact>` et `<artefact>.manifeste.json` dans `/data/mises-a-jour/depot/`, puis redémarrer la box. Une version valide est installée. Une pièce refusée est mise de côté dans `depot/refusees/`, avec la cause dans le journal.
+- **Dépôt manuel**, pour une box sans accès sortant : copier `<artefact>` et `<artefact>.manifeste.json` dans `/data/mises-a-jour/depot/`, puis redémarrer la box. Une version valide est installée. Une pièce refusée est mise de côté dans `depot/refusees/`, avec la cause dans le journal. Un artefact absent ou plus court que la taille signée (copie en cours) est laissé en place, et repris à la lecture suivante.
 - **Serveur de mises à jour** : la box lit `<url>/latest.json` (manifeste signé de la dernière version). Si elle est plus récente, elle télécharge `<url>/<artefact>`. N'importe quel serveur HTTP statique convient : il n'est pas de confiance, puisque tout est vérifié. Si le serveur est injoignable, muet pendant plus d'une minute ou plus long qu'une heure pour un fichier, la box démarre sur ce qu'elle a.
 
 Une version est installée d'un coup : copiée, revérifiée, puis son dossier `versions/<n°>/` est renommé.

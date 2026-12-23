@@ -250,4 +250,26 @@ class ReleaseStoreTest {
 
         assertThat(messages).anyMatch(m -> m.contains("Serveur muet ou trop lent"));
     }
+
+    @Test
+    void aVersionStillBeingCopiedIsLeftInTheDeposit() throws IOException {
+        Path depot = Files.createDirectories(dir.resolve("maj/depot"));
+        Path jar = Files.writeString(depot.resolve("box.jar"), "logiciel 0.2.0");
+        Path manifestFile = Path.of(jar + ReleaseStore.MANIFEST_SUFFIX);
+        Files.writeString(manifestFile, manifest(jar, "0.2.0", 2).toJson());
+
+        Files.delete(jar);
+        store().importDepot();
+        assertThat(messages).as("manifeste copié avant l'artefact").singleElement().asString().contains("incomplète");
+        messages.clear();
+        Files.writeString(jar, "logic");
+        store().importDepot();
+        assertThat(messages).as("artefact en cours de copie").singleElement().asString().contains("incomplète");
+        assertThat(manifestFile).exists();
+        assertThat(jar).exists();
+
+        Files.writeString(jar, "logiciel 0.2.0");
+        store().importDepot();
+        assertThat(store().highestInstalled()).as("copie terminée").isEqualTo(2);
+    }
 }

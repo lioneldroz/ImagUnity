@@ -122,6 +122,13 @@ public final class ReleaseStore {
                 if (!manifest.artifact().name().equals(artifact.getFileName().toString())) {
                     throw new ReleaseException("Manifeste d'un autre artefact : " + manifest.artifact().name());
                 }
+                long present = Files.exists(artifact) ? Files.size(artifact) : 0;
+                if (present < manifest.artifact().size()) {
+                    // Copie en cours, le plus souvent : elle sera reprise à la lecture suivante du dépôt.
+                    log.accept("Version déposée incomplète (" + name + "), laissée dans le dépôt : " + present
+                            + " octets sur " + manifest.artifact().size());
+                    continue;
+                }
                 install(document, artifact);
                 Files.delete(manifestFile);
                 Files.delete(artifact);
