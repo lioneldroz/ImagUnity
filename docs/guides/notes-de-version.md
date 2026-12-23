@@ -4,6 +4,9 @@
 
 ## Version suivante (en préparation)
 
+- **Spring Boot 4.2.1** (au lieu de 4.1.4), avec les composants qui l'accompagnent. À déployer : service d'annuaire, relais et box. Aucun réglage à changer.
+  - La base H2 de la box reste en version 2.4.240 : la suivante n'ouvre pas toujours une base laissée par une coupure de courant.
+
 - **Transferts : reprise après une panne passagère**. À déployer : la box seule.
   - Un examen reçu, ou une réception en échec, que la box n'a pas pu traiter (base indisponible un instant) est repris au bout d'une minute ; il restait en attente jusqu'au redémarrage de la box, ou pour toujours pour un échec.
   - Côté émetteur, la fin ou l'échec d'un envoi est repris de la même façon.
