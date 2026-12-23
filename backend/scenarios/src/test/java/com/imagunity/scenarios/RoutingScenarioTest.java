@@ -39,12 +39,7 @@ class RoutingScenarioTest {
                         new Box.Rule("irm", Map.of("Modality", "MR"), List.of("box-b", "box-c"))));
         b = bench.box(Box.Spec.of("box-b"));
         c = bench.box(Box.Spec.of("box-c"));
-        bench.responsible.enroll(a);
-        bench.responsible.enroll(b);
-        bench.responsible.enroll(c);
-        bench.pair(a, b, "box-b");
-        bench.pair(a, c, "box-c");
-        bench.configure();
+        bench.connect(a, b, c);
     }
 
     @AfterAll
@@ -61,7 +56,7 @@ class RoutingScenarioTest {
         assertThat(a.cstore("IU_TO_C", study)).containsOnly(0);
 
         Waits.await(() -> c.pacs.study(study.uid()).size() == 2, "examen restitué chez C");
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé de C");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
         assertThat(b.pacs.study(study.uid())).as("rien chez B").isEmpty();
     }
 
@@ -85,8 +80,7 @@ class RoutingScenarioTest {
 
         Waits.await(() -> b.pacs.study(study.uid()).size() == 4 && c.pacs.study(study.uid()).size() == 4,
                 "IRM restituée chez B et chez C");
-        Waits.await(() -> a.console.sent(study.uid()).size() == 2 && a.console.sent(study.uid()).stream()
-                .allMatch(t -> "ACKNOWLEDGED".equals(t.path("state").asString())), "deux transferts accusés");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED", 2, Waits.TIMEOUT);
         assertThat(a.console.sent(study.uid())).extracting(t -> t.path("destination").asString())
                 .containsExactlyInAnyOrder("box-b", "box-c");
     }

@@ -3,6 +3,7 @@ package com.imagunity.scenarios;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -97,9 +98,30 @@ final class BoxConsole {
         return stream(getJson("/api/v1/transfers/" + transferId).path("parts")).toList();
     }
 
-    /** Relance un transfert en échec depuis la console. */
-    HttpResponse<String> retry(String transferId) {
-        return post("/api/v1/transfers/" + transferId + "/retry", null);
+    /** Motif d'échec du dernier transfert envoyé de cette étude. */
+    String sentError(String studyUid) {
+        return sentTransfer(studyUid).orElseThrow().path("errorMessage").asString();
+    }
+
+    /** Attend que l'étude soit partie en un seul transfert, dans cet état. */
+    void awaitSent(String studyUid, String state) {
+        awaitSent(studyUid, state, 1, Waits.TIMEOUT);
+    }
+
+    /** Attend que l'étude soit partie en {@code count} transferts, tous dans cet état. */
+    void awaitSent(String studyUid, String state, int count, Duration timeout) {
+        Waits.await(() -> {
+            List<JsonNode> sent = sent(studyUid);
+            return sent.size() == count && sent.stream().allMatch(t -> state.equals(t.path("state").asString()));
+        }, () -> count + " transfert(s) " + state + " attendu(s) pour l'étude " + studyUid + ", trouvé : "
+                + sent(studyUid).stream().map(t -> t.path("destination").asString() + " " + t.path("state").asString()
+                        + " " + t.path("errorMessage").asString("")).toList(), timeout);
+    }
+
+    /** L'opérateur relance le dernier transfert envoyé de cette étude ; rend le statut HTTP. */
+    int retry(String studyUid) {
+        String transferId = sentTransfer(studyUid).orElseThrow().path("id").asString();
+        return post("/api/v1/transfers/" + transferId + "/retry", null).statusCode();
     }
 
     private static Stream<JsonNode> stream(JsonNode array) {

@@ -18,10 +18,11 @@ final class Waits {
 
     /** Attend que la condition soit vraie ({@link #TIMEOUT} au plus). */
     static void await(BooleanSupplier condition, String what) {
-        await(condition, what, TIMEOUT);
+        await(condition, () -> what, TIMEOUT);
     }
 
-    static void await(BooleanSupplier condition, String what, Duration timeout) {
+    /** @param what ce qui est attendu ; demandé au dépassement du délai seulement, pour décrire l'état du moment */
+    static void await(BooleanSupplier condition, Supplier<String> what, Duration timeout) {
         Instant deadline = Instant.now().plus(timeout);
         RuntimeException last = null;
         while (Instant.now().isBefore(deadline)) {
@@ -35,7 +36,15 @@ final class Waits {
             }
             sleep(Duration.ofMillis(200));
         }
-        throw new AssertionError("Délai dépassé (" + timeout.toSeconds() + " s) : " + what, last);
+        throw new AssertionError("Délai dépassé (" + timeout.toSeconds() + " s) : " + describe(what), last);
+    }
+
+    private static String describe(Supplier<String> what) {
+        try {
+            return what.get();
+        } catch (RuntimeException e) {
+            return "état illisible (" + e + ")";
+        }
     }
 
     /** Attend une valeur non nulle. */

@@ -24,10 +24,8 @@ class RevocationScenarioTest {
         bench = new Bench();
         a = bench.box(Box.Spec.of("box-a").route("IU_TO_B", "box-b"));
         b = bench.box(Box.Spec.of("box-b"));
-        bench.responsible.enroll(a);
         bench.responsible.enroll(b, validityOfB);
-        bench.pair(a, b, "box-b");
-        bench.configure();
+        bench.connect(a, b);
     }
 
     @BeforeEach
@@ -46,7 +44,7 @@ class RevocationScenarioTest {
     private void sendSuccessfully() throws Exception {
         Studies.Study study = Studies.ct(1, 2);
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "premier examen accusé");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
         assertThat(b.pacs.study(study.uid())).hasSize(2);
     }
 
@@ -66,14 +64,13 @@ class RevocationScenarioTest {
 
         assertThat(a.cstore("IU_TO_B", study)).as("l'entrée DICOM accepte l'examen").containsOnly(0);
 
-        Waits.await(() -> "FAILED".equals(a.console.sentState(study.uid())), "transfert vers une box révoquée en échec");
-        assertThat(a.console.sentTransfer(study.uid()).orElseThrow().path("errorMessage").asString())
+        a.console.awaitSent(study.uid(), "FAILED");
+        assertThat(a.console.sentError(study.uid()))
                 .contains("révoquée");
         Waits.never(() -> !b.pacs.study(study.uid()).isEmpty(), "examen reçu par une box révoquée",
                 Duration.ofSeconds(3));
-        String transferId = a.console.sentTransfer(study.uid()).orElseThrow().path("id").asString();
-        assertThat(a.console.retry(transferId).statusCode()).as("relance acceptée par la console").isEqualTo(200);
-        Waits.await(() -> "FAILED".equals(a.console.sentState(study.uid())), "relance refusée de nouveau");
+        assertThat(a.console.retry(study.uid())).as("relance acceptée par la console").isEqualTo(200);
+        a.console.awaitSent(study.uid(), "FAILED");
         assertThat(b.pacs.study(study.uid())).as("toujours rien chez B").isEmpty();
     }
 
@@ -91,8 +88,8 @@ class RevocationScenarioTest {
         // La box révoquée reçoit encore de son PACS, mais le relais refuse ses dépôts : son transfert échoue.
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
-        Waits.await(() -> "FAILED".equals(a.console.sentState(study.uid())), "dépôt de la box révoquée refusé");
-        assertThat(a.console.sentTransfer(study.uid()).orElseThrow().path("errorMessage").asString())
+        a.console.awaitSent(study.uid(), "FAILED");
+        assertThat(a.console.sentError(study.uid()))
                 .as("refus du relais").contains("REVOKED");
         Waits.never(() -> !b.pacs.study(study.uid()).isEmpty(), "examen d'une box révoquée restitué",
                 Duration.ofSeconds(3));
@@ -108,8 +105,8 @@ class RevocationScenarioTest {
         Studies.Study study = Studies.ct(1, 2);
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
-        Waits.await(() -> "FAILED".equals(a.console.sentState(study.uid())), "transfert vers une entrée expirée en échec");
-        assertThat(a.console.sentTransfer(study.uid()).orElseThrow().path("errorMessage").asString()).contains("expirée");
+        a.console.awaitSent(study.uid(), "FAILED");
+        assertThat(a.console.sentError(study.uid())).contains("expirée");
         assertThat(b.pacs.study(study.uid())).isEmpty();
 
         // Le responsable renouvelle l'entrée ; l'opérateur relance.
@@ -117,10 +114,9 @@ class RevocationScenarioTest {
         awaitStatus(a, b.boxId(), "ACTIVE");
         awaitStatus(b, b.boxId(), "ACTIVE");
         bench.relay.awaitView(b, "ACTIVE");
-        assertThat(a.console.retry(a.console.sentTransfer(study.uid()).orElseThrow().path("id").asString()).statusCode())
-                .isEqualTo(200);
+        assertThat(a.console.retry(study.uid())).isEqualTo(200);
 
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé après renouvellement");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
         assertThat(b.pacs.study(study.uid())).hasSize(2);
     }
 }

@@ -24,10 +24,7 @@ class DicomWebScenarioTest {
         bench = new Bench();
         a = bench.box(Box.Spec.of("box-a").route("IU_TO_B", "box-b"));
         b = bench.box(Box.Spec.of("box-b"));
-        bench.responsible.enroll(a);
-        bench.responsible.enroll(b);
-        bench.pair(a, b, "box-b");
-        bench.configure();
+        bench.connect(a, b);
     }
 
     @AfterAll
@@ -46,7 +43,7 @@ class DicomWebScenarioTest {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/dicom+json");
         study.sopInstanceUids().forEach(uid -> assertThat(response.body()).contains(uid));
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé de B reçu par A");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
         assertThat(b.pacs.study(study.uid())).hasSize(6);
         for (var original : study.instances()) {
             assertThat(Studies.pixels(b.pacs.instance(original.getString(Tag.SOPInstanceUID))))

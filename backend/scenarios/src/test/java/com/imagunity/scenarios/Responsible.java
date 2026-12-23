@@ -69,6 +69,11 @@ final class Responsible {
         entries.put(box.boxId(), entry);
     }
 
+    /** Vrai si la box a une entrée dans l'annuaire. */
+    boolean enrolled(Box box) {
+        return entries.containsKey(box.boxId());
+    }
+
     /** Renouvelle l'entrée de la box (mêmes clés et adresses, numéro suivant), valable encore {@code remaining}. */
     void renew(Box box, Duration remaining) {
         SignedDocument renewed = organization.renew(entries.get(box.boxId()), Instant.now(), remaining);

@@ -108,15 +108,27 @@ final class Bench implements AutoCloseable {
     }
 
     /**
-     * Appaire {@code from} à {@code to} par l'annuaire, sous le nom {@code name} chez {@code from}, et attend que la
+     * Met en service des liaisons au départ de {@code from} : enrôle les box qui ne le sont pas encore, appaire
+     * {@code from} à chacune des autres, puis publie la configuration centrale de tout le banc.
+     */
+    void connect(Box from, Box... to) {
+        boxes.values().stream().filter(box -> !responsible.enrolled(box)).forEach(responsible::enroll);
+        for (Box box : to) {
+            pair(from, box);
+        }
+        configure();
+    }
+
+    /**
+     * Appaire {@code from} à {@code to} par l'annuaire, sous le nom qu'elle a dans le banc, et attend que la
      * poignée de main signée ait lié les deux box.
      */
-    void pair(Box from, Box to, String name) {
+    private void pair(Box from, Box to) {
         Waits.await(() -> from.console.directoryView(to.boxId()).map(b -> b.path("reachable").asBoolean()
                         && "ACTIVE".equals(b.path("status").asString())).orElse(false),
                 from.spec.name() + " voit " + to.spec.name() + " active dans l'annuaire");
         HttpResponse<String> response = from.console.post("/api/v1/directory/boxes/" + to.boxId() + "/pair",
-                "{\"name\":\"" + name + "\"}");
+                "{\"name\":\"" + to.spec.name() + "\"}");
         if (response.statusCode() != 202) {
             throw new IllegalStateException("Appairage refusé : " + response.statusCode() + " " + response.body());
         }

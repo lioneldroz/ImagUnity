@@ -27,10 +27,7 @@ class FailureScenarioTest {
         bench = new Bench();
         a = bench.box(Box.Spec.of("box-a").route("IU_TO_B", "box-b"));
         b = bench.box(Box.Spec.of("box-b"));
-        bench.responsible.enroll(a);
-        bench.responsible.enroll(b);
-        bench.pair(a, b, "box-b");
-        bench.configure();
+        bench.connect(a, b);
     }
 
     /** Chaque scénario rétablit ce qu'il a cassé, même en échec : les suivants partent d'un banc sain. */
@@ -59,15 +56,14 @@ class FailureScenarioTest {
 
         // B ne peut pas restituer : son transfert échoue, et l'accusé « en échec » le dit à A.
         Waits.await(() -> "FAILED".equals(b.console.receivedState(study.uid())), "restitution en échec chez B");
-        Waits.await(() -> "FAILED".equals(a.console.sentState(study.uid())), "accusé d'échec reçu par A");
-        assertThat(a.console.sentTransfer(study.uid()).orElseThrow().path("errorMessage").asString()).isNotBlank();
+        a.console.awaitSent(study.uid(), "FAILED");
+        assertThat(a.console.sentError(study.uid())).isNotBlank();
 
         // Le PACS revient ; l'opérateur de A relance depuis la console.
         b.pacs.start();
-        String id = a.console.sentTransfer(study.uid()).orElseThrow().path("id").asString();
-        assertThat(a.console.retry(id).statusCode()).isEqualTo(200);
+        assertThat(a.console.retry(study.uid())).isEqualTo(200);
 
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé après relance");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
         assertThat(b.pacs.study(study.uid())).hasSize(4);
         assertThat(b.console.receivedState(study.uid())).isEqualTo("RESTORED");
     }
@@ -79,14 +75,13 @@ class FailureScenarioTest {
 
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
-        Waits.await(() -> "FAILED".equals(a.console.sentState(study.uid())), "accusé d'échec reçu par A");
+        a.console.awaitSent(study.uid(), "FAILED");
         assertThat(b.pacs.study(study.uid())).isEmpty();
 
         b.pacs.refuse(false);
-        assertThat(a.console.retry(a.console.sentTransfer(study.uid()).orElseThrow().path("id").asString()).statusCode())
-                .isEqualTo(200);
+        assertThat(a.console.retry(study.uid())).isEqualTo(200);
 
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé après relance");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
         assertThat(b.pacs.study(study.uid())).hasSize(3);
     }
 
@@ -94,10 +89,9 @@ class FailureScenarioTest {
     void aRetryOfATransferThatDidNotFailIsRefused() throws Exception {
         Studies.Study study = Studies.ct(1, 1);
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé de B");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
 
-        assertThat(a.console.retry(a.console.sentTransfer(study.uid()).orElseThrow().path("id").asString()).statusCode())
-                .as("seul un transfert en échec se relance").isEqualTo(409);
+        assertThat(a.console.retry(study.uid())).as("seul un transfert en échec se relance").isEqualTo(409);
     }
 
     @Test
@@ -107,14 +101,14 @@ class FailureScenarioTest {
 
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
-        Waits.await(() -> "ANNOUNCED".equals(a.console.sentState(study.uid())), "examen déposé et annoncé");
+        a.console.awaitSent(study.uid(), "ANNOUNCED");
         Waits.never(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé d'une box éteinte",
                 Duration.ofSeconds(3));
         assertThat(b.pacs.study(study.uid())).isEmpty();
 
         b.start();
 
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé après le retour de B");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
         assertThat(b.pacs.study(study.uid())).hasSize(6);
     }
 
@@ -130,8 +124,7 @@ class FailureScenarioTest {
 
         bench.relay.start();
 
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé après le retour du relais",
-                Duration.ofSeconds(120));
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED", 1, Duration.ofSeconds(120));
         assertThat(b.pacs.study(study.uid())).hasSize(2);
     }
 
@@ -140,13 +133,13 @@ class FailureScenarioTest {
         b.stop();
         Studies.Study study = Studies.ct(1, 2);
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
-        Waits.await(() -> "ANNOUNCED".equals(a.console.sentState(study.uid())), "examen annoncé");
+        a.console.awaitSent(study.uid(), "ANNOUNCED");
 
         a.stop(); // la box A redémarre (arrêt normal, comme pour une mise à jour) avant l'accusé
         a.start();
         b.start();
 
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé reçu après le redémarrage de A");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
         assertThat(b.pacs.study(study.uid())).hasSize(2);
         assertThat(a.console.sent(study.uid())).as("pas de doublon").hasSize(1);
     }
@@ -166,7 +159,7 @@ class FailureScenarioTest {
         b.stop();
         Studies.Study study = Studies.ct(1, 2);
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
-        Waits.await(() -> "ANNOUNCED".equals(a.console.sentState(study.uid())), "examen annoncé");
+        a.console.awaitSent(study.uid(), "ANNOUNCED");
 
         Attributes corrected = study.instances().getFirst();
         corrected.setString(Tag.PatientName, VR.PN, "CORRIGE^NOM");
@@ -180,8 +173,7 @@ class FailureScenarioTest {
         }
         b.start();
 
-        Waits.await(() -> a.console.sent(study.uid()).size() == 2 && a.console.sent(study.uid()).stream()
-                .allMatch(t -> "ACKNOWLEDGED".equals(t.get("state").asString())), "original puis correction confirmés");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED", 2, Waits.TIMEOUT);
         assertThat(b.pacs.study(study.uid())).hasSize(2);
         assertThat(b.pacs.instance(corrected.getString(Tag.SOPInstanceUID)).getString(Tag.PatientName))
                 .as("le PACS B a la version corrigée").isEqualTo("CORRIGE^NOM");
