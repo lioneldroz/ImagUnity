@@ -50,29 +50,6 @@ class TransportConfiguration {
      */
     @Bean
     SmartLifecycle iuTransportLifecycle(TransportPort transport) {
-        return new SmartLifecycle() {
-            private volatile boolean running;
-
-            @Override
-            public void start() {
-                transport.start();
-                running = true;
-            }
-
-            @Override
-            public void stop() {
-                running = false;
-            }
-
-            @Override
-            public boolean isRunning() {
-                return running;
-            }
-
-            @Override
-            public int getPhase() {
-                return DirectoryConfiguration.PHASE + 1;
-            }
-        };
+        return new Lifecycle(DirectoryConfiguration.PHASE + 1, transport::start);
     }
 }

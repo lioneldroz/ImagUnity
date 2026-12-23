@@ -136,36 +136,15 @@ class OrchestrationConfiguration {
     @Bean
     SmartLifecycle orchestrationLifecycle(SendOrchestrator orchestrator, ReceiveOrchestrator receiver,
                                           PairingService pairing, TransportPort transport) {
-        return new SmartLifecycle() {
-            private volatile boolean running;
-
-            @Override
-            public void start() {
-                pairing.start();
-                orchestrator.start();
-                receiver.start();
-                try {
-                    transport.catchUp();
-                } catch (TransportException e) {
-                    LOG.warn("Rattrapage des arrivées impossible : {}", e.getMessage());
-                }
-                running = true;
+        return new Lifecycle(PHASE, () -> {
+            pairing.start();
+            orchestrator.start();
+            receiver.start();
+            try {
+                transport.catchUp();
+            } catch (TransportException e) {
+                LOG.warn("Rattrapage des arrivées impossible : {}", e.getMessage());
             }
-
-            @Override
-            public void stop() {
-                running = false;
-            }
-
-            @Override
-            public boolean isRunning() {
-                return running;
-            }
-
-            @Override
-            public int getPhase() {
-                return PHASE;
-            }
-        };
+        });
     }
 }

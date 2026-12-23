@@ -141,30 +141,7 @@ class DirectoryConfiguration {
      */
     @Bean
     SmartLifecycle directoryCacheLifecycle(LocalDirectory directory) {
-        return new SmartLifecycle() {
-            private volatile boolean running;
-
-            @Override
-            public void start() {
-                directory.load();
-                running = true;
-            }
-
-            @Override
-            public void stop() {
-                running = false;
-            }
-
-            @Override
-            public boolean isRunning() {
-                return running;
-            }
-
-            @Override
-            public int getPhase() {
-                return CACHE_PHASE;
-            }
-        };
+        return new Lifecycle(CACHE_PHASE, directory::load);
     }
 
     /**

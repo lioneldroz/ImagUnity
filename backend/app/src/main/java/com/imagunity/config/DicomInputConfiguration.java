@@ -54,29 +54,12 @@ class DicomInputConfiguration {
      */
     @Bean
     SmartLifecycle dicomInputLifecycle(DicomStoreScp scp) {
-        return new SmartLifecycle() {
-            private volatile boolean running;
-
-            @Override
-            public void start() {
-                try {
-                    scp.start();
-                } catch (IOException e) {
-                    throw new UncheckedIOException("Impossible d'ouvrir l'entrée DICOM", e);
-                }
-                running = true;
+        return new Lifecycle(SmartLifecycle.DEFAULT_PHASE, () -> {
+            try {
+                scp.start();
+            } catch (IOException e) {
+                throw new UncheckedIOException("Impossible d'ouvrir l'entrée DICOM", e);
             }
-
-            @Override
-            public void stop() {
-                scp.stop();
-                running = false;
-            }
-
-            @Override
-            public boolean isRunning() {
-                return running;
-            }
-        };
+        }, scp::stop);
     }
 }
