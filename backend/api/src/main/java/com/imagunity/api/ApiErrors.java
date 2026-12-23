@@ -1,5 +1,8 @@
 package com.imagunity.api;
 
+import com.imagunity.api.directory.DirectoryController;
+import com.imagunity.api.directory.PairingController;
+import com.imagunity.api.transfer.TransferController;
 import com.imagunity.orchestration.RetryRefusedException;
 import com.imagunity.transport.TransportException;
 import java.util.NoSuchElementException;

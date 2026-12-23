@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.directory;
 
 import java.time.Instant;
 

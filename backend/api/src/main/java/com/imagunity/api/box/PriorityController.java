@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.box;
 
 import com.imagunity.rules.DicomCondition;
 import com.imagunity.rules.PriorityRule;

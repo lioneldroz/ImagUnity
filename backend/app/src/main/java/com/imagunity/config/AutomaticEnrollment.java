@@ -1,5 +1,6 @@
 package com.imagunity.config;
 
+import com.imagunity.api.directory.EnrollmentProgress;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentSubmission;
@@ -34,7 +35,7 @@ final class AutomaticEnrollment {
     private final String displayName;
     private final String code;
     private final Clock clock;
-    private final com.imagunity.api.EnrollmentProgress progress;
+    private final EnrollmentProgress progress;
     private boolean announced;
     private boolean warned;
 
@@ -49,7 +50,7 @@ final class AutomaticEnrollment {
 
     /** @param progress état de la demande, montré par la console ({@code null} : aucun) */
     AutomaticEnrollment(LocalDirectory directory, DirectoryClient client, BoxIdentity identity, TransportPort transport,
-                        String displayName, String code, Clock clock, com.imagunity.api.EnrollmentProgress progress) {
+                        String displayName, String code, Clock clock, EnrollmentProgress progress) {
         this.progress = progress;
         this.directory = directory;
         this.client = client;

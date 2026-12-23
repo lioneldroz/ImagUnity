@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.dicomweb;
 
 import com.imagunity.dicom.web.StowService;
 import jakarta.servlet.http.HttpServletRequest;

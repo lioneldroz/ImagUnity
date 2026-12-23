@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.transfer;
 
 import com.imagunity.domain.inbound.InboundFile;
 import com.imagunity.domain.inbound.InboundRepository;

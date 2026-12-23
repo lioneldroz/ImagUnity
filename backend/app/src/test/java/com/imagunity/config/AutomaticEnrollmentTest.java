@@ -3,6 +3,8 @@ package com.imagunity.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.api.box.BoxProperties;
+import com.imagunity.api.directory.EnrollmentProgress;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EnrollmentCode;
 import com.imagunity.directory.EnrollmentRequest;
@@ -69,7 +71,7 @@ class AutomaticEnrollmentTest {
         server.start();
         DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
                 Duration.ofSeconds(5));
-        com.imagunity.api.EnrollmentProgress progress = new com.imagunity.api.EnrollmentProgress("chu-exemple",
+        EnrollmentProgress progress = new EnrollmentProgress("chu-exemple",
                 ORG_KEYS.publicKey().shortCode(), "http://annuaire", true);
         AutomaticEnrollment enrollment = new AutomaticEnrollment(directory, client, me, new AddressedTransport(),
                 "CHU Exemple — imagerie Nord", code.toLowerCase(), clock, progress);
@@ -124,7 +126,7 @@ class AutomaticEnrollmentTest {
         server.start();
         DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
                 Duration.ofSeconds(5));
-        com.imagunity.api.EnrollmentProgress progress = new com.imagunity.api.EnrollmentProgress("chu-exemple",
+        EnrollmentProgress progress = new EnrollmentProgress("chu-exemple",
                 ORG_KEYS.publicKey().shortCode(), "http://annuaire", true);
         try {
             AutomaticEnrollment enrollment = new AutomaticEnrollment(directory, client, me, new DisabledTransport(),
@@ -162,13 +164,13 @@ class AutomaticEnrollmentTest {
             server.stop(0);
         }
         assertThatThrownBy(() -> new DirectoryConfiguration().automaticEnrollment(directory, client, me,
-                new DisabledTransport(), new com.imagunity.api.BoxProperties("Box"),
+                new DisabledTransport(), new BoxProperties("Box"),
                 new DirectoryProperties(null, null, null, null, Duration.ofMinutes(5), null, null, false, null,
                         "ABCD-1234"), clock, null))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("IMAGUNITY_DIRECTORY_ENROLLMENT_CODE");
         java.nio.file.Path keyFile = java.nio.file.Files.createTempDirectory("box").resolve("organisation.pub.json");
         com.imagunity.directory.KeyFiles.writeOrganizationPublic(keyFile, "chu-exemple", ORG_KEYS.publicKey());
-        com.imagunity.api.EnrollmentProgress progress = new DirectoryConfiguration().enrollmentProgress(
+        EnrollmentProgress progress = new DirectoryConfiguration().enrollmentProgress(
                 com.imagunity.directory.KeyFiles.readOrganizationPublic(keyFile),
                 new DirectoryProperties(java.net.URI.create("https://annuaire.example"), null, null, null,
                         Duration.ofMinutes(5), null, null, false, null, " "));

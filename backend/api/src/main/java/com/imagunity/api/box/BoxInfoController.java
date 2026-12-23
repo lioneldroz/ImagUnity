@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.box;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;

@@ -1,7 +1,8 @@
-package com.imagunity.api;
+package com.imagunity.api.dicomweb;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.api.Providers;
 import com.imagunity.dicom.input.DicomInputConfig;
 import com.imagunity.dicom.input.DicomStoreScp;
 import com.imagunity.dicom.web.StowService;

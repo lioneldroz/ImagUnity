@@ -1,5 +1,7 @@
 package com.imagunity.config;
 
+import com.imagunity.api.box.BoxProperties;
+import com.imagunity.api.directory.EnrollmentProgress;
 import com.imagunity.configuration.CentralRules;
 import com.imagunity.configuration.ReloadablePriority;
 import com.imagunity.directory.DirectoryClient;
@@ -387,9 +389,9 @@ class DirectoryConfiguration {
 
     /** Mise en service de la box, montrée par la console : organisation, annuaire, demande d'enrôlement. */
     @Bean
-    com.imagunity.api.EnrollmentProgress enrollmentProgress(KeyFiles.OrganizationPublicKey key,
+    EnrollmentProgress enrollmentProgress(KeyFiles.OrganizationPublicKey key,
                                                             DirectoryProperties properties) {
-        return new com.imagunity.api.EnrollmentProgress(key.organization(), key.key().shortCode(),
+        return new EnrollmentProgress(key.organization(), key.key().shortCode(),
                 String.valueOf(properties.url()), properties.enrollmentCode() != null
                 && !properties.enrollmentCode().isBlank());
     }
@@ -397,9 +399,9 @@ class DirectoryConfiguration {
     /** Envoi automatique de la demande d'enrôlement, tant que la box n'est pas dans l'annuaire. */
     @Bean
     AutomaticEnrollment automaticEnrollment(LocalDirectory directory, DirectoryClient client, BoxIdentity identity,
-                                            TransportPort transport, com.imagunity.api.BoxProperties box,
+                                            TransportPort transport, BoxProperties box,
                                             DirectoryProperties properties, Clock clock,
-                                            com.imagunity.api.EnrollmentProgress progress) {
+                                            EnrollmentProgress progress) {
         try {
             return new AutomaticEnrollment(directory, client, identity, transport, box.name(),
                     properties.enrollmentCode(), clock, progress);

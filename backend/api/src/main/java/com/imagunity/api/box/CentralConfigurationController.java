@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.box;
 
 import com.imagunity.configuration.CentralConfigurationStatus;
 import org.springframework.web.bind.annotation.GetMapping;

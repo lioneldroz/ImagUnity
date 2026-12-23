@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.box;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

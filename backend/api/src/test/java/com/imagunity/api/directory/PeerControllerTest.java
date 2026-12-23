@@ -1,7 +1,8 @@
-package com.imagunity.api;
+package com.imagunity.api.directory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.api.Providers;
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.orchestration.PairingService;

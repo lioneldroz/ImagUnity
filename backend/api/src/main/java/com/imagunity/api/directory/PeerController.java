@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.directory;
 
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.LocalDirectory;

@@ -1,9 +1,9 @@
 package com.imagunity.config;
 
-import com.imagunity.api.ConsoleEvents;
-import com.imagunity.api.ConsoleProperties;
-import com.imagunity.api.NotifyingInboundRepository;
-import com.imagunity.api.NotifyingTransferRepository;
+import com.imagunity.api.transfer.ConsoleEvents;
+import com.imagunity.api.transfer.ConsoleProperties;
+import com.imagunity.api.transfer.NotifyingInboundRepository;
+import com.imagunity.api.transfer.NotifyingTransferRepository;
 import com.imagunity.configuration.ReloadablePriority;
 import com.imagunity.dicom.restore.DicomRestorer;
 import com.imagunity.domain.exam.StudyRestorer;

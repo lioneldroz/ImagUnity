@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.transfer;
 
 import java.io.IOException;
 import java.lang.System.Logger.Level;

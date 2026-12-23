@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.imagunity.api.transfer.ConsoleEvents;
+import com.imagunity.api.transfer.ConsoleProperties;
+import com.imagunity.api.transfer.TransferController;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.orchestration.RetryRefusedException;
 import com.imagunity.orchestration.SendOrchestrator;

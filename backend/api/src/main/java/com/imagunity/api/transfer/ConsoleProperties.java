@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.transfer;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;

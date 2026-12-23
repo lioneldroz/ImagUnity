@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.transfer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

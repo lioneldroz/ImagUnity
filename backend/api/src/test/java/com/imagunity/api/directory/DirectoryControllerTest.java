@@ -1,8 +1,11 @@
-package com.imagunity.api;
+package com.imagunity.api.directory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.api.MemoryRepositories;
+import com.imagunity.api.Providers;
+import com.imagunity.api.box.BoxProperties;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EntryCache;

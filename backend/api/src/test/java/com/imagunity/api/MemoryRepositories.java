@@ -20,16 +20,16 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Dépôts en mémoire pour les tests de l'API. */
-final class MemoryRepositories {
+public final class MemoryRepositories {
 
     private MemoryRepositories() {
     }
 
-    static class Transfers implements TransferRepository {
-        final Map<UUID, Transfer> transfers = new LinkedHashMap<>();
-        final Map<UUID, List<TransferPart>> parts = new LinkedHashMap<>();
+    public static class Transfers implements TransferRepository {
+        public final Map<UUID, Transfer> transfers = new LinkedHashMap<>();
+        public final Map<UUID, List<TransferPart>> parts = new LinkedHashMap<>();
 
-        int syncs;
+        public int syncs;
 
         @Override
         public void sync() {
@@ -118,10 +118,10 @@ final class MemoryRepositories {
         }
     }
 
-    static final class Inbound implements InboundRepository {
-        final Map<Long, InboundFile> files = new LinkedHashMap<>();
-        final Map<UUID, InboundTransfer> transfers = new LinkedHashMap<>();
-        int syncs;
+    public static final class Inbound implements InboundRepository {
+        public final Map<Long, InboundFile> files = new LinkedHashMap<>();
+        public final Map<UUID, InboundTransfer> transfers = new LinkedHashMap<>();
+        public int syncs;
 
         @Override
         public void sync() {
@@ -183,8 +183,8 @@ final class MemoryRepositories {
         }
     }
 
-    static final class Peers implements PeerRepository {
-        final List<Peer> peers = new ArrayList<>();
+    public static final class Peers implements PeerRepository {
+        public final List<Peer> peers = new ArrayList<>();
 
         @Override
         public void save(Peer peer) {

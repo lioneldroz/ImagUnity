@@ -1,8 +1,9 @@
-package com.imagunity.api;
+package com.imagunity.api.transfer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.api.MemoryRepositories;
 import com.imagunity.domain.inbound.InboundFile;
 import com.imagunity.domain.inbound.InboundTransfer;
 import com.imagunity.domain.transfer.Transfer;

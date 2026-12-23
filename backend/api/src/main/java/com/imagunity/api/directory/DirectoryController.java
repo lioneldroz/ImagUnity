@@ -1,5 +1,6 @@
-package com.imagunity.api;
+package com.imagunity.api.directory;
 
+import com.imagunity.api.box.BoxProperties;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.orchestration.BoxIdentity;

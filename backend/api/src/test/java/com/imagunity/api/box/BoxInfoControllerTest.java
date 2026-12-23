@@ -1,4 +1,4 @@
-package com.imagunity.api;
+package com.imagunity.api.box;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -1,7 +1,8 @@
-package com.imagunity.api;
+package com.imagunity.api.box;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.api.Providers;
 import com.imagunity.rules.DicomCondition;
 import com.imagunity.rules.PriorityRule;
 import com.imagunity.rules.PriorityRules;
