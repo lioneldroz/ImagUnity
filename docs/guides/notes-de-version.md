@@ -14,6 +14,7 @@
   - Un accusé qui n'a pas pu partir (annuaire pas à jour, disque plein) est renvoyé chaque minute, et non plus au redémarrage seulement.
   - Un PACS lent ou figé ne retient plus les envois ni les autres réceptions de la box : la restitution se fait à part.
   - **PACS de restitution arrêté : les examens l'attendent.** La box garde les paquets reçus et réessaie chaque minute, pendant 24 heures ; l'examen part au retour du PACS, sans relance. Avant, un seul essai manqué mettait le transfert en échec, et l'émetteur devait tout renvoyer. Pendant l'attente, l'émetteur voit un accusé en retard ; il n'a rien à relancer. Une image refusée par le PACS, ou un AET qu'il ne connaît pas, reste un échec immédiat.
+  - La console de la box destinataire affiche cette attente : le PACS en cause, depuis quand, et le délai avant l'échec.
   - Prévoir la place des examens de 24 heures sur le disque de la box destinataire.
   - Un paquet arrivé après l'échec de son transfert est supprimé au bout de 8 jours si l'émetteur n'a pas relancé ; il restait sur le disque.
 

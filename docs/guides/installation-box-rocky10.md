@@ -243,7 +243,7 @@ Tant que la box n'est pas enrôlée, son journal affiche des refus `401` du rela
 ## 9. Enrôler, puis appairer, depuis la console
 
 La **console** de la box s'ouvre dans un navigateur du poste d'exploitation, à l'adresse `http://192.168.1.78:8080/`, avec le compte opérateur. Elle est servie par la box elle-même. Le bandeau donne le nom de la box, son organisation, sa version (signée ou non vérifiée), l'état du flux en direct et celui de l'annuaire ; un message en tête de page dit ce qui ne va pas (annuaire injoignable, échanges suspendus, configuration refusée, box révoquée…) et quoi faire. Le menu ouvre cinq pages :
-- **Activité** : les points à surveiller (envois et réceptions en échec, accusés en retard, appareils qui ne répondent pas, configuration refusée), les indicateurs et les derniers transferts ;
+- **Activité** : les points à surveiller (envois et réceptions en échec, accusés en retard, examens en attente d'un PACS arrêté, appareils qui ne répondent pas, configuration refusée), les indicateurs et les derniers transferts ;
 - **Envois** et **Réceptions** : les 100 derniers, filtrés par état ou cherchés par étude ; chaque étude se déplie sur son parcours et, pour un envoi, ses paquets ;
 - **Partenaires** : les box appairées, les box de l'annuaire (avec l'appairage) et les organisations partenaires ;
 - **Configuration** : la configuration centrale appliquée, l'état de chaque appareil DICOM vu par la box (dernier C-ECHO, envois reçus), les routes, les règles de priorité et l'identité de la box.

@@ -1,8 +1,8 @@
 import type { CentralConfigurationView, DicomDevices, DicomNode } from './api/configuration'
 import type { DirectoryView } from './api/directory'
-import type { InboundTransfer, OutboundTransfer, TransferPart } from './api/transfers'
+import type { InboundTransfer, OutboundTransfer, PacsWait, TransferPart } from './api/transfers'
 import type { Etape, Tone } from './components/ui'
-import { ilYa, quand, shortUid } from './format'
+import { dans, ilYa, quand, shortUid } from './format'
 
 // --- Envois -----------------------------------------------------------------------------------------------------
 
@@ -43,13 +43,25 @@ export const IN_STEPS = ['Annoncée', 'Paquets restitués', 'Restituée', 'Accus
 export function inTone(t: InboundTransfer): Tone {
   if (t.state === 'FAILED') return 'fail'
   if (t.state === 'RESTORED') return t.ackSent ? 'ok' : 'progress'
-  return 'progress'
+  return t.pacsWait ? 'warn' : 'progress'
 }
+
+/** AET du PACS attendu : le reste de l'adresse n'est utile que dans le détail. */
+const aetAttendu = (w: PacsWait) => w.pacs.split('@')[0]
 
 export function inLabel(t: InboundTransfer): string {
   if (t.state === 'FAILED') return 'Restitution en échec'
   if (t.state === 'RESTORED') return t.ackSent ? 'Restituée' : 'Restituée, accusé à envoyer'
+  if (t.pacsWait) return `En attente de ${aetAttendu(t.pacsWait)}`
   return t.restoredParts > 0 ? 'Restitution en cours' : 'En réception'
+}
+
+/** Ce qui se passe pendant l'attente d'un PACS, et ce qu'il faut faire. */
+export function attentePacs(w: PacsWait, now: number): string {
+  return (
+    `PACS injoignable : ${w.pacs}. Premier essai manqué : ${quand(w.since, now)}. L’examen est gardé par la box et partira ` +
+    `au retour du PACS, essayé chaque minute ; rien à relancer. Sans réponse, la réception échouera ${dans(w.until, now)}.`
+  )
 }
 
 export function inSteps(t: InboundTransfer, now: number): Etape[] {
@@ -134,7 +146,7 @@ export interface PointASurveiller {
   href: string
 }
 
-/** Points à surveiller : envois et réceptions en échec, accusés en retard, appareils injoignables, configuration refusée. */
+/** Points à surveiller : envois et réceptions en échec, accusés en retard, PACS attendus, appareils injoignables, configuration refusée. */
 export function aSurveiller(
   out: OutboundTransfer[] | undefined,
   inb: InboundTransfer[] | undefined,
@@ -166,6 +178,20 @@ export function aSurveiller(
         action: 'Voir la réception', href: '#receptions',
       })
     }
+  }
+  // Un seul point par PACS : tous ses examens repartiront ensemble.
+  const attentes = new Map<string, PacsWait[]>()
+  for (const t of inb ?? []) {
+    if (t.pacsWait) attentes.set(t.pacsWait.pacs, [...(attentes.get(t.pacsWait.pacs) ?? []), t.pacsWait])
+  }
+  for (const [pacs, w] of attentes) {
+    const premier = w.reduce((a, b) => (a.since < b.since ? a : b))
+    items.push({
+      key: `attente-${pacs}`, tone: 'warn',
+      title: `${w.length} examen${w.length > 1 ? 's' : ''} en attente de ${aetAttendu(premier)}`,
+      detail: `PACS injoignable (${pacs}), premier essai manqué ${ilYa(premier.since, now)}. Envoi dès son retour ; premier échec ${dans(premier.until, now)}.`,
+      action: 'Voir les réceptions', href: '#receptions',
+    })
   }
   for (const n of appareilsEnEchec(conf?.devices)) {
     items.push({

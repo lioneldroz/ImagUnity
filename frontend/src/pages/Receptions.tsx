@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react'
 import type { InboundTransfer } from '../api/transfers'
 import { Chevron, Etat, Filtres, Parcours, Pastille, Section } from '../components/ui'
 import { useInbound } from '../data'
-import { inLabel, inSteps, inTone } from '../etat'
+import { attentePacs, inLabel, inSteps, inTone } from '../etat'
 import { quand, shortUid } from '../format'
 
 type Filtre = 'toutes' | 'cours' | 'echec' | 'restituees'
@@ -108,6 +108,7 @@ export function Receptions({ now }: { now: number }) {
                         <tr className="ligne-detail" id={id}>
                           <td colSpan={7}>
                             <Parcours etapes={inSteps(t, now)} />
+                            {t.pacsWait && <p className="detail-attente">{attentePacs(t.pacsWait, now)}</p>}
                             {t.errorMessage && <p className="detail-echec">{t.errorMessage}</p>}
                           </td>
                         </tr>

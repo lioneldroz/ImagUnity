@@ -34,6 +34,14 @@ export interface OutboundDetail {
   parts: TransferPart[]
 }
 
+/** Attente d'un PACS injoignable : la box garde l'examen et réessaie jusqu'à `until`. */
+export interface PacsWait {
+  /** AET@adresse:port/AET de la box. */
+  pacs: string
+  since: string
+  until: string
+}
+
 /** Transfert reçu (GET /api/v1/inbound-transfers). */
 export interface InboundTransfer {
   transferId: string
@@ -48,6 +56,8 @@ export interface InboundTransfer {
   ackSent: boolean
   createdAt: string
   updatedAt: string
+  /** PACS de restitution injoignable (null : aucun). */
+  pacsWait: PacsWait | null
 }
 
 /** GET /api/v1/overview. */

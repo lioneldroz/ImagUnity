@@ -481,6 +481,12 @@ p.etat-ligne {
   color: var(--sarcelle);
   font-weight: 600;
 }
+.detail-attente {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ambre);
+}
 .detail-echec {
   margin: 0 0 10px;
   font-size: 13px;
