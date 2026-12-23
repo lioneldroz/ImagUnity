@@ -7,6 +7,13 @@
 - **Spring Boot 4.2.1** (au lieu de 4.1.4), avec les composants qui l'accompagnent. À déployer : service d'annuaire, relais et box. Aucun réglage à changer.
   - La base H2 de la box reste en version 2.4.240 : la suivante n'ouvre pas toujours une base laissée par une coupure de courant.
 
+- **Historique des transferts : durée de conservation**. À déployer dans cet ordre : service d'annuaire, outil du responsable, puis box.
+  - La box efface chaque jour les transferts terminés plus anciens que la durée fixée dans la configuration centrale : 30 jours à 20 ans, **un an par défaut**, à 3 h par défaut. Avant, la base grossissait sans fin. Les transferts en cours et les examens dans les PACS ne sont jamais touchés.
+  - **À faire avant de mettre à jour les box**, si un an ne convient pas : publier la durée voulue pour chacune. Une box mise à jour sans durée publiée efface, dès son premier démarrage, tout ce qui dépasse un an. Les box pas encore à jour ignorent ce réglage.
+  - La durée se règle dans l'interface du responsable, onglet « Configuration des box ». Une fois fixée, l'annuaire refuse un document qui la ferait disparaître.
+  - La console affiche la durée en vigueur. Ses indicateurs portent sur cette période, et non plus « depuis la mise en service ».
+  - Référence : [configuration centralisée, § 12](../reference/configuration-centralisee.md#12-conservation-de-lhistorique-des-transferts).
+
 - **Transferts : reprise après une panne passagère**. À déployer : la box seule.
   - Un examen reçu, ou une réception en échec, que la box n'a pas pu traiter (base indisponible un instant) est repris au bout d'une minute ; il restait en attente jusqu'au redémarrage de la box, ou pour toujours pour un échec.
   - Côté émetteur, la fin ou l'échec d'un envoi est repris de la même façon, y compris si la box s'arrête juste après un échec : le transfert restait affiché en cours.

@@ -341,6 +341,7 @@ Une mise à jour de Java ne prend effet qu'au redémarrage de la box. La mise à
 | État | `systemctl status imagunity-box imagunity-box-maj.timer` |
 | Journal | `journalctl -u imagunity-box -f` ; choix de la version : `journalctl -u imagunity-box-choix` ; mises à jour : `journalctl -u imagunity-box-maj` |
 | Transferts | console `http://<ip>:8080/`, ou `curl -s $U http://<ip>:8080/api/v1/overview` et `…/api/v1/transfers` |
+| Historique | la box efface chaque jour les transferts plus anciens que la durée fixée par le responsable (365 jours par défaut) ; durée et heure dans la console, page Configuration ; nombre effacé : `journalctl -u imagunity-box -g Historique` |
 | Sauvegarde | `/var/lib/imagunity-box` (identité de la box, transferts) et `/etc/imagunity`. Sans elles, il faut une nouvelle identité et un nouvel enrôlement |
 | Désinstaller | `systemctl disable --now imagunity-box imagunity-box-maj.timer`, puis faire révoquer l'entrée de la box par le responsable |
 

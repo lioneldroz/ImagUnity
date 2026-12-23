@@ -483,11 +483,12 @@ Plutôt que de modifier le fichier `box.env` de chaque box sur place, configurez
    - En tête de chaque envoi et de chaque réception, une ligne résume la route : de → filtre → vers. Elle suit vos saisies.
    - **Essayer sur un examen fictif**, avant de signer : choisissez l'origine (un appareil source pour un envoi, une box pour une réception), éventuellement l'AET appelé, et des champs DICOM (`Modality=CT; SeriesDescription=THORAX`). La page indique la route que suivrait l'instance et ses destinations, ou qu'aucune ne la prendrait. C'est le code de routage de la box qui répond, sur la configuration affichée même non publiée ; rien n'est envoyé.
 5. **L'ordre compte** : la première route qui correspond s'applique. Le bouton « Monter » change l'ordre.
-6. **« Vérifier et signer »**, dans la barre du bas qui compte les changements non publiés (« Annuler les modifications » revient à la version en vigueur). La fenêtre liste ce qui change par rapport à cette version : ajouts (+), retraits (−), modifications champ par champ (~) et changements d'ordre (↕). Elle rappelle aussi les destinations pas encore essayées et celles qui ne répondent toujours pas. Cochez « J'ai relu ces changements », saisissez la phrase de passe, puis « Signer et publier ». Le document vise cette box seule et garde ses règles de priorité. Une erreur, comme un mot-clé DICOM inconnu dans un filtre, est signalée avant toute application.
+6. **Historique des transferts** : le nombre de jours que la box conserve (de 30 à 7300, 365 par défaut) et l'heure à laquelle elle efface le reste, chaque jour (3 h par défaut, heure de la box). Seule la liste des transferts est effacée, jamais les examens dans les PACS. Raccourcir la durée est sans retour : la fenêtre de signature le rappelle.
+7. **« Vérifier et signer »**, dans la barre du bas qui compte les changements non publiés (« Annuler les modifications » revient à la version en vigueur). La fenêtre liste ce qui change par rapport à cette version : ajouts (+), retraits (−), modifications champ par champ (~) et changements d'ordre (↕). Elle rappelle aussi les destinations pas encore essayées et celles qui ne répondent toujours pas. Cochez « J'ai relu ces changements », saisissez la phrase de passe, puis « Signer et publier ». Le document vise cette box seule, et garde ses règles de priorité et sa durée de conservation. Une erreur, comme un mot-clé DICOM inconnu dans un filtre, est signalée avant toute application.
 
 ![Fenêtre de signature : la liste des changements, la case de relecture, la phrase de passe](../images/guide-responsable/24-signature-configuration.png)
 
-- **Reprendre la configuration d'une autre box** copie ses nœuds et ses routes pour partir d'un modèle. Vérifiez ensuite les adresses, qui sont propres à chaque site.
+- **Reprendre la configuration d'une autre box** copie ses nœuds et ses routes pour partir d'un modèle, mais pas sa durée de conservation de l'historique. Vérifiez ensuite les adresses, qui sont propres à chaque site.
 - Restent dans `box.env` : l'adresse et le port d'écoute de la box, et le compte DICOMweb.
 - Une fois une box configurée ici, gérez aussi ses règles d'ici. Un document plus récent publié pour un groupe depuis l'interface d'administration remplacerait ses nœuds et ses routes ([configuration centralisée, § 11](../reference/configuration-centralisee.md#11-nœuds-et-routes-dicom)).
 
@@ -613,7 +614,15 @@ Sur sa **destination de routage** (une destination DICOM réglée par l'exploita
 
 Ici : les IRM du crâne sont envoyées au partenaire `box-nord`.
 
-**Laisser un bloc vide** ne garde rien de l'ancienne version ni d'un réglage de la box : sans règles de priorité, toutes les séries ont la priorité 5 ; sans nœuds ni routes DICOM (§ 2.11), la box refuse les envois et ne restitue rien. Un document doit fixer au moins un bloc.
+**Conservation de l'historique des transferts (JSON)**
+
+```json
+{ "keepDays": 365, "purgeAt": "03:00" }
+```
+
+Jours de conservation (30 à 7300) et heure de la purge quotidienne ([détails](../reference/configuration-centralisee.md#12-conservation-de-lhistorique-des-transferts)). Une fois une durée fixée pour une box, un document qui la vise sans ce bloc est refusé : il pourrait faire effacer un historique à garder.
+
+**Laisser un bloc vide** ne garde rien de l'ancienne version ni d'un réglage de la box : sans règles de priorité, toutes les séries ont la priorité 5 ; sans nœuds ni routes DICOM (§ 2.11), la box refuse les envois et ne restitue rien ; sans durée de conservation, l'historique est gardé 365 jours. Un document doit fixer au moins un bloc.
 
 **Écrire une condition**
 

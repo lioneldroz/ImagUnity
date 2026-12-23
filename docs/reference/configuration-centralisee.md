@@ -35,7 +35,8 @@ Administrateur ──► interface d'administration ──► service d'annuaire
         "or": { "ImageType": "*LOCALIZER*", "SeriesDescription": "*SCOUT*|*TOPO*" } }
     ]
   },
-  "routing": { "aet": "IU_AUTO", "rules": [ … ] }
+  "routing": { "aet": "IU_AUTO", "rules": [ … ] },
+  "history": { "keepDays": 365, "purgeAt": "03:00" }
 }
 ```
 
@@ -43,6 +44,7 @@ Administrateur ──► interface d'administration ──► service d'annuaire
 - **Numéro de version croissant** par cible (`sequence`), comme les mises à jour signées : une box refuse un document plus ancien que celui qu'elle applique (pas de retour en arrière imposé par un serveur compromis).
 - Signé sur ses octets exacts (suite IU1 : Ed25519 + ML-DSA-65), comme les entrées d'annuaire.
 - **Préséance** : configuration centrale seulement (décidé, § 8) : sans bloc `priority`, toutes les séries ont la priorité 5 ; sans bloc `dicom`, la box n'accepte ni ne restitue rien.
+- **`history`** : conservation de l'historique des transferts (§ 12).
 
 ## 3. Qui signe ? (décision à prendre d'abord)
 
@@ -203,3 +205,30 @@ Ces garde-fous évitent une erreur de manipulation ; ils ne protègent pas d'un 
 
 *Vérifié en réel* (banc de fédération, deux organisations) : chaque responsable publie la configuration de sa box. A route son PACS vers la box de B. B restitue les séries `*CRANE*` venues de A à un second PACS, le reste au premier. Une étude de deux séries arrive série par série au bon PACS, accusé compris. Une source non déclarée est refusée dès l'association ([résultats](../../deploy/banc-essai/federation/resultats.md)).
 
+## 12. Conservation de l'historique des transferts
+
+Bloc `history` du document de configuration :
+
+| Champ | Valeur |
+|---|---|
+| `keepDays` | jours de conservation après la dernière mise à jour d'un transfert, de 30 à 7300 (20 ans) ; obligatoire dans le bloc |
+| `purgeAt` | heure de la purge quotidienne (`HH:mm`), heure de la box ; facultatif, `03:00` par défaut. Une box en conteneur est souvent à l'heure UTC |
+
+Sans ce bloc, la box garde **365 jours** et purge à 3 h.
+
+**Ce que la box efface**, au-delà de cette durée :
+
+- les envois confirmés ou en échec, avec la liste de leurs instances, et les paquets qu'un échec gardait pour une relance ;
+- les réceptions restituées ou en échec dont l'accusé est parti, et la liste de leurs paquets.
+
+**Ce qu'elle n'efface jamais** : un transfert en cours, un accusé encore dû, les examens dans les PACS. Un envoi est aussi gardé tant qu'un envoi plus ancien de la même étude peut être relancé : la relance remettrait sinon chez le destinataire une version remplacée depuis. Un examen oublié que le PACS renvoie repart en entier, comme n'importe quel examen dont le transfert est terminé.
+
+**Quand** : chaque jour à l'heure fixée, et une fois après chaque démarrage, car la box a pu être arrêtée à cette heure. Par lots de 100, avec un répit entre deux, pour ne pas retenir les transferts en cours. Le journal donne le nombre effacé. La place libérée sert aux transferts suivants ; le fichier de la base ne rétrécit pas aussitôt.
+
+**Protections**, car l'historique effacé ne revient pas :
+
+- sans configuration centrale appliquée, ou tant que l'annuaire n'a pas été relu depuis le démarrage, rien n'est effacé ; de même s'il est injoignable, et la purge a lieu à son retour ;
+- l'annuaire refuse un document sans bloc `history` s'il remplace, pour une box active, un document qui en a un ;
+- l'interface du responsable reprend la durée en vigueur, et avertit avant la signature si elle est raccourcie.
+
+**Limite** : ce refus ne porte que sur la publication. Une box retirée d'un groupe quitte aussi le document de ce groupe : si celui qui la vise alors n'a pas de bloc `history`, elle revient à 365 jours. Fixer la durée dans le document de la box, ou dans celui de toute l'organisation, avant de changer ses groupes.
