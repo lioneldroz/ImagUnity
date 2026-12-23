@@ -122,6 +122,8 @@ public final class CentralRules implements CentralConfigurationStatus {
     private volatile String error;
     private Instant reportedAt;
     private String reportedState;
+    /** État décrit par le dernier compte rendu préparé : c'est lui que l'annuaire accuse, pas l'état du moment. */
+    private String preparedState;
     private volatile Supplier<List<NodeCheck>> nodeChecks = List::of;
     /** Dernière demande d'essai traitée, reprise dans le compte rendu. */
     private volatile String answered;
@@ -463,7 +465,7 @@ public final class CentralRules implements CentralConfigurationStatus {
         reportIfDue(boxKeys).ifPresent(report -> {
             try {
                 client.report(report);
-                reported(report);
+                reported();
             } catch (DirectoryException e) {
                 LOG.debug("Compte rendu de configuration non remis : {}", e.getMessage());
             }
@@ -474,14 +476,17 @@ public final class CentralRules implements CentralConfigurationStatus {
      * Compte rendu à envoyer à l'annuaire : à chaque changement d'état, et au moins une fois par heure ; vide sinon.
      */
     public synchronized Optional<SignedDocument> reportIfDue(HybridKeyPair boxKeys) {
-        String state = state();
+        Snapshot s = snapshot();
+        List<NodeCheck> checks = nodeChecks.get();
+        String answer = answered;
+        String state = state(s, checks, answer);
         Instant now = clock.instant();
         if (state.equals(reportedState) && reportedAt != null && now.isBefore(reportedAt.plus(REPORT_EVERY))) {
             return Optional.empty();
         }
-        Snapshot s = snapshot();
+        preparedState = state;
         return Optional.of(ConfigurationReport.of(boxId, s.sequence(), s.appliedAt(), s.refused(), s.refusal(), now)
-                .withNodes(nodeChecks.get()).withAnswered(answered).sign(boxKeys));
+                .withNodes(checks).withAnswered(answer).sign(boxKeys));
     }
 
     /** Une demande d'essai vient d'être traitée : le compte rendu suivant part tout de suite, et la nomme. */
@@ -494,16 +499,15 @@ public final class CentralRules implements CentralConfigurationStatus {
         this.nodeChecks = checks;
     }
 
-    private String state() {
-        Snapshot s = snapshot();
-        StringBuilder state = new StringBuilder(s.sequence() + "/" + s.refused() + "/" + answered);
-        nodeChecks.get().forEach(c -> state.append('|').append(c.state()));
+    private static String state(Snapshot s, List<NodeCheck> checks, String answer) {
+        StringBuilder state = new StringBuilder(s.sequence() + "/" + s.refused() + "/" + answer);
+        checks.forEach(c -> state.append('|').append(c.state()));
         return state.toString();
     }
 
-    /** Le compte rendu a été reçu par l'annuaire. */
-    public synchronized void reported(SignedDocument report) {
+    /** Le dernier compte rendu préparé par {@link #reportIfDue} a été reçu par l'annuaire. */
+    public synchronized void reported() {
         reportedAt = clock.instant();
-        reportedState = state();
+        reportedState = preparedState;
     }
 }
