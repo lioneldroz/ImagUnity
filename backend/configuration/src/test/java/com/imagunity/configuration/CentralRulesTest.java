@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -463,5 +464,18 @@ class CentralRulesTest {
         groups.set(List.of());
         assertThat(rules.synchronize(List.of(nord))).isTrue();
         assertThat(rules.snapshot().sequence()).isZero();
+    }
+
+    @Test
+    void theStateIsForcedToTheDiskBeforeAndAfterItTakesItsName() {
+        Path file = dir.resolve("etat.json");
+        List<String> forced = new ArrayList<>();
+        CentralRules rules = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), file, clock,
+                () -> Optional.of(List.of()), path -> forced.add(dir.relativize(path) + (Files.exists(file)
+                        ? " après" : " avant")));
+        assertThat(rules.synchronize(List.of(document(2, CentralConfiguration.Target.everyone(), "Modality",
+                false)))).isTrue();
+        assertThat(forced).as("contenu avant le renommage, dossier ensuite")
+                .containsExactly("etat.json.tmp avant", " après");
     }
 }

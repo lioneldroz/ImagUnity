@@ -8,6 +8,7 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.domain.storage.DurableFiles;
 import com.imagunity.rules.DicomCondition;
 import com.imagunity.rules.DicomRouting;
 import com.imagunity.rules.PriorityRules;
@@ -101,6 +102,7 @@ public final class CentralRules implements CentralConfigurationStatus {
     private final HybridPublicKey organizationKey;
     private final Path file;
     private final Clock clock;
+    private final DurableFiles.Flusher flusher;
     private volatile Applied applied;
     /** Document appliqué (JSON signé), ou {@code null}. */
     private String appliedDocument;
@@ -140,6 +142,12 @@ public final class CentralRules implements CentralConfigurationStatus {
      */
     public CentralRules(UUID boxId, String organization, HybridPublicKey organizationKey, Path file, Clock clock,
                         Supplier<Optional<List<String>>> groups) {
+        this(boxId, organization, organizationKey, file, clock, groups, DurableFiles::force);
+    }
+
+    CentralRules(UUID boxId, String organization, HybridPublicKey organizationKey, Path file, Clock clock,
+                 Supplier<Optional<List<String>>> groups, DurableFiles.Flusher flusher) {
+        this.flusher = flusher;
         this.groups = groups;
         this.boxId = boxId;
         this.organization = organization;
@@ -306,7 +314,11 @@ public final class CentralRules implements CentralConfigurationStatus {
             Files.writeString(temp, JSON.writeValueAsString(new Stored(
                     appliedDocument != null ? appliedDocument : unverifiedDocument, at, floor,
                     seen.values().stream().map(c -> c.document().toJson()).toList())), StandardCharsets.UTF_8);
+            // Contenu puis nom forcés sur le disque : après une coupure de courant, un fichier vide ferait oublier la
+            // configuration appliquée et la plus haute version déjà appliquée.
+            flusher.force(temp);
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            flusher.force(file.toAbsolutePath().getParent());
         } catch (IOException e) {
             LOG.warn("Configuration centrale non enregistrée ({}) : elle sera relue à la prochaine lecture de "
                     + "l'annuaire après un redémarrage", e.getMessage());
