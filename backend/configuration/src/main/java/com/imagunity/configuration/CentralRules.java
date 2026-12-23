@@ -10,7 +10,6 @@ import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.domain.storage.DurableFiles;
 import com.imagunity.rules.DicomRouting;
-import com.imagunity.rules.PriorityRules;
 import com.imagunity.rules.PrioritySource;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -30,9 +29,10 @@ import org.slf4j.LoggerFactory;
  *
  * <ul>
  *   <li>À chaque lecture de l'annuaire, les documents publiés sont vérifiés avec la clé épinglée du responsable ; la
- *       box retient le document de numéro le plus haut qui la vise, s'il est plus récent que celui qu'elle applique.</li>
- *   <li>Ses règles sont compilées ; un document dont une règle est invalide est refusé,
- *       les règles précédentes restent en vigueur, et le refus est visible dans la console et remonté à l'annuaire.</li>
+ *       box retient le document de numéro le plus haut qui la vise, s'il est plus récent que celui qu'elle
+ *       applique.</li>
+ *   <li>Ses règles sont compilées ; un document dont une règle est invalide est refusé, les règles précédentes restent
+ *       en vigueur, et le refus est visible dans la console et remonté à l'annuaire.</li>
  *   <li>Un document plus ancien que celui appliqué n'est jamais appliqué (pas de retour en arrière imposé par un
  *       serveur compromis), sauf si la box n'est plus visée par ce dernier : elle prend alors le plus récent de ceux
  *       qui la visent, et reprend le premier si elle est de nouveau visée. Le document appliqué est gardé sur disque
@@ -44,39 +44,37 @@ import org.slf4j.LoggerFactory;
 public final class CentralRules implements CentralConfigurationStatus {
 
     private static final Logger LOG = LoggerFactory.getLogger(CentralRules.class);
-    /** Version appliquée. */
-    record Applied(CentralConfiguration configuration, PriorityRules priority, DicomRouting dicom, Instant appliedAt) {
+
+    /** Version appliquée : document vérifié, et ses règles compilées. */
+    private record Applied(Verified source, ConfigurationCompiler.Compiled rules, Instant appliedAt) {
+
+        CentralConfiguration configuration() {
+            return source.configuration();
+        }
     }
 
     private final UUID boxId;
-    private final ConfigurationFile file;
     private final Clock clock;
-    private volatile Applied applied;
-    /** Document appliqué (JSON signé), ou {@code null}. */
-    private String appliedDocument;
-    /**
-     * Document enregistré qui ne s'est pas revérifié au démarrage (horloge en retard, règle devenue invalide après une
-     * mise à jour du logiciel…) : gardé sur le disque, et son numéro peut de nouveau s'appliquer à la lecture suivante
-     * de l'annuaire. Sans cela, le plancher anti-retour (son numéro) l'écarterait jusqu'au document suivant du
-     * responsable, et la box resterait sans configuration.
-     */
-    private String unverifiedDocument;
-    private Instant storedAt;
+    /** Groupes de cette box, d'après son entrée d'annuaire vérifiée ; vide si cette entrée est indisponible. */
+    private final Supplier<Optional<List<String>>> groups;
+    private final ConfigurationFile file;
     private final KnownDocuments known;
+    private final ConfigurationReports reports;
+
+    private volatile Applied applied;
+    /**
+     * État gardé sur le disque dont le document ne s'est pas revérifié au démarrage (horloge en retard, règle devenue
+     * invalide après une mise à jour du logiciel…), ou {@code null}. Son document reste sur le disque, et son numéro
+     * peut de nouveau s'appliquer à la lecture suivante de l'annuaire. Sans cela, le plancher anti-retour (son numéro)
+     * l'écarterait jusqu'au document suivant du responsable, et la box resterait sans configuration.
+     */
+    private ConfigurationFile.State unverified;
+    /** Plus haute version déjà appliquée. */
+    private long floor;
     private volatile long refused;
     private volatile String refusal;
     private volatile Instant checkedAt;
     private volatile String error;
-    private final ConfigurationReports reports;
-
-    /** Groupes de cette box, d'après son entrée d'annuaire vérifiée ; vide si cette entrée est indisponible. */
-    private final Supplier<Optional<List<String>>> groups;
-    /** Plus haute version déjà appliquée. */
-    private volatile long floor;
-
-    public CentralRules(UUID boxId, String organization, HybridPublicKey organizationKey, Path file, Clock clock) {
-        this(boxId, organization, organizationKey, file, clock, () -> Optional.of(List.of()));
-    }
 
     /**
      * @param groups groupes de cette box, lus dans son entrée d'annuaire à chaque examen des documents ; vide si
@@ -90,10 +88,10 @@ public final class CentralRules implements CentralConfigurationStatus {
 
     CentralRules(UUID boxId, String organization, HybridPublicKey organizationKey, Path file, Clock clock,
                  Supplier<Optional<List<String>>> groups, DurableFiles.Flusher flusher) {
-        this.groups = groups;
         this.boxId = boxId;
-        this.file = new ConfigurationFile(file, flusher);
         this.clock = clock;
+        this.groups = groups;
+        this.file = new ConfigurationFile(file, flusher);
         this.known = new KnownDocuments(organization, organizationKey, clock);
         this.reports = new ConfigurationReports(boxId, clock);
     }
@@ -101,133 +99,138 @@ public final class CentralRules implements CentralConfigurationStatus {
     /** Relit le document appliqué avant l'arrêt, revérifié ; ignoré (avec avertissement) s'il ne l'est plus. */
     public synchronized void load() {
         try {
-            ConfigurationFile.State stored = file.read().orElse(null);
-            if (stored == null) {
-                return;
-            }
-            floor = stored.floor();
-            storedAt = stored.appliedAt();
-            known.restore(stored.seen());
-            if (stored.document() == null) {
-                return;
-            }
-            CentralConfiguration configuration;
-            ConfigurationCompiler.Compiled rules;
-            try {
-                configuration = known.verify(SignedDocument.fromJson(stored.document())).configuration();
-                rules = ConfigurationCompiler.compile(configuration);
-            } catch (RuntimeException e) {
-                unverifiedDocument = stored.document();
-                LOG.warn("Configuration centrale enregistrée invalide ({}) : aucune configuration jusqu'à la "
-                        + "prochaine lecture de l'annuaire", e.getMessage());
-                return;
-            }
-            applied = new Applied(configuration, rules.priority(), rules.dicom(), stored.appliedAt());
-            appliedDocument = stored.document();
-            floor = Math.max(floor, configuration.sequence());
-            LOG.info("Configuration centrale {} en vigueur (appliquée le {})", configuration.describe(),
-                    stored.appliedAt());
+            file.read().ifPresent(this::restore);
         } catch (IOException | RuntimeException e) {
-            LOG.warn("Configuration centrale enregistrée illisible ou invalide ({}) : aucune configuration "
-                    + "jusqu'à la prochaine lecture de l'annuaire", e.getMessage());
+            LOG.warn("Configuration centrale enregistrée illisible ({}) : aucune configuration jusqu'à la prochaine "
+                    + "lecture de l'annuaire", e.getMessage());
+        }
+    }
+
+    private void restore(ConfigurationFile.State stored) {
+        floor = stored.floor();
+        known.restore(stored.seen());
+        if (stored.document() == null) {
+            return;
+        }
+        try {
+            Verified source = known.verify(SignedDocument.fromJson(stored.document()));
+            applied = new Applied(source, ConfigurationCompiler.compile(source.configuration()), stored.appliedAt());
+            floor = Math.max(floor, source.sequence());
+            LOG.info("Configuration centrale {} en vigueur (appliquée le {})", source.configuration().describe(),
+                    stored.appliedAt());
+        } catch (RuntimeException e) {
+            unverified = stored;
+            LOG.warn("Configuration centrale enregistrée invalide ({}) : aucune configuration jusqu'à la prochaine "
+                    + "lecture de l'annuaire", e.getMessage());
         }
     }
 
     /**
      * Examine les documents publiés et applique le plus récent qui vise cette box.
      *
-     * @return vrai si une nouvelle version a été appliquée
+     * @return vrai si la configuration en vigueur a changé
      */
-    public synchronized boolean synchronize(List<SignedDocument> documents) {
+    synchronized boolean synchronize(List<SignedDocument> documents) {
         checkedAt = clock.instant();
         error = null;
-        Optional<List<String>> knownGroups = groups.get();
-        List<String> boxGroups = knownGroups.orElse(List.of());
-        Applied current0 = applied;
-        boolean dropped = false;
+        Optional<List<String>> boxGroups = groups.get();
+        Applied current = applied;
         // Groupes inconnus (entrée indisponible un instant) : la configuration appliquée reste. L'abandonner fermerait
         // l'entrée DICOM jusqu'au retour de l'entrée.
-        if (knownGroups.isPresent() && current0 != null && !current0.configuration().target().includes(boxId, boxGroups)) {
-            // Box retirée du groupe visé (entrée réémise et signée par le responsable) : le document le plus récent
-            // qui la vise encore s'applique, sinon aucun : entrée DICOM fermée.
+        boolean untargeted = current != null && boxGroups.isPresent() && !targets(current.source(), boxGroups.get());
+        if (untargeted) {
+            // Box retirée du groupe visé (entrée réémise et signée par le responsable).
             LOG.info("Configuration centrale n° {} : cette box n'est plus visée (groupes {})",
-                    current0.configuration().sequence(), boxGroups);
-            applied = null;
-            appliedDocument = null;
-            dropped = true;
+                    current.source().sequence(), boxGroups.get());
         }
-        // Box sans configuration : un document publié qu'elle n'a jamais vu ne compte que s'il est plus récent que tout
-        // ce qu'elle a déjà appliqué. L'annuaire ne peut pas ressortir un ancien document pour l'imposer.
-        boolean onlyNewer = applied == null && !dropped && unverifiedDocument == null;
-        List<Verified> published = known.verified(documents).stream()
-                .filter(d -> !onlyNewer || d.sequence() > floor || known.contains(d)).toList();
+        List<Verified> published = known.verified(documents);
+        if (current == null && unverified == null) {
+            // Box sans configuration : un document publié qu'elle n'a jamais vu ne compte que s'il est plus récent que
+            // tout ce qu'elle a déjà appliqué. L'annuaire ne peut pas ressortir un ancien document pour l'imposer.
+            published = published.stream().filter(d -> d.sequence() > floor || known.contains(d)).toList();
+        }
         boolean learned = false;
         for (Verified document : published) {
             learned |= known.add(document);
         }
-        // Les documents déjà vus comptent aussi : l'annuaire ne choisit pas en les cachant, et une box remise dans un
-        // groupe reprend le plus récent qui la vise, même déjà appliqué.
-        // Jamais plus ancien que le document en vigueur, ni que celui enregistré mais non revérifié au démarrage (son
+        // Jamais plus ancien que le document en vigueur, ni que celui qui ne s'est pas revérifié au démarrage (son
         // propre numéro reste admis).
-        long current = applied != null ? applied.configuration().sequence()
-                : unverifiedDocument != null ? floor - 1 : 0;
-        List<Verified> candidates = Stream.concat(known.all().stream(), published.stream())
-                .filter(d -> d.configuration().target().includes(boxId, boxGroups))
-                .filter(d -> d.sequence() > current)
-                .sorted(Comparator.comparingLong(Verified::sequence).reversed()).toList();
-        for (Verified found : candidates) {
-            CentralConfiguration candidate = found.configuration();
-            ConfigurationCompiler.Compiled rules;
-            try {
-                rules = ConfigurationCompiler.compile(candidate);
-            } catch (IllegalArgumentException e) {
-                if (candidate.sequence() > refused) {
-                    refused = candidate.sequence();
-                    refusal = e.getMessage();
-                    LOG.warn("Configuration centrale n° {} refusée, la configuration en vigueur reste appliquée : {}",
-                            candidate.sequence(), e.getMessage());
-                }
-                continue;
+        long above = untargeted ? 0 : current != null ? current.source().sequence()
+                : unverified != null ? floor - 1 : 0;
+        for (Verified candidate : candidates(published, boxGroups.orElse(List.of()), above)) {
+            if (apply(candidate)) {
+                return true;
             }
-            Instant now = clock.instant();
-            applied = new Applied(candidate, rules.priority(), rules.dicom(), now);
-            appliedDocument = found.document().toJson();
-            unverifiedDocument = null;
-            floor = Math.max(floor, candidate.sequence());
-            if (candidate.sequence() > refused) {
-                // Refus dépassé : le responsable a publié depuis une version valide.
-                refused = 0;
-                refusal = null;
-            }
-            save(now);
-            LOG.info("Configuration centrale {} appliquée{}", candidate.describe(), candidate.author() == null ? ""
-                    : " (par " + candidate.author() + (candidate.comment() == null ? "" : " : " + candidate.comment())
-                    + ")");
-            return true;
         }
-        if (dropped) {
+        if (untargeted) {
             LOG.info("Aucune autre configuration centrale ne vise cette box : entrée DICOM fermée, priorité par "
                     + "défaut");
-            save(clock.instant());
-            return true;
+            applied = null;
         }
-        if (learned) {
-            save(storedAt);
+        if (untargeted || learned) {
+            save();
         }
-        return false;
+        return untargeted;
+    }
+
+    private boolean targets(Verified document, List<String> boxGroups) {
+        return document.configuration().target().includes(boxId, boxGroups);
+    }
+
+    /**
+     * Documents qui visent la box, de numéro supérieur à {@code above}, du plus récent au plus ancien. Ceux déjà vus
+     * comptent aussi : l'annuaire ne choisit pas en les cachant, et une box remise dans un groupe reprend le plus
+     * récent qui la vise, même déjà appliqué.
+     */
+    private List<Verified> candidates(List<Verified> published, List<String> boxGroups, long above) {
+        return Stream.concat(known.all().stream(), published.stream()).filter(d -> d.sequence() > above)
+                .filter(d -> targets(d, boxGroups)).sorted(Comparator.comparingLong(Verified::sequence).reversed())
+                .toList();
+    }
+
+    /** Applique un document, ou le refuse si une de ses règles est invalide ; @return vrai s'il est appliqué */
+    private boolean apply(Verified document) {
+        long sequence = document.sequence();
+        ConfigurationCompiler.Compiled rules;
+        try {
+            rules = ConfigurationCompiler.compile(document.configuration());
+        } catch (IllegalArgumentException e) {
+            if (sequence > refused) {
+                refused = sequence;
+                refusal = e.getMessage();
+                LOG.warn("Configuration centrale n° {} refusée, la configuration en vigueur reste appliquée : {}",
+                        sequence, e.getMessage());
+            }
+            return false;
+        }
+        applied = new Applied(document, rules, clock.instant());
+        unverified = null;
+        floor = Math.max(floor, sequence);
+        if (sequence > refused) {
+            // Refus dépassé : le responsable a publié depuis une version valide.
+            refused = 0;
+            refusal = null;
+        }
+        save();
+        CentralConfiguration c = document.configuration();
+        LOG.info("Configuration centrale {} appliquée{}", c.describe(), c.author() == null ? "" : " (par " + c.author()
+                + (c.comment() == null ? "" : " : " + c.comment()) + ")");
+        return true;
     }
 
     /** Erreur de lecture des documents (annuaire injoignable…) : la configuration en vigueur reste appliquée. */
-    public synchronized void failed(String reason) {
+    synchronized void failed(String reason) {
         checkedAt = clock.instant();
         error = reason;
     }
 
-    private void save(Instant at) {
-        storedAt = at;
+    private void save() {
+        Applied a = applied;
+        String document = a != null ? a.source().document().toJson()
+                : unverified != null ? unverified.document() : null;
+        Instant appliedAt = a != null ? a.appliedAt() : unverified != null ? unverified.appliedAt() : null;
         try {
-            file.write(new ConfigurationFile.State(appliedDocument != null ? appliedDocument : unverifiedDocument, at,
-                    floor, known.toJson()));
+            file.write(new ConfigurationFile.State(document, appliedAt, floor, known.toJson()));
         } catch (IOException e) {
             LOG.warn("Configuration centrale non enregistrée ({}) : elle sera relue à la prochaine lecture de "
                     + "l'annuaire après un redémarrage", e.getMessage());
@@ -237,17 +240,17 @@ public final class CentralRules implements CentralConfigurationStatus {
     /** Règles de priorité centrales, si la version appliquée en fixe. */
     public Optional<PrioritySource.Snapshot> priority() {
         Applied a = applied;
-        if (a == null || a.priority() == null) {
+        if (a == null || a.rules().priority() == null) {
             return Optional.empty();
         }
-        return Optional.of(new PrioritySource.Snapshot(a.priority(), "configuration centrale n° "
+        return Optional.of(new PrioritySource.Snapshot(a.rules().priority(), "configuration centrale n° "
                 + a.configuration().sequence(), a.appliedAt(), refusal));
     }
 
     /** Configuration DICOM centrale, si la version appliquée en fixe une. */
     public Optional<DicomRouting> dicom() {
         Applied a = applied;
-        return a == null ? Optional.empty() : Optional.ofNullable(a.dicom());
+        return a == null ? Optional.empty() : Optional.ofNullable(a.rules().dicom());
     }
 
     @Override
@@ -261,22 +264,17 @@ public final class CentralRules implements CentralConfigurationStatus {
         CentralConfiguration c = a.configuration();
         List<String> formerRouting = c.routing() == null ? List.of() : c.routing().rules().stream()
                 .map(r -> r.name() + " → " + String.join(", ", r.to())).toList();
-        return new View(c.sequence(), c.issuedAt(), c.author(), c.comment(), a.appliedAt(), a.priority() != null,
-                c.routing() != null, formerRouting, refused, refusal, checkedAt, error, boxGroups,
-                a.dicom() == null ? null : Dicom.of(a.dicom(), reports.nodeChecks()));
+        return new View(c.sequence(), c.issuedAt(), c.author(), c.comment(), a.appliedAt(),
+                a.rules().priority() != null, c.routing() != null, formerRouting, refused, refusal, checkedAt, error, boxGroups,
+                a.rules().dicom() == null ? null : Dicom.of(a.rules().dicom(), reports.nodeChecks()));
     }
 
     /**
      * Lit les documents de configuration publiés, applique le plus récent qui vise la box, puis rend compte à
      * l'annuaire si c'est dû. Une erreur de lecture est gardée pour la console ; les règles en vigueur restent.
-     */
-    public void synchronizeWith(DirectoryClient client, HybridKeyPair boxKeys) {
-        synchronizeWith(client, boxKeys, () -> { });
-    }
-
-    /**
-     * Comme {@link #synchronizeWith(DirectoryClient, HybridKeyPair)}, avec une étape entre l'application et le compte
-     * rendu (essais de connexion des appareils d'une configuration tout juste appliquée).
+     *
+     * @param beforeReport étape entre l'application et le compte rendu (essais de connexion des appareils d'une
+     *                     configuration tout juste appliquée)
      */
     public void synchronizeWith(DirectoryClient client, HybridKeyPair boxKeys, Runnable beforeReport) {
         try {
