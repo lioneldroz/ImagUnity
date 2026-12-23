@@ -191,4 +191,16 @@ class PairingServiceTest {
 
         assertThat(pairing.busy()).isTrue();
     }
+
+    @Test
+    void aChosenNameIsNeverTakenForAProvisionalOne() {
+        pairing.join("attente-nord", ADDRESS, null);
+        transport.emit(connected(5, "box-b"));
+        pairing.join("box-b", ADDRESS, null);
+        transport.emit(connected(5, "box-b")); // reconnexion
+
+        assertThat(pairing.peers()).extracting(Peer::name).as("pas renommé").containsExactly("attente-nord");
+        assertThatThrownBy(() -> pairing.join("attente-7", ADDRESS, null)).as("nom que la box donnera au contact n° 7")
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("réservé");
+    }
 }

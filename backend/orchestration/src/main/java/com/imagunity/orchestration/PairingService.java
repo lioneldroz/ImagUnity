@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Appairage des box par l'annuaire.
@@ -40,6 +41,7 @@ public final class PairingService {
 
     /** Préfixe des partenaires provisoires (connexion entrante pas encore vérifiée par l'annuaire). */
     public static final String PROVISIONAL_PREFIX = "attente-";
+    private static final Pattern RESERVED = Pattern.compile(PROVISIONAL_PREFIX + "[0-9]+");
 
     private final PeerRepository peers;
     private final TransportPort transport;
@@ -64,6 +66,9 @@ public final class PairingService {
      */
     public synchronized void join(String name, String address, UUID expectedBox) {
         Peer.requireValidName(name);
+        if (RESERVED.matcher(name).matches()) {
+            throw new IllegalArgumentException("Nom de partenaire réservé aux connexions pas encore vérifiées : " + name);
+        }
         // Avant l'appel : la connexion peut être signalée avant son retour.
         pending = new Pending(name, clock.instant(), expectedBox);
         try {
@@ -84,9 +89,16 @@ public final class PairingService {
         return peers.findAll();
     }
 
-    /** Vrai pour une connexion entrante pas encore vérifiée par l'annuaire. */
+    private static String provisionalName(long transportPeerId) {
+        return PROVISIONAL_PREFIX + transportPeerId;
+    }
+
+    /**
+     * Vrai pour une connexion entrante pas encore vérifiée par l'annuaire. Le nom entier compte, et pas son seul
+     * préfixe : un opérateur peut avoir nommé un partenaire « attente-nord ».
+     */
     static boolean isProvisional(Peer peer) {
-        return peer.name().startsWith(PROVISIONAL_PREFIX);
+        return peer.name().equals(provisionalName(peer.transportPeerId()));
     }
 
     synchronized void onTransportEvent(TransportEvent event) {
@@ -121,7 +133,7 @@ public final class PairingService {
             if (!busy()) {
                 pending = null; // expiré ; un appairage en cours n'est pas abandonné pour une autre box
             }
-            String name = PROVISIONAL_PREFIX + peerId;
+            String name = provisionalName(peerId);
             peers.save(new Peer(name, peerId, connected.displayName(), now));
             LOG.log(Level.INFO, "Connexion de {0} enregistrée comme {1}, en attente de vérification par l''annuaire",
                     connected.displayName(), name);

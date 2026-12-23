@@ -289,4 +289,19 @@ class PeerHandshakeTest {
         assertThat(PeerHandshake.slug("— —")).isEqualTo("box");
         assertThat(PeerHandshake.slug("a".repeat(59) + " bcd")).isEqualTo("a".repeat(59));
     }
+
+    @Test
+    void aNameChosenByTheOperatorIsKeptEvenIfItLooksProvisional() {
+        peersB.delete("box-a");
+        peersB.save(new Peer("attente-nord", A_SEEN_BY_B.value(), "box-a", DirectoryFixture.NOW));
+        handshakeA.start();
+        handshakeB.start();
+
+        relay();
+
+        assertThat(peersB.findAll()).singleElement().satisfies(p -> {
+            assertThat(p.name()).isEqualTo("attente-nord");
+            assertThat(p.boxId()).isEqualTo(boxA.boxId());
+        });
+    }
 }
