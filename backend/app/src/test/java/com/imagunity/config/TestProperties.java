@@ -1,5 +1,8 @@
 package com.imagunity.config;
 
+import com.imagunity.config.directory.DirectoryProperties;
+import com.imagunity.config.transfer.IuTransportProperties;
+import com.imagunity.config.web.ConsoleAccessProperties;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
