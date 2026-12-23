@@ -68,7 +68,8 @@ final class Box implements AutoCloseable {
     private final Bench bench;
     final Spec spec;
     final Path dataDir;
-    final int dicomPort = FakePacs.freePort();
+    final int dicomPort = Ports.free();
+    private final int httpPort = Ports.free();
     final FakePacs pacs;
     private ConfigurableApplicationContext context;
     private URI url;
@@ -109,7 +110,7 @@ final class Box implements AutoCloseable {
                 "--spring.config.location=file:" + yml,
                 "--spring.flyway.locations=filesystem:" + migrations,
                 "--spring.jmx.enabled=false",
-                "--server.port=" + (url == null ? 0 : url.getPort()), "--server.address=127.0.0.1",
+                "--server.port=" + httpPort, "--server.address=127.0.0.1",
                 "--spring.datasource.url=jdbc:h2:file:" + dataDir.resolve("imagunity"),
                 "--imagunity.box.name=" + spec.name(),
                 // Entrée DICOM (émetteurs, routes et PACS de restitution : configuration centrale, Bench#configure)

@@ -70,6 +70,7 @@ final class Bench implements AutoCloseable {
     final URI directoryUrl;
     private ConfigurableApplicationContext relay;
     URI relayUrl;
+    private final int relayPort = Ports.free();
     private final Path relayStorage;
     private final String relayDatabase = "relais-" + UUID.randomUUID();
     private final Map<String, Box> boxes = new LinkedHashMap<>();
@@ -127,12 +128,11 @@ final class Bench implements AutoCloseable {
         Class<?> app = AppFiles.load("com.imagunity.relay.RelayApplication");
         Path yml = AppFiles.copy(app, "application.yml", conf);
         Path migrations = AppFiles.copy(app, "db/migration", conf);
-        String port = relayUrl == null ? "0" : String.valueOf(relayUrl.getPort());
         relay = new SpringApplicationBuilder(app, RelaySecurity.class).run(
                 "--spring.config.location=file:" + yml,
                 "--spring.flyway.locations=filesystem:" + migrations,
                 "--spring.jmx.enabled=false",
-                "--server.port=" + port, "--server.address=127.0.0.1",
+                "--server.port=" + relayPort, "--server.address=127.0.0.1",
                 // Base en mémoire gardée tant que la JVM vit : un relais redémarré retrouve ses files et morceaux.
                 "--spring.datasource.url=jdbc:h2:mem:" + relayDatabase + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
                 "--spring.datasource.username=sa", "--spring.datasource.password=",

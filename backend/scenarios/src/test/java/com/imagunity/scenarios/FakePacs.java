@@ -1,7 +1,6 @@
 package com.imagunity.scenarios;
 
 import java.io.IOException;
-import java.net.ServerSocket;
 import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +40,7 @@ final class FakePacs implements AutoCloseable {
 
     FakePacs(String aet) {
         this.aet = aet;
-        this.port = freePort();
+        this.port = Ports.free();
     }
 
     synchronized FakePacs start() {
@@ -118,13 +117,5 @@ final class FakePacs implements AutoCloseable {
     @Override
     public void close() {
         stop();
-    }
-
-    static int freePort() {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }
