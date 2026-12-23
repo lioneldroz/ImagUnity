@@ -40,6 +40,7 @@ public final class ReleaseStore {
 
     /** Suffixe du manifeste signé d'un artefact. */
     public static final String MANIFEST_SUFFIX = ".manifeste.json";
+    private static final String STATE = "etat.json";
 
     private final Path dir;
     private final ReleaseVerifier verifier;
@@ -88,7 +89,7 @@ public final class ReleaseStore {
     }
 
     public Optional<Installed> installed() throws IOException {
-        Path file = dir.resolve("etat.json");
+        Path file = dir.resolve(STATE);
         if (!Files.exists(file)) {
             return Optional.empty();
         }
@@ -180,6 +181,29 @@ public final class ReleaseStore {
      * @throws ReleaseException si aucune version n'est valide, ou si la seule version valide est un retour en arrière
      */
     public Choice choose(Path bundled) throws IOException {
+        Candidate best = candidates(bundled).stream().max(Comparator.comparingLong(c -> c.manifest().sequence()))
+                .orElseThrow(() -> new ReleaseException("Aucune version signée valide : la box ne démarre pas"));
+        Optional<Installed> installed = installed();
+        if (installed.isPresent() && best.manifest().sequence() < installed.get().sequence()) {
+            throw new ReleaseException("Retour en arrière refusé : la box a déjà exécuté la version "
+                    + installed.get().version() + " (n° " + installed.get().sequence() + "), la plus récente des "
+                    + "versions valides est " + best.manifest().label());
+        }
+        if (installed.isEmpty() || best.manifest().sequence() > installed.get().sequence()) {
+            save(new Installed(best.manifest().sequence(), best.manifest().version(), clock.instant()));
+            log.accept("Passage à la version " + best.manifest().label());
+        }
+        for (Path version : versions.all()) {
+            if (InstalledVersions.sequence(version) < best.manifest().sequence()) {
+                InstalledVersions.delete(version);
+            }
+        }
+        log.accept("Démarrage sur la version " + best.manifest().label() + ", " + best.origin() + ", signature vérifiée");
+        return new Choice(best.manifest(), best.jar());
+    }
+
+    /** Versions valides, de l'image ou installées ; une version installée invalide est supprimée. */
+    private List<Candidate> candidates(Path bundled) throws IOException {
         List<Candidate> candidates = new ArrayList<>();
         Path bundledManifest = Path.of(bundled + MANIFEST_SUFFIX);
         if (Files.exists(bundledManifest)) {
@@ -197,33 +221,18 @@ public final class ReleaseStore {
                 InstalledVersions.delete(version);
             }
         }
-        Candidate best = candidates.stream().max(Comparator.comparingLong(c -> c.manifest().sequence()))
-                .orElseThrow(() -> new ReleaseException("Aucune version signée valide : la box ne démarre pas"));
-        Optional<Installed> installed = installed();
-        if (installed.isPresent() && best.manifest().sequence() < installed.get().sequence()) {
-            throw new ReleaseException("Retour en arrière refusé : la box a déjà exécuté la version "
-                    + installed.get().version() + " (n° " + installed.get().sequence() + "), la plus récente des "
-                    + "versions valides est " + best.manifest().label());
-        }
-        if (installed.isEmpty() || best.manifest().sequence() > installed.get().sequence()) {
-            Files.createDirectories(dir);
-            Path state = dir.resolve("etat.json");
-            Path temporary = dir.resolve("etat.json.nouveau");
-            Files.writeString(temporary, Json.write(new Installed(best.manifest().sequence(),
-                    best.manifest().version(), clock.instant())), StandardCharsets.UTF_8);
-            // Forcé avant d'être renommé : un état vide après une coupure de courant empêcherait la box de démarrer.
-            flusher.force(temporary);
-            Files.move(temporary, state, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            flusher.force(dir);
-            log.accept("Passage à la version " + best.manifest().label());
-        }
-        for (Path version : versions.all()) {
-            if (InstalledVersions.sequence(version) < best.manifest().sequence()) {
-                InstalledVersions.delete(version);
-            }
-        }
-        log.accept("Démarrage sur la version " + best.manifest().label() + ", " + best.origin() + ", signature vérifiée");
-        return new Choice(best.manifest(), best.jar());
+        return candidates;
+    }
+
+    /** Enregistre la version exécutée. */
+    private void save(Installed state) throws IOException {
+        Files.createDirectories(dir);
+        Path temporary = dir.resolve(STATE + ".nouveau");
+        Files.writeString(temporary, Json.write(state), StandardCharsets.UTF_8);
+        // Forcé avant d'être renommé : un état vide après une coupure de courant empêcherait la box de démarrer.
+        flusher.force(temporary);
+        Files.move(temporary, dir.resolve(STATE), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        flusher.force(dir);
     }
 
     private Optional<Candidate> readInstalled(Path version) {
