@@ -135,15 +135,14 @@ export function Configuration({ now }: { now: number }) {
       </p>
       <Etat pending={configuration.isPending} error={configuration.error} />
       {v && (
-        <Section id="version" title={v.enabled && v.sequence > 0 ? `Configuration centrale n° ${v.sequence}` : 'Aucune configuration centrale'}>
-          {!v.enabled && <p className="discret">Configuration centralisée désactivée : la box applique sa configuration locale.</p>}
-          {v.enabled && v.sequence === 0 && (
+        <Section id="version" title={v.sequence > 0 ? `Configuration centrale n° ${v.sequence}` : 'Aucune configuration centrale'}>
+          {v.sequence === 0 && (
             <p className="discret">
               Aucune version reçue : l’entrée DICOM refuse tout envoi, rien n’est restitué et toutes les séries ont la
               priorité 5, tant que le responsable n’a pas publié la configuration de la box.
             </p>
           )}
-          {v.enabled && v.sequence > 0 && (
+          {v.sequence > 0 && (
             <p className="discret">
               {v.appliedAt && <>Appliquée {ilYa(v.appliedAt, now)}, sans redémarrage</>}
               {v.issuedAt && <> · publiée {quand(v.issuedAt, now)}</>}
@@ -152,12 +151,10 @@ export function Configuration({ now }: { now: number }) {
               {' · '}groupes : {v.groups.length > 0 ? v.groups.join(', ') : 'aucun'}
             </p>
           )}
-          {v.enabled && (
-            <p className="petit">
-              Priorité des séries : {v.priority ? 'règles centrales' : 'aucune règle, priorité 5'} — appareils et routes DICOM :{' '}
-              {v.devices ? 'configuration centrale' : 'aucun, entrée DICOM fermée'}.
-            </p>
-          )}
+          <p className="petit">
+            Priorité des séries : {v.priority ? 'règles centrales' : 'aucune règle, priorité 5'} — appareils et routes DICOM :{' '}
+            {v.devices ? 'configuration centrale' : 'aucun, entrée DICOM fermée'}.
+          </p>
           {v.refused > 0 && v.refusal && (
             <p className="message-etat message-warn">
               Version n° {v.refused} refusée, la configuration en vigueur reste appliquée : {v.refusal}

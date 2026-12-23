@@ -11,20 +11,11 @@ import org.junit.jupiter.api.Test;
 class CentralConfigurationControllerTest {
 
     @Test
-    void showsTheAppliedVersionOrThatItIsDisabled() {
+    void showsTheAppliedVersion() {
         Instant at = Instant.parse("2026-11-13T10:00:00Z");
-        CentralConfigurationStatus.View applied = new CentralConfigurationStatus.View(true, 7,
-                at, "responsable", "thorax d'abord", at, true, true, List.of("chu → box-b"), 8, "mot-clé inconnu",
-                at, null, List.of("imagerie-nord"));
-        CentralConfigurationStatus status = () -> applied;
-        assertThat(new CentralConfigurationController(Providers.of(CentralConfigurationStatus.class,
-                status)).configuration()).isEqualTo(applied);
-
-        CentralConfigurationStatus.View none = new CentralConfigurationController(Providers.none(
-                CentralConfigurationStatus.class)).configuration();
-        assertThat(none.enabled()).isFalse();
-        assertThat(none.sequence()).isZero();
-        assertThat(none.routingRules()).isEmpty();
-        assertThat(none.groups()).isEmpty();
+        CentralConfigurationStatus.View applied = new CentralConfigurationStatus.View(7, at, "responsable",
+                "thorax d'abord", at, true, true, List.of("chu → box-b"), 8, "mot-clé inconnu", at, null,
+                List.of("imagerie-nord"), null);
+        assertThat(new CentralConfigurationController(() -> applied).configuration()).isEqualTo(applied);
     }
 }

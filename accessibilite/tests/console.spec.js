@@ -45,7 +45,7 @@ const ANNUAIRE = {
 };
 
 const verif = { node: 'pacs-nord', echoAt: minutes(-3), echoError: null, echoOkAt: minutes(-3) };
-const CONFIGURATION = { enabled: true, sequence: 5, issuedAt: minutes(-2000), author: 'Dr Martin', comment: 'nouveau PACS IRM',
+const CONFIGURATION = { sequence: 5, issuedAt: minutes(-2000), author: 'Dr Martin', comment: 'nouveau PACS IRM',
   appliedAt: minutes(-1990), priority: true, routing: true, routingRules: ['irm → pacs-irm'], refused: 6,
   refusal: 'nœud « pacs-urg » sans port', checkedAt: minutes(-3), error: null, groups: ['imagerie-nord'],
   devices: { aet: 'IU_NORD', echoEveryMinutes: 30,

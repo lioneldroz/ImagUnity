@@ -380,7 +380,7 @@ public final class CentralRules implements CentralConfigurationStatus {
         CentralConfiguration.Routing former = a == null ? null : a.configuration().routing();
         List<String> routingRules = former == null ? List.of() : former.rules().stream().map(r -> r.name() + " → "
                 + String.join(", ", r.to())).toList();
-        return new View(true, s.sequence(), s.issuedAt(), s.author(), s.comment(), s.appliedAt(), s.priority(),
+        return new View(s.sequence(), s.issuedAt(), s.author(), s.comment(), s.appliedAt(), s.priority(),
                 s.routing(), routingRules, s.refused(), s.refusal(), s.checkedAt(), s.error(),
                 groups.get().orElse(List.of()), dicom().map(d -> devices(d, checksByNode())).orElse(null));
     }

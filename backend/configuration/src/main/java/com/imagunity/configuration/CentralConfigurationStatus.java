@@ -14,23 +14,9 @@ public interface CentralConfigurationStatus {
      * @param devices      nœuds et routes DICOM centraux (appareils avec ce que la box en constate, routes),
      *                     ou {@code null} si le document n'en porte pas
      */
-    record View(boolean enabled, long sequence, Instant issuedAt, String author, String comment,
+    record View(long sequence, Instant issuedAt, String author, String comment,
                 Instant appliedAt, boolean priority, boolean routing, List<String> routingRules, long refused,
                 String refusal, Instant checkedAt, String error, List<String> groups, Dicom devices) {
-
-        /** État sans configuration DICOM centrale. */
-        public View(boolean enabled, long sequence, Instant issuedAt, String author, String comment,
-                    Instant appliedAt, boolean priority, boolean routing, List<String> routingRules, long refused,
-                    String refusal, Instant checkedAt, String error, List<String> groups) {
-            this(enabled, sequence, issuedAt, author, comment, appliedAt, priority, routing, routingRules, refused,
-                    refusal, checkedAt, error, groups, null);
-        }
-
-        /** Configuration centralisée désactivée. */
-        public static View disabled() {
-            return new View(false, 0, null, null, null, null, false, false, List.of(), 0, null, null, null,
-                    List.of());
-        }
     }
 
     /**

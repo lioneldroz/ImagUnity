@@ -1,7 +1,6 @@
 package com.imagunity.api;
 
 import com.imagunity.configuration.CentralConfigurationStatus;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -17,15 +16,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class CentralConfigurationController {
 
-    private final ObjectProvider<CentralConfigurationStatus> status;
+    private final CentralConfigurationStatus status;
 
-    public CentralConfigurationController(ObjectProvider<CentralConfigurationStatus> status) {
+    public CentralConfigurationController(CentralConfigurationStatus status) {
         this.status = status;
     }
 
     @GetMapping("/api/v1/configuration")
     public CentralConfigurationStatus.View configuration() {
-        CentralConfigurationStatus current = status.getIfAvailable();
-        return current == null ? CentralConfigurationStatus.View.disabled() : current.status();
+        return status.status();
     }
 }

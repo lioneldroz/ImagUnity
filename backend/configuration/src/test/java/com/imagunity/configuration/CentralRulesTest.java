@@ -107,7 +107,6 @@ class CentralRulesTest {
             assertThat(p.rules().defaultPriority()).isEqualTo(4);
         });
         assertThat(rules.status().routingRules()).containsExactly("chu → box-b");
-        assertThat(rules.status().enabled()).isTrue();
 
         // Plus ancien ou identique : rien ne change.
         assertThat(rules.synchronize(List.of(document(2, CentralConfiguration.Target.everyone(), "Modality",
