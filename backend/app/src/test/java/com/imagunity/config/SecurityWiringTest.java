@@ -170,6 +170,13 @@ class SecurityWiringTest {
         UserDetails hashed = configuration.operator(new ConsoleAccessProperties("chef", hash), encoder)
                 .loadUserByUsername("chef");
 
+        String braces = configuration.operator(new ConsoleAccessProperties("chef", "{Secret}2026"), encoder)
+                .loadUserByUsername("chef").getPassword();
+        assertThat(encoder.matches("{Secret}2026", braces)).as("mot de passe en clair commençant par {").isTrue();
+        UserDetails pacs = configuration.accounts(new ConsoleAccessProperties("chef", "x"),
+                new DicomWebProperties("pacs", "{Pacs}2026"), encoder).loadUserByUsername("pacs");
+        assertThat(encoder.matches("{Pacs}2026", pacs.getPassword())).isTrue();
+
         assertThat(generated.getPassword()).startsWith("{bcrypt}");
         assertThat(hashed.getPassword()).isEqualTo(hash);
         assertThat(encoder.matches("secret", hashed.getPassword())).isTrue();

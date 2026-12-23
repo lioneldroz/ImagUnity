@@ -86,9 +86,8 @@ class SecurityConfiguration {
             if (dicomweb.user().equals(properties.user())) {
                 throw new IllegalStateException("Le compte DICOMweb doit être distinct du compte opérateur");
             }
-            String stored = dicomweb.password().startsWith("{") ? dicomweb.password()
-                    : encoder.encode(dicomweb.password());
-            accounts.createUser(User.withUsername(dicomweb.user()).password(stored).roles(ROLE_DICOMWEB).build());
+            accounts.createUser(User.withUsername(dicomweb.user()).password(stored(dicomweb.password(), encoder))
+                    .roles(ROLE_DICOMWEB).build());
             LOG.info("Réception DICOMweb (STOW-RS) ouverte au compte « {} »", dicomweb.user());
         }
         return accounts;
@@ -104,9 +103,25 @@ class SecurityConfiguration {
                     + "pour ce démarrage, compte « {} », écrit dans {} (lisible du seul compte de la box)",
                     properties.user(), file.toAbsolutePath());
         }
-        String stored = password.startsWith("{") ? password : encoder.encode(password);
-        return new InMemoryUserDetailsManager(User.withUsername(properties.user()).password(stored)
+        return new InMemoryUserDetailsManager(User.withUsername(properties.user()).password(stored(password, encoder))
                 .roles(ROLE_OPERATOR).build());
+    }
+
+    /** Mot de passe tel que gardé : déjà haché s'il porte un préfixe connu ({@code {bcrypt}…}), sinon haché ici. */
+    private static String stored(String password, PasswordEncoder encoder) {
+        return hashed(password, encoder) ? password : encoder.encode(password);
+    }
+
+    private static boolean hashed(String password, PasswordEncoder encoder) {
+        if (!password.startsWith("{")) {
+            return false;
+        }
+        try {
+            encoder.matches("essai", password); // échoue si le préfixe est inconnu
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false; // préfixe inconnu : mot de passe en clair qui commence par une accolade
+        }
     }
 
     /** Écrit le mot de passe dans un fichier lisible du seul propriétaire (créé ainsi, jamais élargi ensuite). */
