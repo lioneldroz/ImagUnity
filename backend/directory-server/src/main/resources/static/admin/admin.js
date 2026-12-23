@@ -102,7 +102,7 @@ function afficherIndicateurs(demandes) {
   const sansCode = demandes ? demandes.filter((d) => !d.withCode).length : 0;
   $("indicateurs").replaceChildren(
     indicateur("Box actives", actives + " / " + b.length, autres.join(", ")),
-    indicateur("Configuration en vigueur", n ? "n° " + n : "locale",
+    indicateur("Configuration en vigueur", n ? "n° " + n : "aucune",
       n ? "appliquée par " + appliquee + " box" : "aucune version publiée", n ? "ok" : ""),
     indicateur("Refus", String(refus.length), refus.length ? refus.map((x) => x.displayName + ", n° " + x.refused).join(" ; ") : "aucun",
       refus.length ? "refus" : ""),
@@ -133,7 +133,7 @@ function afficher() {
     const [statut, genre] = STATUTS[b.status] || [b.status, "neutre"];
     cellule(ligne, pastille(statut, genre));
     if (b.applied == null) cellule(ligne, pastille("pas de compte rendu", "neutre"));
-    else if (b.applied === 0) cellule(ligne, pastille("configuration locale", "neutre"));
+    else if (b.applied === 0) cellule(ligne, pastille("aucune configuration", "neutre"));
     else cellule(ligne, pastille("n° " + b.applied, ""), courte(b.appliedAt, true));
     if (b.refusal) cellule(ligne, pastille("n° " + b.refused + " refusée", "refus"), b.refusal);
     else cellule(ligne, "—");
@@ -173,7 +173,7 @@ function afficher() {
   const versions = $("versions");
   versions.replaceChildren();
   if (!etat.documents.length) {
-    versions.append(element("li", "discret", "Aucune version publiée : les box appliquent leur configuration locale."));
+    versions.append(element("li", "discret", "Aucune version publiée : les box refusent les envois DICOM et ne restituent rien."));
   }
   const n = derniere();
   for (const d of [...etat.documents].sort((a, b) => b.sequence - a.sequence)) {

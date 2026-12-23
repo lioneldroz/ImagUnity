@@ -562,7 +562,7 @@ Au-dessus de la liste, quatre indicateurs résument la situation : box actives, 
 | Affichage | Signification |
 |---|---|
 | **n° 2** (date en dessous) | La box applique la version 2 des règles communes, depuis cette date |
-| **configuration locale** | Aucune version ne vise la box (ou elle est verrouillée sur sa configuration locale) : elle applique ses propres règles |
+| **aucune configuration** | Aucune version ne vise la box : elle refuse les envois DICOM, ne restitue rien, et toutes les séries ont la priorité 5 |
 | **pas de compte rendu** | La box n'a encore jamais rendu compte : elle vient d'être enrôlée, n'a pas encore démarré, ou ne joint pas l'annuaire |
 
 Chaque box envoie un compte rendu **signé par elle-même** à chaque changement, et au moins une fois par heure. Un compte rendu qui date de plusieurs heures signale une box arrêtée, ou qui ne joint plus l'annuaire (§ 4.4).
@@ -613,7 +613,7 @@ Sur sa **destination de routage** (une destination DICOM réglée par l'exploita
 
 Ici : les IRM du crâne sont envoyées au partenaire `box-nord`.
 
-**Laisser un bloc vide** garde la configuration locale des box pour cet aspect : un document peut ne fixer que la priorité, ou que le routage. Il doit fixer au moins l'un des deux.
+**Laisser un bloc vide** ne garde rien de l'ancienne version ni d'un réglage de la box : sans règles de priorité, toutes les séries ont la priorité 5 ; sans nœuds ni routes DICOM (§ 2.11), la box refuse les envois et ne restitue rien. Un document doit fixer au moins un bloc.
 
 **Écrire une condition**
 
@@ -677,7 +677,7 @@ Les box visées lisent le document à leur lecture suivante de l'annuaire, le v�
 
 ![Historique des versions publiées, avec le bouton Reprendre comme brouillon](../images/guide-responsable/08-versions.png)
 
-Chaque version publiée apparaît avec son numéro, sa date, les box visées, l'auteur, le motif et le nombre de règles (« priorité locale » ou « routage local » quand le bloc était vide).
+Chaque version publiée apparaît avec son numéro, sa date, les box visées, l'auteur, le motif et le nombre de règles (« sans priorité : 5 pour toutes les séries » quand ce bloc était vide).
 
 **Reprendre comme brouillon** recopie les règles et les box visées de cette version dans le brouillon, pour la modifier ou la republier. Le document préparé reçoit alors un **nouveau numéro** : on ne revient pas en arrière en republiant un ancien numéro, on publie une nouvelle version qui reprend d'anciennes règles.
 
@@ -746,7 +746,7 @@ Côté box, si elle n'apparaît pas dans les demandes en attente : vérifier qu'
 | « Dernier refus » rempli, version appliquée inchangée | La box ne peut pas appliquer la version, souvent parce que son logiciel est plus ancien que l'annuaire. Elle garde les règles qu'elle appliquait. | Lire le motif ; faire mettre la box à jour par son exploitant. Elle appliquera la version à sa lecture suivante. |
 | « Compte rendu » ancien de plusieurs heures | Box arrêtée, ou qui ne joint plus l'annuaire | Prévenir l'exploitant de la box : sa console indique la date de sa dernière lecture réussie de l'annuaire |
 | « pas de compte rendu » longtemps après l'enrôlement | Box pas encore démarrée, ou mauvaise empreinte du responsable dans sa configuration (elle refuse alors de démarrer) | Vérifier avec l'exploitant que la box tourne et que l'empreinte recopiée est la bonne |
-| « configuration locale » alors qu'une version la vise | Box verrouillée sur sa configuration locale par son exploitant, ou groupes de son entrée différents de ceux visés | Vérifier les groupes dans la liste ; demander à l'exploitant si la box est verrouillée |
+| « aucune configuration » alors qu'une version la vise | Groupes de son entrée différents de ceux visés, ou version refusée | Vérifier les groupes et le refus éventuel dans la liste |
 | Statut « expirée » | Entrée non renouvelée à temps | Renouveler (§ 2.6) |
 
 ---
