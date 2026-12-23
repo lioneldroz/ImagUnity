@@ -1,6 +1,5 @@
 package com.imagunity.dicom;
 
-import com.imagunity.domain.exam.DicomUids;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -319,10 +318,9 @@ public final class DicomStoreScp implements AutoCloseable {
             if (!CentralAccess.accepts(c, calledAet)) {
                 throw new DicomServiceException(Status.ProcessingFailure, "Destination inconnue");
             }
-            String cuid = rq.getString(Tag.AffectedSOPClassUID);
-            String iuid = rq.getString(Tag.AffectedSOPInstanceUID);
-            String tsuid = pc.getTransferSyntax();
-            if (!DicomUids.isValid(cuid) || !DicomUids.isValid(iuid) || !DicomUids.isValid(tsuid)) {
+            SopIds ids = new SopIds(rq.getString(Tag.AffectedSOPClassUID), rq.getString(Tag.AffectedSOPInstanceUID),
+                    pc.getTransferSyntax());
+            if (!ids.valid()) {
                 throw new DicomServiceException(Status.CannotUnderstand, "UID de commande invalide");
             }
             disk.requireFreeSpace();
@@ -330,7 +328,8 @@ public final class DicomStoreScp implements AutoCloseable {
             try {
                 try (OutputStream os = new BufferedOutputStream(Files.newOutputStream(temp));
                      DicomOutputStream out = new DicomOutputStream(os, UID.ExplicitVRLittleEndian)) {
-                    out.writeFileMetaInformation(as.createFileMetaInformation(iuid, cuid, tsuid));
+                    out.writeFileMetaInformation(as.createFileMetaInformation(ids.sopInstanceUid(), ids.sopClassUid(),
+                            ids.transferSyntaxUid()));
                     data.copyTo(disk.limit(out, limits.maxInstanceSize()));
                 }
             } catch (IOException | RuntimeException e) {
@@ -341,7 +340,7 @@ public final class DicomStoreScp implements AutoCloseable {
                 LOG.log(Level.ERROR, "Échec de la réception d'une instance", e);
                 throw new DicomServiceException(Status.ProcessingFailure, e);
             }
-            intake.accept(c.orElseThrow(), as.getCallingAET(), calledAet, temp, cuid, iuid, tsuid, null);
+            intake.accept(new Deposit(c.orElseThrow(), as.getCallingAET(), calledAet, null), temp, ids);
         }
     }
 

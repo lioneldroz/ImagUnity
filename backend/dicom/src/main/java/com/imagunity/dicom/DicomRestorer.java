@@ -1,6 +1,5 @@
 package com.imagunity.dicom;
 
-import com.imagunity.domain.exam.DicomUids;
 import com.imagunity.domain.exam.StudyRestorer;
 import java.io.IOException;
 import java.io.InputStream;
@@ -74,7 +73,15 @@ public final class DicomRestorer implements StudyRestorer {
     }
 
     /** Instance validée, prête à être envoyée : de quoi l'envoyer, sans son jeu de données. */
-    private record Outgoing(Instance instance, String sopClassUid, String transferSyntaxUid, long datasetOffset) {
+    private record Outgoing(Instance instance, SopIds ids, long datasetOffset) {
+
+        String sopClassUid() {
+            return ids.sopClassUid();
+        }
+
+        String transferSyntaxUid() {
+            return ids.transferSyntaxUid();
+        }
     }
 
     /** Instance validée et son jeu de données sans les pixels, gardé le temps de choisir ses destinations. */
@@ -142,22 +149,22 @@ public final class DicomRestorer implements StudyRestorer {
                 throw new DicomValidationException("Méta-informations DICOM absentes");
             }
             long offset = in.getPosition();
-            String cuid = fmi.getString(Tag.MediaStorageSOPClassUID);
-            String iuid = fmi.getString(Tag.MediaStorageSOPInstanceUID);
-            String tsuid = fmi.getString(Tag.TransferSyntaxUID);
-            if (!DicomUids.isValid(cuid) || !DicomUids.isValid(iuid) || !DicomUids.isValid(tsuid)) {
+            SopIds ids = SopIds.of(fmi);
+            if (!ids.valid()) {
                 throw new DicomValidationException("UID invalide dans les méta-informations");
             }
             // Lecture complète du jeu de données (sans conserver les pixels) : un fichier tronqué
             // ou mal formé est refusé ici, pas par le PACS.
             Attributes ds = in.readDataset();
-            require(iuid.equals(instance.sopInstanceUid()), "SOP Instance UID différent du manifeste");
-            require(iuid.equals(ds.getString(Tag.SOPInstanceUID)), "SOP Instance UID incohérent dans le fichier");
-            require(cuid.equals(ds.getString(Tag.SOPClassUID)), "SOP Class UID incohérent dans le fichier");
+            require(ids.sopInstanceUid().equals(instance.sopInstanceUid()), "SOP Instance UID différent du manifeste");
+            require(ids.sopInstanceUid().equals(ds.getString(Tag.SOPInstanceUID)),
+                    "SOP Instance UID incohérent dans le fichier");
+            require(ids.sopClassUid().equals(ds.getString(Tag.SOPClassUID)),
+                    "SOP Class UID incohérent dans le fichier");
             require(studyUid.equals(ds.getString(Tag.StudyInstanceUID)), "Study Instance UID différent du manifeste");
             require(instance.seriesInstanceUid().equals(ds.getString(Tag.SeriesInstanceUID)),
                     "Series Instance UID différent du manifeste");
-            return new Validated(new Outgoing(instance, cuid, tsuid, offset), ds);
+            return new Validated(new Outgoing(instance, ids, offset), ds);
         } catch (DicomValidationException e) {
             throw e;
         } catch (IOException | RuntimeException e) {

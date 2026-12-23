@@ -1,6 +1,5 @@
 package com.imagunity.dicom;
 
-import com.imagunity.domain.exam.DicomUids;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -13,7 +12,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.LongSupplier;
 import org.dcm4che3.data.Attributes;
-import org.dcm4che3.data.Tag;
 import org.dcm4che3.io.DicomInputStream;
 import org.dcm4che3.net.Status;
 import org.dcm4che3.net.service.DicomServiceException;
@@ -151,17 +149,15 @@ final class Part10Intake {
             InstanceIntake.deleteQuietly(temp);
             throw refused(Status.CannotUnderstand, "Pas un fichier DICOM Part 10 (méta-informations)");
         }
-        String cuid = fmi.getString(Tag.MediaStorageSOPClassUID);
-        String iuid = fmi.getString(Tag.MediaStorageSOPInstanceUID);
-        String tsuid = fmi.getString(Tag.TransferSyntaxUID);
-        if (!DicomUids.isValid(cuid) || !DicomUids.isValid(iuid) || !DicomUids.isValid(tsuid)) {
+        SopIds ids = SopIds.of(fmi);
+        if (!ids.valid()) {
             InstanceIntake.deleteQuietly(temp);
             throw refused(Status.CannotUnderstand, "UID des méta-informations invalide");
         }
         try {
-            return intake.accept(c.get(), source, calledAet.trim(), temp, cuid, iuid, tsuid, studyUid);
+            return intake.accept(new Deposit(c.get(), source, calledAet.trim(), studyUid), temp, ids);
         } catch (DicomServiceException e) {
-            throw new RefusedInstanceException(e.getStatus(), e.getMessage(), cuid, iuid);
+            throw new RefusedInstanceException(e.getStatus(), e.getMessage(), ids.sopClassUid(), ids.sopInstanceUid());
         }
     }
 }

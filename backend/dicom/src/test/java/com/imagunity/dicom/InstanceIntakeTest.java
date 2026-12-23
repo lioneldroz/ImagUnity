@@ -74,8 +74,8 @@ class InstanceIntakeTest {
 
     private AcceptedInstance accept(CentralInput central, String calledAet, Path temp,
                                           String expectedStudy) throws DicomServiceException {
-        return intake.accept(central, "ORTHANC_A", calledAet, temp, UID.CTImageStorage, SOP,
-                UID.ExplicitVRLittleEndian, expectedStudy);
+        return intake.accept(new Deposit(central, "ORTHANC_A", calledAet, expectedStudy), temp,
+                new SopIds(UID.CTImageStorage, SOP, UID.ExplicitVRLittleEndian));
     }
 
     @Test

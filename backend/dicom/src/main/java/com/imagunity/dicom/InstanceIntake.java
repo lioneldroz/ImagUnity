@@ -41,14 +41,10 @@ final class InstanceIntake {
      * Contrôle une instance écrite dans {@code temp}, la range pour chaque partenaire et la rattache à son étude.
      * Refusée, elle est supprimée.
      *
-     * @param central       entrée DICOM de la configuration centralisée, lue pour cette instance
-     * @param source        émetteur, pour les journaux et le suivi
-     * @param expectedStudy étude imposée (STOW-RS), ou {@code null}
+     * @param ids identifiants annoncés par la commande ou les méta-informations, déjà vérifiés
      * @throws DicomServiceException si l'instance est refusée ; son statut DICOM donne la cause
      */
-    AcceptedInstance accept(CentralInput central, String source, String calledAet, Path temp, String cuid,
-                            String iuid, String tsuid, String expectedStudy)
-            throws DicomServiceException {
+    AcceptedInstance accept(Deposit deposit, Path temp, SopIds ids) throws DicomServiceException {
         try {
             Attributes dataset = read(temp);
             String studyUid = dataset.getString(Tag.StudyInstanceUID);
@@ -56,35 +52,35 @@ final class InstanceIntake {
             if (!DicomUids.isValid(studyUid) || !DicomUids.isValid(seriesUid)) {
                 throw new DicomServiceException(Status.CannotUnderstand, "Study ou Series Instance UID invalide");
             }
-            if (expectedStudy != null && !expectedStudy.equals(studyUid)) {
+            if (deposit.expectedStudy() != null && !deposit.expectedStudy().equals(studyUid)) {
                 throw new DicomServiceException(STUDY_MISMATCH, "Instance d'une autre étude que celle de l'URL");
             }
-            if (!iuid.equals(dataset.getString(Tag.SOPInstanceUID))) {
+            if (!ids.sopInstanceUid().equals(dataset.getString(Tag.SOPInstanceUID))) {
                 throw new DicomServiceException(Status.CannotUnderstand,
                         "SOP Instance UID du jeu de données différent de celui de la commande");
             }
             // Contrôlé ici comme à la restitution : accepté à la source, il ferait échouer l'étude entière chez le
             // destinataire, alors que le PACS d'origine aurait déjà oublié l'instance.
-            if (!cuid.equals(dataset.getString(Tag.SOPClassUID))) {
+            if (!ids.sopClassUid().equals(dataset.getString(Tag.SOPClassUID))) {
                 throw new DicomServiceException(Status.CannotUnderstand,
                         "SOP Class UID du jeu de données différent de celui de la commande");
             }
-            List<String> destinations = destinations(central, source, calledAet, dataset).stream().distinct().toList();
+            List<String> destinations = destinations(deposit, dataset);
             if (destinations.isEmpty()) {
                 throw new DicomServiceException(Status.ProcessingFailure, "Aucun partenaire pour cette instance");
             }
-            List<ReceivedInstance> placed = place(calledAet, destinations, temp, studyUid, seriesUid, cuid, iuid,
-                    tsuid);
+            List<ReceivedInstance> placed = place(deposit.calledAet(), destinations, temp, studyUid, seriesUid, ids);
             // Toutes les copies sont en place : l'instance est rattachée à l'étude de chaque partenaire. Avant, un
             // échec de copie aurait laissé partir l'instance vers les premiers partenaires, refusée pourtant au PACS.
             for (int i = 0; i < destinations.size(); i++) {
-                assembler.add(calledAet, destinations.get(i), source, studyUid, placed.get(i));
+                assembler.add(deposit.calledAet(), destinations.get(i), deposit.source(), studyUid, placed.get(i));
             }
-            LOG.log(Level.DEBUG, "Instance reçue de {0} pour {1} → {2}", source, calledAet, destinations);
-            return new AcceptedInstance(cuid, iuid, studyUid, destinations);
+            LOG.log(Level.DEBUG, "Instance reçue de {0} pour {1} → {2}", deposit.source(), deposit.calledAet(),
+                    destinations);
+            return new AcceptedInstance(ids.sopClassUid(), ids.sopInstanceUid(), studyUid, destinations);
         } catch (DicomServiceException e) {
             deleteQuietly(temp);
-            LOG.log(Level.WARNING, "Instance refusée (émetteur {0}) : {1}", source, e.getMessage());
+            LOG.log(Level.WARNING, "Instance refusée (émetteur {0}) : {1}", deposit.source(), e.getMessage());
             throw e;
         } catch (IOException | RuntimeException e) {
             deleteQuietly(temp);
@@ -108,15 +104,15 @@ final class InstanceIntake {
     }
 
     /**
-     * Partenaires d'une instance, d'après les routes de la configuration centralisée.
+     * Partenaires d'une instance, chacun une fois, d'après les routes de la configuration centralisée.
      *
      * @throws DicomServiceException si aucune route ne correspond, ou si une box désignée n'est pas encore appairée :
      *                               l'instance est refusée, le PACS la garde en échec
      */
-    private static List<String> destinations(CentralInput central, String source, String calledAet,
-                                             Attributes dataset) throws DicomServiceException {
+    private static List<String> destinations(Deposit deposit, Attributes dataset) throws DicomServiceException {
         try {
-            return central.destinations(source, calledAet, dataset);
+            return deposit.central().destinations(deposit.source(), deposit.calledAet(), dataset).stream().distinct()
+                    .toList();
         } catch (RouteRefusedException e) {
             throw new DicomServiceException(Status.ProcessingFailure, e.getMessage());
         }
@@ -128,13 +124,13 @@ final class InstanceIntake {
      * l'instance. Une version reçue plus tôt a son propre fichier : elle n'est pas touchée.
      */
     private List<ReceivedInstance> place(String calledAet, List<String> destinations, Path temp, String studyUid,
-                                         String seriesUid, String cuid, String iuid, String tsuid) throws IOException {
+                                         String seriesUid, SopIds ids) throws IOException {
         List<Path> created = new ArrayList<>();
         List<ReceivedInstance> placed = new ArrayList<>();
         try {
             Path first = null;
             for (String destination : destinations) {
-                Path target = store.finalPath(calledAet, destination, studyUid, seriesUid, iuid);
+                Path target = store.finalPath(calledAet, destination, studyUid, seriesUid, ids.sopInstanceUid());
                 created.add(target); // avant le rangement : il peut échouer une fois le fichier en place
                 if (first == null) {
                     store.commit(temp, target);
@@ -142,7 +138,8 @@ final class InstanceIntake {
                 } else {
                     store.copy(first, target);
                 }
-                placed.add(new ReceivedInstance(cuid, iuid, seriesUid, tsuid, target, Files.size(target)));
+                placed.add(new ReceivedInstance(ids.sopClassUid(), ids.sopInstanceUid(), seriesUid,
+                        ids.transferSyntaxUid(), target, Files.size(target)));
             }
             return placed;
         } catch (IOException | RuntimeException e) {
