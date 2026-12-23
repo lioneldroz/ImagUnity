@@ -39,9 +39,9 @@ class RoutingScenarioTest {
                         new Box.Rule("irm", Map.of("Modality", "MR"), List.of("box-b", "box-c"))));
         b = bench.box(Box.Spec.of("box-b"));
         c = bench.box(Box.Spec.of("box-c"));
-        bench.enroll(a);
-        bench.enroll(b);
-        bench.enroll(c);
+        bench.responsible.enroll(a);
+        bench.responsible.enroll(b);
+        bench.responsible.enroll(c);
         bench.pair(a, b, "box-b");
         bench.pair(a, c, "box-c");
         bench.configure();

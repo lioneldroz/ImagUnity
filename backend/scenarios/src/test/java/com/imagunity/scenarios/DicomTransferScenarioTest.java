@@ -25,8 +25,8 @@ class DicomTransferScenarioTest {
         // Paquets de 100 Ko au plus : un examen de plusieurs séries part en plusieurs paquets.
         a = bench.box(Box.Spec.of("box-a").route("IU_TO_B", "box-b").maxPartSize("100KB"));
         b = bench.box(Box.Spec.of("box-b"));
-        bench.enroll(a);
-        bench.enroll(b);
+        bench.responsible.enroll(a);
+        bench.responsible.enroll(b);
         bench.pair(a, b, "box-b");
         bench.configure();
     }

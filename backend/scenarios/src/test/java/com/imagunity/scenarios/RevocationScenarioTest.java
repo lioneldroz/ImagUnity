@@ -24,8 +24,8 @@ class RevocationScenarioTest {
         bench = new Bench();
         a = bench.box(Box.Spec.of("box-a").route("IU_TO_B", "box-b"));
         b = bench.box(Box.Spec.of("box-b"));
-        bench.enroll(a);
-        bench.enroll(b, validityOfB);
+        bench.responsible.enroll(a);
+        bench.responsible.enroll(b, validityOfB);
         bench.pair(a, b, "box-b");
         bench.configure();
     }
@@ -60,7 +60,7 @@ class RevocationScenarioTest {
         start(Duration.ofDays(30));
         sendSuccessfully();
 
-        bench.revoke(b, "box volée (scénario)");
+        bench.responsible.revoke(b, "box volée (scénario)");
         awaitStatus(a, b.boxId(), "REVOKED");
         Studies.Study study = Studies.ct(1, 2);
 
@@ -82,7 +82,7 @@ class RevocationScenarioTest {
         start(Duration.ofDays(30));
         sendSuccessfully();
 
-        bench.revoke(a, "box compromise (scénario)");
+        bench.responsible.revoke(a, "box compromise (scénario)");
         awaitStatus(b, a.boxId(), "REVOKED");
         awaitStatus(a, a.boxId(), "REVOKED");
         bench.relay.awaitView(a, "REVOKED");
@@ -113,7 +113,7 @@ class RevocationScenarioTest {
         assertThat(b.pacs.study(study.uid())).isEmpty();
 
         // Le responsable renouvelle l'entrée ; l'opérateur relance.
-        bench.renew(b, Duration.ofDays(30));
+        bench.responsible.renew(b, Duration.ofDays(30));
         awaitStatus(a, b.boxId(), "ACTIVE");
         awaitStatus(b, b.boxId(), "ACTIVE");
         bench.relay.awaitView(b, "ACTIVE");

@@ -1,20 +1,12 @@
 package com.imagunity.scenarios;
 
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.EnrollmentRequest;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
-import com.imagunity.directory.Organization;
-import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,37 +37,26 @@ final class Bench implements AutoCloseable {
     static final String DICOMWEB_USER = "pacs";
     static final String DICOMWEB_PASSWORD = "dicomweb-scenario";
     static final String CONSOLE_HEADER = "X-ImagUnity-Console";
-    private static final String PUBLISHER_PASSWORD = "depot-scenario";
 
     final Path dir;
-    /** Clés du responsable : elles signent les entrées d'annuaire et la configuration centrale. */
-    private final HybridKeyPair organizationKeys = HybridKeyPair.generate();
-    final Organization organization = new Organization("chu-scenarios", organizationKeys);
-    private final Path organizationKey;
+    final Path organizationKey;
+    /** Responsable de l'organisation : il signe et publie dans l'annuaire. */
+    final Responsible responsible = new Responsible();
     final DirectoryServer directory;
     final RelayServer relay;
     private final Map<String, Box> boxes = new LinkedHashMap<>();
-    /** Dernière entrée publiée de chaque box. */
-    private final Map<UUID, SignedDocument> entries = new LinkedHashMap<>();
-    private final Map<UUID, Long> serials = new LinkedHashMap<>();
-    /** Numéro de la dernière configuration centrale publiée (croissant pour l'organisation). */
-    private long configurationSequence;
-
     Bench() {
         try {
             dir = Files.createTempDirectory("imagunity-scenario");
             organizationKey = dir.resolve("organisation.pub.json");
-            KeyFiles.writeOrganizationPublic(organizationKey, organization.id(), organization.publicKey());
+            responsible.writePublicKey(organizationKey);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        directory = new DirectoryServer(dir, organizationKey, organizationCode(), PUBLISHER_PASSWORD);
-        relay = new RelayServer(dir, organizationKey, organizationCode(), directory.url());
+        directory = new DirectoryServer(dir, organizationKey, responsible.code(), Responsible.PASSWORD);
+        responsible.publishTo(directory.url());
+        relay = new RelayServer(dir, organizationKey, responsible.code(), directory.url());
         relay.start();
-    }
-
-    String organizationCode() {
-        return organization.publicKey().shortCode();
     }
 
     // --- Box ---
@@ -88,41 +69,6 @@ final class Bench implements AutoCloseable {
         return box;
     }
 
-    /** Fait signer par le responsable, puis publie, l'entrée d'annuaire de la box (enrôlement ou réémission). */
-    void enroll(Box box) {
-        enroll(box, Duration.ofDays(30));
-    }
-
-    /** Comme {@link #enroll(Box)}, pour une entrée valable encore {@code remaining} à partir de maintenant. */
-    void enroll(Box box, Duration remaining) {
-        SignedDocument request = Waits.awaitValue(() -> {
-            SignedDocument r = SignedDocument.fromJson(box.get("/api/v1/directory/enrollment-request?name="
-                    + box.spec.name()).body());
-            // La demande porte l'adresse de la file de réception de la box sur le relais : attendre qu'elle y soit.
-            return EnrollmentRequest.verify(r).transport().isEmpty() ? null : r;
-        }, "demande d'enrôlement de " + box.spec.name() + " avec son adresse IU-T");
-        long serial = serials.merge(box.boxId(), 1L, Long::sum);
-        // Entrée valable depuis une minute : les horloges du banc n'ont pas à être exactement d'accord.
-        SignedDocument entry = organization.enroll(request, Instant.now().minusSeconds(60),
-                remaining.plusSeconds(60), serial);
-        publish(entry);
-        entries.put(box.boxId(), entry);
-    }
-
-    /** Renouvelle l'entrée de la box (mêmes clés et adresses, numéro suivant), valable encore {@code remaining}. */
-    void renew(Box box, Duration remaining) {
-        SignedDocument renewed = organization.renew(entries.get(box.boxId()), Instant.now(), remaining);
-        publish(renewed);
-        entries.put(box.boxId(), renewed);
-    }
-
-    /** Révoque la box dans l'annuaire (entrée de révocation signée par le responsable, numéro suivant). */
-    void revoke(Box box, String reason) {
-        SignedDocument revocation = organization.revoke(entries.get(box.boxId()), Instant.now(), reason);
-        publish(revocation);
-        entries.put(box.boxId(), revocation);
-    }
-
     /**
      * Fait signer par le responsable, puis publie, la configuration centrale de chaque box du banc, et attend que
      * chacune l'applique : son PACS comme seul nœud (source et destination), ses routes sortantes d'après sa
@@ -133,11 +79,7 @@ final class Bench implements AutoCloseable {
     void configure() {
         Map<Box, Long> published = new LinkedHashMap<>();
         for (Box box : boxes.values()) {
-            CentralConfiguration document = CentralConfiguration.draft(organization.id(),
-                    CentralConfiguration.Target.of(List.of(box.boxId())), ++configurationSequence, Instant.now(),
-                    "banc de scénarios", "configuration de " + box.spec.name(), null, null, dicom(box));
-            publish("/directory/v1/configurations", document.sign(organizationKeys));
-            published.put(box, configurationSequence);
+            published.put(box, responsible.configure(box, dicom(box)));
         }
         published.forEach((box, sequence) -> Waits.await(() -> box.configurationSequence() == sequence,
                 box.spec.name() + " applique sa configuration centrale n° " + sequence));
@@ -168,21 +110,6 @@ final class Bench implements AutoCloseable {
         Box box = boxes.get(name);
         return (box != null ? box.boxId() : UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)))
                 .toString();
-    }
-
-    private void publish(SignedDocument document) {
-        publish("/directory/v1/entries", document);
-    }
-
-    private void publish(String path, SignedDocument document) {
-        HttpResponse<String> response = Http.send(HttpRequest.newBuilder(directory.url().resolve(path))
-                .header("Authorization", Http.basic("responsable:" + PUBLISHER_PASSWORD))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(document.toJson())));
-        if (response.statusCode() / 100 != 2) {
-            throw new IllegalStateException("Publication refusée par l'annuaire : " + response.statusCode() + " "
-                    + response.body());
-        }
     }
 
     /**

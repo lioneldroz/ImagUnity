@@ -131,8 +131,8 @@ final class Box implements AutoCloseable {
                 "--imagunity.console.generated-password-file=" + dataDir.resolve("mot-de-passe-console.txt"),
                 // Annuaire et configuration centralisée
                 "--imagunity.directory.url=" + bench.directory.url(),
-                "--imagunity.directory.organization-key=" + bench.dir.resolve("organisation.pub.json"),
-                "--imagunity.directory.organization-code=" + bench.organizationCode(),
+                "--imagunity.directory.organization-key=" + bench.organizationKey,
+                "--imagunity.directory.organization-code=" + bench.responsible.code(),
                 "--imagunity.directory.identity-file=" + dataDir.resolve("identite-box.json"),
                 "--imagunity.directory.identity-passphrase=phrase-de-passe-scenario-" + spec.name(),
                 "--imagunity.directory.sync-interval=1s",

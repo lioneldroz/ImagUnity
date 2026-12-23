@@ -27,8 +27,8 @@ class FailureScenarioTest {
         bench = new Bench();
         a = bench.box(Box.Spec.of("box-a").route("IU_TO_B", "box-b"));
         b = bench.box(Box.Spec.of("box-b"));
-        bench.enroll(a);
-        bench.enroll(b);
+        bench.responsible.enroll(a);
+        bench.responsible.enroll(b);
         bench.pair(a, b, "box-b");
         bench.configure();
     }
