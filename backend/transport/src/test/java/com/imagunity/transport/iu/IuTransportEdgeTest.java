@@ -236,7 +236,7 @@ class IuTransportEdgeTest {
             TransportEvent.FileFailed failed = await(events, TransportEvent.FileFailed.class);
             assertThat(failed.fileId()).isEqualTo(fileId);
             assertThat(failed.reason()).as("cause sans message : son type").isEqualTo("IllegalStateException");
-            assertThat(a.store().outgoing(fileId)).isEmpty();
+            IuTransportTest.awaitForgotten(a.store(), fileId);
         }
     }
 

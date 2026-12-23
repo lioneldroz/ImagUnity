@@ -47,7 +47,7 @@ class IuStoreProgressTest {
     @Test
     void uploadedChunksAreNotedPerRelayWithoutRewritingTheState() throws Exception {
         store.save(new IuStore.Outgoing(1, 1, new UUID(0, 1), "x", copy(R1), false, Instant.EPOCH, true,
-                List.of(copy(R2))));
+                List.of(copy(R2)), null));
         byte[] state = Files.readAllBytes(dir.resolve("envois/1.json"));
         store.markUploaded(1, R1, 0);
         store.markUploaded(1, R2, 0);

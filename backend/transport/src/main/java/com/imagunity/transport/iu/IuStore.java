@@ -89,9 +89,11 @@ final class IuStore {
      * @param announced téléversé et décrit au destinataire ({@code FileSent} émis)
      * @param described description déjà envoyée (annonce anticipée : avant la fin du téléversement)
      * @param copies    copies des morceaux sur les autres relais (redondance)
+     * @param failure   motif de l'échec, gardé tant que l'orchestrateur ne l'a pas traité ; {@code null} sinon
      */
     record Outgoing(long fileId, long peerId, UUID boxId, String path, IuFileUploader.UploadState state,
-                    boolean announced, Instant createdAt, boolean described, List<IuFileUploader.UploadState> copies) {
+                    boolean announced, Instant createdAt, boolean described, List<IuFileUploader.UploadState> copies,
+                    String failure) {
 
         Outgoing {
             copies = copies == null ? List.of() : List.copyOf(copies);
@@ -99,7 +101,7 @@ final class IuStore {
 
         Outgoing(long fileId, long peerId, UUID boxId, String path, IuFileUploader.UploadState state,
                  boolean announced, Instant createdAt) {
-            this(fileId, peerId, boxId, path, state, announced, createdAt, announced, List.of());
+            this(fileId, peerId, boxId, path, state, announced, createdAt, announced, List.of(), null);
         }
 
         /** Toutes les copies : la principale d'abord. */
@@ -115,15 +117,26 @@ final class IuStore {
         /** Copies remplacées : la première devient la principale. */
         Outgoing withAll(List<IuFileUploader.UploadState> all) {
             return new Outgoing(fileId, peerId, boxId, path, all.isEmpty() ? null : all.getFirst(), announced,
-                    createdAt, described, all.isEmpty() ? List.of() : all.subList(1, all.size()));
+                    createdAt, described, all.isEmpty() ? List.of() : all.subList(1, all.size()), failure);
         }
 
         Outgoing describedNow() {
-            return new Outgoing(fileId, peerId, boxId, path, state, announced, createdAt, true, copies);
+            return new Outgoing(fileId, peerId, boxId, path, state, announced, createdAt, true, copies, failure);
         }
 
         Outgoing announcedNow() {
-            return new Outgoing(fileId, peerId, boxId, path, state, true, createdAt, true, copies);
+            return new Outgoing(fileId, peerId, boxId, path, state, true, createdAt, true, copies, failure);
+        }
+
+        /** Envoi abandonné, ses copies retirées des relais. */
+        Outgoing failedNow(String reason) {
+            return new Outgoing(fileId, peerId, boxId, path, null, announced, createdAt, described, List.of(),
+                    reason);
+        }
+
+        /** Rien à reprendre : envoyé, ou en échec. */
+        boolean ended() {
+            return announced || failure != null;
         }
     }
 

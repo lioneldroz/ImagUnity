@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class FileEvents {
 
     /** Dernière fin signalée d'un fichier, que l'orchestrateur n'a pas traitée. */
-    private record Unhandled(TransportEvent event, Instant since) {
+    private record Unhandled(TransportEvent event, Runnable onHandled, Instant since) {
     }
 
     private final Listeners listeners;
@@ -26,7 +26,12 @@ final class FileEvents {
     }
 
     void emit(long fileId, TransportEvent event) {
-        emit(fileId, new Unhandled(event, clock.instant()));
+        emit(fileId, event, () -> { });
+    }
+
+    /** @param onHandled appelé une fois l'événement traité par tous les écouteurs */
+    void emit(long fileId, TransportEvent event, Runnable onHandled) {
+        emit(fileId, new Unhandled(event, onHandled, clock.instant()));
     }
 
     private void emit(long fileId, Unhandled signalled) {
@@ -34,6 +39,8 @@ final class FileEvents {
         listeners.emit(signalled.event()).whenComplete((done, failure) -> {
             if (failure != null) {
                 unhandled.putIfAbsent(fileId, signalled);
+            } else {
+                signalled.onHandled().run();
             }
         });
     }

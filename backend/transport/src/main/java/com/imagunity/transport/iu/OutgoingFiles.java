@@ -98,24 +98,35 @@ final class OutgoingFiles {
     /** Reprend les envois interrompus par l'arrêt de la box. */
     void resume() {
         for (IuStore.Outgoing outgoing : store.outgoing()) {
-            if (!outgoing.announced()) {
+            if (!outgoing.ended()) {
                 launchUpload(outgoing);
             }
         }
     }
 
-    /** Signale de nouveau les fichiers envoyés ; rend leur nombre. */
+    /** Signale de nouveau les fichiers envoyés et les échecs non traités par l'orchestrateur ; rend leur nombre. */
     int catchUp() {
-        List<IuStore.Outgoing> sent = store.outgoing().stream().filter(IuStore.Outgoing::announced).toList();
-        sent.forEach(outgoing -> events.emit(outgoing.fileId(),
-                new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId())));
-        return sent.size();
+        List<IuStore.Outgoing> ended = store.outgoing().stream().filter(IuStore.Outgoing::ended).toList();
+        for (IuStore.Outgoing outgoing : ended) {
+            if (outgoing.failure() != null) {
+                signalFailure(outgoing.fileId(), outgoing.failure());
+            } else {
+                events.emit(outgoing.fileId(),
+                        new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
+            }
+        }
+        return ended.size();
+    }
+
+    /** Signale un envoi en échec ; il est oublié une fois l'échec traité. */
+    private void signalFailure(long fileId, String reason) {
+        events.emit(fileId, new TransportEvent.FileFailed(fileId, reason), () -> store.deleteOutgoing(fileId));
     }
 
     /** Oublie les envois terminés commencés avant {@code limit}. */
     void forgetBefore(Instant limit) {
         for (IuStore.Outgoing outgoing : store.outgoing()) {
-            if (outgoing.announced() && outgoing.createdAt().isBefore(limit)
+            if (outgoing.ended() && outgoing.createdAt().isBefore(limit)
                     && !transfers.running(outgoing.fileId())) {
                 store.deleteOutgoing(outgoing.fileId());
             }
@@ -192,8 +203,14 @@ final class OutgoingFiles {
             LOG.log(Level.WARNING, "Envoi IU-T {0} en échec : {1}", outgoing.fileId(), e.getMessage());
             IuStore.Outgoing failed = store.outgoing(outgoing.fileId()).orElse(outgoing);
             failed.all().forEach(this::deleteCopy);
-            store.deleteOutgoing(outgoing.fileId());
-            events.emit(outgoing.fileId(), new TransportEvent.FileFailed(outgoing.fileId(), Retry.reason(e)));
+            String reason = Retry.reason(e);
+            try {
+                store.save(failed.failedNow(reason));
+            } catch (RuntimeException disk) { // disque plein : l'échec est signalé quand même
+                LOG.log(Level.WARNING, "Échec de l''envoi IU-T {0} non enregistré : {1}", outgoing.fileId(),
+                        disk.getMessage());
+            }
+            signalFailure(outgoing.fileId(), reason);
         }
     }
 

@@ -563,16 +563,9 @@ class IuTransportTest {
     void anUnreachableRelayIsRetriedAndAFailedSendIsReported() throws Exception {
         Box b = b(true);
         // Relais injoignable : la file n'est pas créée, la relève est réessayée en arrière-plan sans bloquer.
-        IuTransport offline = new IuTransport(new IuTransport.Settings(URI.create("http://127.0.0.1:1"),
-                dir.resolve("hors-ligne"), Duration.ofHours(1), 1, Duration.ofDays(8)), RelayHarness.A,
-                RelayHarness.A_KEYS, RelayHarness.A_KEM, directory, http, Clock.systemUTC(),
-                new Retry(Duration.ZERO, Duration.ofMillis(10), d -> Thread.sleep(5)));
-        opened.add(offline);
+        IuTransport offline = offline();
         List<TransportEvent> events = new CopyOnWriteArrayList<>();
         offline.addListener(events::add);
-        offline.addListener(e -> {
-            throw new IllegalStateException("écouteur en panne");
-        });
         String reserved = offline.contactAddress();
         assertThat(reserved).as("adresse réservée, stable").startsWith("http://127.0.0.1:1/iu/v1/queues/")
                 .isEqualTo(offline.contactAddress());
@@ -580,18 +573,65 @@ class IuTransportTest {
         Thread.sleep(100);
 
         // L'envoi d'un fichier échoue (relais injoignable) : FileFailed, état oublié.
+        long fileId = sendWhileOffline(offline);
+        Box failed = new Box(offline, events);
+        assertThat(failed.await(TransportEvent.FileFailed.class).fileId()).isEqualTo(fileId);
+        awaitForgotten(offline.store(), fileId);
+        offline.close();
+        b.transport().close();
+    }
+
+    @Test
+    void aFailedSendIsSignalledAgainAfterARestartUntilItIsHandled() throws Exception {
+        b(true);
+        IuTransport stopped = offline();
+        List<TransportEvent> events = new CopyOnWriteArrayList<>();
+        stopped.addListener(events::add);
+        stopped.addListener(event -> { // la box s'arrête avant que l'orchestrateur ait traité l'échec
+            throw new IllegalStateException("base fermée");
+        });
+        long fileId = sendWhileOffline(stopped);
+        TransportEvent.FileFailed failure = new Box(stopped, events).await(TransportEvent.FileFailed.class);
+        stopped.close();
+
+        IuTransport restarted = offline();
+        List<TransportEvent> replayed = new CopyOnWriteArrayList<>();
+        restarted.addListener(replayed::add);
+        restarted.start();
+        restarted.catchUp();
+        restarted.catchUp();
+        Thread.sleep(200);
+
+        assertThat(replayed).as("une fois, sans nouvel envoi")
+                .containsExactly(new TransportEvent.FileFailed(fileId, failure.reason()));
+        assertThat(restarted.store().outgoing(fileId)).as("oublié une fois traité").isEmpty();
+    }
+
+    /** Box A dont le relais est injoignable ; un deuxième appel la redémarre sur le même état. */
+    private IuTransport offline() {
+        IuTransport offline = new IuTransport(new IuTransport.Settings(URI.create("http://127.0.0.1:1"),
+                dir.resolve("hors-ligne"), Duration.ofHours(1), 1, Duration.ofDays(8)), RelayHarness.A,
+                RelayHarness.A_KEYS, RelayHarness.A_KEM, directory, http, Clock.systemUTC(),
+                new Retry(Duration.ZERO, Duration.ofMillis(10), d -> Thread.sleep(5)));
+        opened.add(offline);
+        return offline;
+    }
+
+    /** L'état d'un envoi en échec est oublié juste après le traitement de l'événement. */
+    static void awaitForgotten(IuStore store, long fileId) throws InterruptedException {
+        for (int i = 0; i < 250 && store.outgoing(fileId).isPresent(); i++) {
+            Thread.sleep(20);
+        }
+        assertThat(store.outgoing(fileId)).isEmpty();
+    }
+
+    private long sendWhileOffline(IuTransport offline) throws Exception {
         entries.put(RelayHarness.A, new IuDirectory.Partner(RelayHarness.A, "Site A", true,
                 RelayHarness.A_KEYS.publicKey(), RelayHarness.A_KEM.publicKey(), RelayHarness.relayUrl
                 + "/iu/v1/queues/" + "a".repeat(43)));
         offline.store().addContact(RelayHarness.B, new boolean[1]);
         long peer = offline.store().contactOf(RelayHarness.B).orElseThrow().peerId();
-        Path packet = randomFile(dir.resolve("envoi/paquet-3.tar.zst.iu1"), 1000);
-        long fileId = offline.sendFile(new PeerId(peer), packet);
-        Box failed = new Box(offline, events);
-        assertThat(failed.await(TransportEvent.FileFailed.class).fileId()).isEqualTo(fileId);
-        assertThat(offline.store().outgoing(fileId)).isEmpty();
-        offline.close();
-        b.transport().close();
+        return offline.sendFile(new PeerId(peer), randomFile(dir.resolve("envoi/paquet-3.tar.zst.iu1"), 1000));
     }
 
     private static SignedMessage text(String body) {
