@@ -1,5 +1,6 @@
 package com.imagunity.configuration;
 
+import com.imagunity.configuration.KnownDocuments.Verified;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.DirectoryException;
@@ -16,12 +17,11 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,20 +44,11 @@ import org.slf4j.LoggerFactory;
 public final class CentralRules implements CentralConfigurationStatus {
 
     private static final Logger LOG = LoggerFactory.getLogger(CentralRules.class);
-    /**
-     * Documents vérifiés gardés en mémoire : quand la box n'est plus visée par le document appliqué, elle se replie
-     * sur le plus récent de ceux qu'elle a déjà vus et qui la visent encore, et un service d'annuaire compromis ne
-     * peut pas lui en faire appliquer un plus ancien en cachant les autres.
-     */
-    static final int REMEMBERED = 32;
-
     /** Version appliquée. */
     record Applied(CentralConfiguration configuration, PriorityRules priority, DicomRouting dicom, Instant appliedAt) {
     }
 
     private final UUID boxId;
-    private final String organization;
-    private final HybridPublicKey organizationKey;
     private final ConfigurationFile file;
     private final Clock clock;
     private volatile Applied applied;
@@ -71,10 +62,7 @@ public final class CentralRules implements CentralConfigurationStatus {
      */
     private String unverifiedDocument;
     private Instant storedAt;
-    /** Documents vérifiés déjà vus, par numéro. */
-    private final java.util.TreeMap<Long, Candidate> seen = new java.util.TreeMap<>();
-    /** Documents écartés déjà signalés au journal, parmi ceux de la dernière lecture. */
-    private final Set<SignedDocument> discarded = new HashSet<>();
+    private final KnownDocuments known;
     private volatile long refused;
     private volatile String refusal;
     private volatile Instant checkedAt;
@@ -104,10 +92,9 @@ public final class CentralRules implements CentralConfigurationStatus {
                  Supplier<Optional<List<String>>> groups, DurableFiles.Flusher flusher) {
         this.groups = groups;
         this.boxId = boxId;
-        this.organization = organization;
-        this.organizationKey = organizationKey;
         this.file = new ConfigurationFile(file, flusher);
         this.clock = clock;
+        this.known = new KnownDocuments(organization, organizationKey, clock);
         this.reports = new ConfigurationReports(boxId, clock);
     }
 
@@ -120,21 +107,14 @@ public final class CentralRules implements CentralConfigurationStatus {
             }
             floor = stored.floor();
             storedAt = stored.appliedAt();
-            for (String json : stored.seen()) {
-                try {
-                    verified(SignedDocument.fromJson(json)).ifPresent(this::remember);
-                } catch (RuntimeException e) {
-                    LOG.warn("Document de configuration gardé illisible : écarté ({})", e.getMessage());
-                }
-            }
+            known.restore(stored.seen());
             if (stored.document() == null) {
                 return;
             }
             CentralConfiguration configuration;
             ConfigurationCompiler.Compiled rules;
             try {
-                configuration = CentralConfiguration.verify(SignedDocument.fromJson(stored.document()), organization,
-                        organizationKey, clock);
+                configuration = known.verify(SignedDocument.fromJson(stored.document())).configuration();
                 rules = ConfigurationCompiler.compile(configuration);
             } catch (RuntimeException e) {
                 unverifiedDocument = stored.document();
@@ -161,13 +141,13 @@ public final class CentralRules implements CentralConfigurationStatus {
     public synchronized boolean synchronize(List<SignedDocument> documents) {
         checkedAt = clock.instant();
         error = null;
-        Optional<List<String>> known = groups.get();
-        List<String> boxGroups = known.orElse(List.of());
+        Optional<List<String>> knownGroups = groups.get();
+        List<String> boxGroups = knownGroups.orElse(List.of());
         Applied current0 = applied;
         boolean dropped = false;
         // Groupes inconnus (entrée indisponible un instant) : la configuration appliquée reste. L'abandonner fermerait
         // l'entrée DICOM jusqu'au retour de l'entrée.
-        if (known.isPresent() && current0 != null && !current0.configuration().target().includes(boxId, boxGroups)) {
+        if (knownGroups.isPresent() && current0 != null && !current0.configuration().target().includes(boxId, boxGroups)) {
             // Box retirée du groupe visé (entrée réémise et signée par le responsable) : le document le plus récent
             // qui la vise encore s'applique, sinon aucun : entrée DICOM fermée.
             LOG.info("Configuration centrale n° {} : cette box n'est plus visée (groupes {})",
@@ -179,27 +159,23 @@ public final class CentralRules implements CentralConfigurationStatus {
         // Box sans configuration : un document publié qu'elle n'a jamais vu ne compte que s'il est plus récent que tout
         // ce qu'elle a déjà appliqué. L'annuaire ne peut pas ressortir un ancien document pour l'imposer.
         boolean onlyNewer = applied == null && !dropped && unverifiedDocument == null;
-        List<Candidate> published = documents.stream().map(this::verified).flatMap(Optional::stream)
-                .filter(c -> !onlyNewer || c.configuration().sequence() > floor
-                        || seen.containsKey(c.configuration().sequence())).toList();
-        discarded.retainAll(new HashSet<>(documents));
+        List<Verified> published = known.verified(documents).stream()
+                .filter(d -> !onlyNewer || d.sequence() > floor || known.contains(d)).toList();
         boolean learned = false;
-        for (Candidate candidate : published) {
-            learned |= remember(candidate);
+        for (Verified document : published) {
+            learned |= known.add(document);
         }
         // Les documents déjà vus comptent aussi : l'annuaire ne choisit pas en les cachant, et une box remise dans un
         // groupe reprend le plus récent qui la vise, même déjà appliqué.
-        java.util.Map<Long, Candidate> pool = new java.util.HashMap<>(seen);
-        published.forEach(c -> pool.putIfAbsent(c.configuration().sequence(), c));
         // Jamais plus ancien que le document en vigueur, ni que celui enregistré mais non revérifié au démarrage (son
         // propre numéro reste admis).
         long current = applied != null ? applied.configuration().sequence()
                 : unverifiedDocument != null ? floor - 1 : 0;
-        List<Candidate> candidates = pool.values().stream()
-                .filter(c -> c.configuration().target().includes(boxId, boxGroups))
-                .filter(c -> c.configuration().sequence() > current)
-                .sorted(Comparator.comparingLong((Candidate c) -> c.configuration().sequence()).reversed()).toList();
-        for (Candidate found : candidates) {
+        List<Verified> candidates = Stream.concat(known.all().stream(), published.stream())
+                .filter(d -> d.configuration().target().includes(boxId, boxGroups))
+                .filter(d -> d.sequence() > current)
+                .sorted(Comparator.comparingLong(Verified::sequence).reversed()).toList();
+        for (Verified found : candidates) {
             CentralConfiguration candidate = found.configuration();
             ConfigurationCompiler.Compiled rules;
             try {
@@ -247,39 +223,11 @@ public final class CentralRules implements CentralConfigurationStatus {
         error = reason;
     }
 
-    private record Candidate(SignedDocument document, CentralConfiguration configuration) {
-    }
-
-    private Optional<Candidate> verified(SignedDocument document) {
-        try {
-            return Optional.of(new Candidate(document, CentralConfiguration.verify(document, organization,
-                    organizationKey, clock)));
-        } catch (DirectoryException e) {
-            if (discarded.add(document)) {
-                LOG.warn("Document de configuration écarté : {}", e.getMessage());
-            }
-            return Optional.empty();
-        }
-    }
-
-    /** Retient un document vérifié ; @return vrai s'il est nouveau et gardé */
-    private boolean remember(Candidate candidate) {
-        long sequence = candidate.configuration().sequence();
-        if (seen.containsKey(sequence) || seen.size() >= REMEMBERED && sequence < seen.firstKey()) {
-            return false;
-        }
-        seen.put(sequence, candidate);
-        while (seen.size() > REMEMBERED) {
-            seen.pollFirstEntry();
-        }
-        return true;
-    }
-
     private void save(Instant at) {
         storedAt = at;
         try {
             file.write(new ConfigurationFile.State(appliedDocument != null ? appliedDocument : unverifiedDocument, at,
-                    floor, seen.values().stream().map(c -> c.document().toJson()).toList()));
+                    floor, known.toJson()));
         } catch (IOException e) {
             LOG.warn("Configuration centrale non enregistrée ({}) : elle sera relue à la prochaine lecture de "
                     + "l'annuaire après un redémarrage", e.getMessage());

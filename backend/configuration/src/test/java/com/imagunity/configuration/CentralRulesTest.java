@@ -301,7 +301,7 @@ class CentralRulesTest {
     void onlyTheMostRecentDocumentsAreRemembered() throws Exception {
         CentralRules rules = rules();
         List<SignedDocument> documents = new java.util.ArrayList<>();
-        for (int i = 1; i <= CentralRules.REMEMBERED + 3; i++) {
+        for (int i = 1; i <= KnownDocuments.REMEMBERED + 3; i++) {
             documents.add(document(i, CentralConfiguration.Target.of(List.of(UUID.randomUUID())), "Modality",
                     false));
         }
@@ -309,7 +309,7 @@ class CentralRulesTest {
         assertThat(rules.synchronize(documents.subList(0, 2))).as("trop anciens pour être gardés").isFalse();
         tools.jackson.databind.JsonNode stored = tools.jackson.databind.json.JsonMapper.builder().build()
                 .readTree(java.nio.file.Files.readString(dir.resolve("configuration-centrale.json")));
-        assertThat(stored.get("seen")).hasSize(CentralRules.REMEMBERED);
+        assertThat(stored.get("seen")).hasSize(KnownDocuments.REMEMBERED);
         java.nio.file.Files.writeString(dir.resolve("configuration-centrale.json"),
                 "{\"floor\":0,\"seen\":[\"illisible\"]}");
         CentralRules reloaded = rules();
@@ -437,7 +437,7 @@ class CentralRulesTest {
         SignedDocument forged = new Organization("chu-exemple", HybridKeyPair.generate()).signConfiguration(
                 CentralConfiguration.draft("chu-exemple", CentralConfiguration.Target.everyone(), 8, clock.instant(),
                         null, null, new CentralConfiguration.Priority(null, List.of()), null));
-        Logger logger = (Logger) LoggerFactory.getLogger(CentralRules.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(KnownDocuments.class);
         ListAppender<ILoggingEvent> log = new ListAppender<>();
         log.start();
         logger.addAppender(log);
