@@ -499,8 +499,8 @@ class ReceiveOrchestratorTest {
         Files.copy(parts.getFirst().file(), inboxFile);
         inbound.saveFile(new InboundFile(7, "box-a", a.parts().getFirst().fileName(), parts.getFirst().size(),
                 InboundFile.State.DOWNLOADED, inboxFile, clock.instant()));
-        inbound.saveTransfer(new InboundTransfer(a.transferId(), "box-a", a.packageGroupId(), STUDY, 1,
-                messages.encode(a), InboundTransfer.State.ANNOUNCED, null, clock.instant(), clock.instant()));
+        inbound.saveTransfer(InboundTransfer.announced(a.transferId(), "box-a", a.packageGroupId(), STUDY, 1,
+                messages.encode(a), clock.instant(), clock.instant()));
 
         orchestrator.recover();
 
@@ -605,8 +605,8 @@ class ReceiveOrchestratorTest {
             List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
             download(offer(parts.getFirst()), parts.getFirst());
             TransferAnnouncement a = announcement(parts);
-            inbound.saveTransfer(new InboundTransfer(a.transferId(), "box-a", a.packageGroupId(), STUDY, 1,
-                    messages.encode(a), InboundTransfer.State.ANNOUNCED, null, clock.instant(), clock.instant()));
+            inbound.saveTransfer(InboundTransfer.announced(a.transferId(), "box-a", a.packageGroupId(), STUDY, 1,
+                    messages.encode(a), clock.instant(), clock.instant()));
         }
         transport.failOnDisk = true;
         transport.failSendMessage = true;
@@ -628,8 +628,8 @@ class ReceiveOrchestratorTest {
         List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
         download(offer(parts.getFirst()), parts.getFirst());
         TransferAnnouncement a = announcement(parts);
-        inbound.saveTransfer(new InboundTransfer(a.transferId(), "box-disparue", a.packageGroupId(), STUDY, 1,
-                messages.encode(a), InboundTransfer.State.ANNOUNCED, null, clock.instant(), clock.instant())
+        inbound.saveTransfer(InboundTransfer.announced(a.transferId(), "box-disparue", a.packageGroupId(), STUDY, 1,
+                messages.encode(a), clock.instant(), clock.instant())
                 .failed("x", clock.instant()));
 
         orchestrator.recover();
@@ -788,14 +788,14 @@ class ReceiveOrchestratorTest {
     @Test
     void anUnreadableAnnouncementDoesNotStopTheRecoveryOfTheOthers() throws IOException {
         List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
-        inbound.saveTransfer(new InboundTransfer(UUID.randomUUID(), "box-a", "abîmé", STUDY, 1, "illisible",
-                InboundTransfer.State.ANNOUNCED, null, clock.instant().minusSeconds(9), clock.instant()));
-        inbound.saveTransfer(new InboundTransfer(UUID.randomUUID(), "box-a", "abîmé-2", STUDY, 1, "illisible",
-                InboundTransfer.State.FAILED, "PACS injoignable", clock.instant().minusSeconds(9), clock.instant()));
+        inbound.saveTransfer(InboundTransfer.announced(UUID.randomUUID(), "box-a", "abîmé", STUDY, 1, "illisible",
+                clock.instant().minusSeconds(9), clock.instant()));
+        inbound.saveTransfer(InboundTransfer.announced(UUID.randomUUID(), "box-a", "abîmé-2", STUDY, 1, "illisible",
+                clock.instant().minusSeconds(9), clock.instant()).failed("PACS injoignable", clock.instant()));
         download(offer(parts.getFirst()), parts.getFirst());
         TransferAnnouncement a = announcement(parts);
-        inbound.saveTransfer(new InboundTransfer(a.transferId(), "box-a", a.packageGroupId(), STUDY, 1,
-                messages.store(a), InboundTransfer.State.ANNOUNCED, null, clock.instant(), clock.instant()));
+        inbound.saveTransfer(InboundTransfer.announced(a.transferId(), "box-a", a.packageGroupId(), STUDY, 1,
+                messages.store(a), clock.instant(), clock.instant()));
 
         orchestrator.recover();
 

@@ -104,8 +104,8 @@ class TransferControllerTest {
         transfer("2.25.1", TransferState.ANNOUNCED, now.minus(Duration.ofHours(1)));
         transfer("2.25.2", TransferState.ANNOUNCED, now.minus(Duration.ofMinutes(5)));
         transfer("2.25.3", TransferState.FAILED, now);
-        inbound.saveTransfer(new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.9", 1, "{}",
-                InboundTransfer.State.RESTORED, null, now, now, 4, true));
+        inbound.saveTransfer(InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.9", 1, "{}", now, now)
+                .partRestored(1, 4, 4, now).restored(4, now).acknowledged(now));
         peers.save(new Peer("box-b", 5, "box-b", now));
 
         TransferViews.Overview overview = controller.overview();
@@ -203,8 +203,8 @@ class TransferControllerTest {
 
     @Test
     void listsInboundTransfers() {
-        InboundTransfer t = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.9", 2, "{}",
-                InboundTransfer.State.FAILED, "PACS injoignable", now, now);
+        InboundTransfer t = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.9", 2, "{}", now, now)
+                .failed("PACS injoignable", now);
         inbound.saveTransfer(t);
 
         assertThat(controller.inboundTransfers(50)).singleElement().satisfies(v -> {

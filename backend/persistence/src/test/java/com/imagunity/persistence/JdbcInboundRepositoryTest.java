@@ -17,8 +17,8 @@ class JdbcInboundRepositoryTest {
     private final Instant t0 = Instant.parse("2026-11-11T12:00:00Z");
 
     private InboundTransfer announced(String peer, String group) {
-        return new InboundTransfer(UUID.randomUUID(), peer, group, "2.25.1", 2, "{\"type\":\"x\"}",
-                InboundTransfer.State.ANNOUNCED, null, t0, t0);
+        return InboundTransfer.announced(UUID.randomUUID(), peer, group, "2.25.1", 2, "{\"type\":\"x\"}",
+                t0, t0);
     }
 
     @Test

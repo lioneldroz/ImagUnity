@@ -91,8 +91,8 @@ class NotifyingRepositoriesTest {
     void inboundTransferChangesArePublished() {
         MemoryRepositories.Inbound inbound = new MemoryRepositories.Inbound();
         NotifyingInboundRepository notifying = new NotifyingInboundRepository(inbound, events);
-        InboundTransfer transfer = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 1, "{}",
-                InboundTransfer.State.ANNOUNCED, null, now, now);
+        InboundTransfer transfer = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.1", 1, "{}",
+                now, now);
         InboundFile file = new InboundFile(3, "box-a", "g-1-of-1.tar.zst", 1, InboundFile.State.DOWNLOADING, null, now);
 
         notifying.saveTransfer(transfer);

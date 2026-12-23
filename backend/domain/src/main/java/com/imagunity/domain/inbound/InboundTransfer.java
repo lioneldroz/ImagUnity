@@ -2,6 +2,7 @@ package com.imagunity.domain.inbound;
 
 import com.imagunity.domain.transfer.FailureReason;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -51,23 +52,15 @@ public record InboundTransfer(UUID transferId, String peerName, String packageGr
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(createdAt, "createdAt");
         Objects.requireNonNull(updatedAt, "updatedAt");
-        restoredParts = restoredParts == null ? List.of() : List.copyOf(restoredParts);
+        restoredParts = List.copyOf(restoredParts);
     }
 
-    /** Transfert sans paquet restitué au fil de l'eau (enregistrement antérieur). */
-    public InboundTransfer(UUID transferId, String peerName, String packageGroupId, String studyInstanceUid,
-                           int partCount, String announcement, State state, String errorMessage, Instant createdAt,
-                           Instant updatedAt, int restoredInstances, boolean ackSent) {
-        this(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement, state, errorMessage,
-                createdAt, updatedAt, restoredInstances, ackSent, List.of(), -1);
-    }
-
-    /** Transfert sans instance restituée ni accusé envoyé (annonce reçue). */
-    public InboundTransfer(UUID transferId, String peerName, String packageGroupId, String studyInstanceUid,
-                           int partCount, String announcement, State state, String errorMessage, Instant createdAt,
-                           Instant updatedAt) {
-        this(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement, state, errorMessage,
-                createdAt, updatedAt, 0, false);
+    /** Transfert dont l'annonce vient d'arriver : rien n'est encore restitué. */
+    public static InboundTransfer announced(UUID transferId, String peerName, String packageGroupId,
+                                            String studyInstanceUid, int partCount, String announcement,
+                                            Instant createdAt, Instant now) {
+        return new InboundTransfer(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement,
+                State.ANNOUNCED, null, createdAt, now, 0, false, List.of(), -1);
     }
 
     /** Nouvelle annonce des mêmes paquets, reçue en cours de réception : les paquets restitués restent acquis. */
@@ -106,7 +99,7 @@ public record InboundTransfer(UUID transferId, String peerName, String packageGr
         if (restoredParts.contains(index)) {
             throw new IllegalStateException("Paquet " + index + " déjà restitué");
         }
-        List<Integer> parts = new java.util.ArrayList<>(restoredParts);
+        List<Integer> parts = new ArrayList<>(restoredParts);
         parts.add(index);
         return new InboundTransfer(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement,
                 state, errorMessage, createdAt, now, restoredInstances + instances, ackSent, parts, expected);

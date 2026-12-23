@@ -32,8 +32,8 @@ class InboundTest {
 
     @Test
     void transferEndsRestoredOrFailed() {
-        InboundTransfer announced = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 1, "{}",
-                InboundTransfer.State.ANNOUNCED, null, t0, t0);
+        InboundTransfer announced = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.1", 1, "{}",
+                t0, t0);
 
         InboundTransfer failed = announced.failed("empreinte différente", t1);
         InboundTransfer restored = announced.restored(4, t1);
@@ -49,8 +49,8 @@ class InboundTest {
 
     @Test
     void ackIsAwaitedOnceTheTransferEnds() {
-        InboundTransfer announced = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 1, "{}",
-                InboundTransfer.State.ANNOUNCED, null, t0, t0);
+        InboundTransfer announced = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.1", 1, "{}",
+                t0, t0);
         InboundTransfer restored = announced.restored(2, t1);
         InboundTransfer failed = announced.failed("x", t1);
 
@@ -69,15 +69,22 @@ class InboundTest {
     @Test
     void requiredFields() {
         UUID id = UUID.randomUUID();
-        var s = InboundTransfer.State.ANNOUNCED;
-        assertThatThrownBy(() -> new InboundTransfer(null, "p", "g", "1", 1, "{}", s, null, t0, t0)).hasMessage("transferId");
-        assertThatThrownBy(() -> new InboundTransfer(id, null, "g", "1", 1, "{}", s, null, t0, t0)).hasMessage("peerName");
-        assertThatThrownBy(() -> new InboundTransfer(id, "p", null, "1", 1, "{}", s, null, t0, t0)).hasMessage("packageGroupId");
-        assertThatThrownBy(() -> new InboundTransfer(id, "p", "g", null, 1, "{}", s, null, t0, t0)).hasMessage("studyInstanceUid");
-        assertThatThrownBy(() -> new InboundTransfer(id, "p", "g", "1", 1, null, s, null, t0, t0)).hasMessage("announcement");
-        assertThatThrownBy(() -> new InboundTransfer(id, "p", "g", "1", 1, "{}", null, null, t0, t0)).hasMessage("state");
-        assertThatThrownBy(() -> new InboundTransfer(id, "p", "g", "1", 1, "{}", s, null, null, t0)).hasMessage("createdAt");
-        assertThatThrownBy(() -> new InboundTransfer(id, "p", "g", "1", 1, "{}", s, null, t0, null)).hasMessage("updatedAt");
+        assertThatThrownBy(() -> InboundTransfer.announced(null, "p", "g", "1", 1, "{}", t0, t0))
+                .hasMessage("transferId");
+        assertThatThrownBy(() -> InboundTransfer.announced(id, null, "g", "1", 1, "{}", t0, t0))
+                .hasMessage("peerName");
+        assertThatThrownBy(() -> InboundTransfer.announced(id, "p", null, "1", 1, "{}", t0, t0))
+                .hasMessage("packageGroupId");
+        assertThatThrownBy(() -> InboundTransfer.announced(id, "p", "g", null, 1, "{}", t0, t0))
+                .hasMessage("studyInstanceUid");
+        assertThatThrownBy(() -> InboundTransfer.announced(id, "p", "g", "1", 1, null, t0, t0))
+                .hasMessage("announcement");
+        assertThatThrownBy(() -> new InboundTransfer(id, "p", "g", "1", 1, "{}", null, null, t0, t0, 0, false,
+                List.of(), -1)).hasMessage("state");
+        assertThatThrownBy(() -> InboundTransfer.announced(id, "p", "g", "1", 1, "{}", null, t0))
+                .hasMessage("createdAt");
+        assertThatThrownBy(() -> InboundTransfer.announced(id, "p", "g", "1", 1, "{}", t0, null))
+                .hasMessage("updatedAt");
         var d = InboundFile.State.DOWNLOADING;
         assertThatThrownBy(() -> new InboundFile(1, null, "f", 1, d, null, t0)).hasMessage("peerName");
         assertThatThrownBy(() -> new InboundFile(1, "p", null, 1, d, null, t0)).hasMessage("fileName");
@@ -94,8 +101,8 @@ class InboundTest {
 
     @Test
     void aNewAnnouncementKeepsTheRestoredParts() {
-        InboundTransfer announced = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "première",
-                InboundTransfer.State.ANNOUNCED, null, t0, t0);
+        InboundTransfer announced = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "première",
+                t0, t0);
         assertThat(announced.partiallyRestored()).isFalse();
         InboundTransfer progressed = announced.partRestored(2, 3, 5, t1);
         assertThat(progressed.partiallyRestored()).isTrue();
@@ -113,8 +120,8 @@ class InboundTest {
 
     @Test
     void longFailureReasonsAreCut() {
-        InboundTransfer announced = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 1, "{}",
-                InboundTransfer.State.ANNOUNCED, null, t0, t0);
+        InboundTransfer announced = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.1", 1, "{}",
+                t0, t0);
 
         assertThat(announced.failed("x".repeat(3000), t1).errorMessage()).hasSize(1001).endsWith("…");
         assertThat(announced.failed(null, t1).errorMessage()).isNull();
@@ -122,8 +129,8 @@ class InboundTest {
 
     @Test
     void anEndedTransferNoLongerChanges() {
-        InboundTransfer announced = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "{}",
-                InboundTransfer.State.ANNOUNCED, null, t0, t0);
+        InboundTransfer announced = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "{}",
+                t0, t0);
         for (InboundTransfer ended : List.of(announced.restored(2, t1), announced.failed("x", t1))) {
             assertThatThrownBy(() -> ended.failed("y", t1)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> ended.restored(2, t1)).isInstanceOf(IllegalStateException.class);
@@ -136,8 +143,8 @@ class InboundTest {
 
     @Test
     void aPacketCountsOnlyOnce() {
-        InboundTransfer progressed = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "{}",
-                InboundTransfer.State.ANNOUNCED, null, t0, t0).partRestored(1, 3, 6, t1);
+        InboundTransfer progressed = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "{}",
+                t0, t0).partRestored(1, 3, 6, t1);
 
         assertThatThrownBy(() -> progressed.partRestored(1, 3, 6, t1)).isInstanceOf(IllegalStateException.class);
         assertThat(progressed.partRestored(2, 3, 6, t1).restoredInstances()).isEqualTo(6);

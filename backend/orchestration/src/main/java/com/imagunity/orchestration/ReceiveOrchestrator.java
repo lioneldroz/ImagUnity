@@ -183,9 +183,8 @@ public final class ReceiveOrchestrator {
             createdAt = known.createdAt();
             LOG.log(Level.INFO, "Transfert {0} relancé par {1}", a.transferId(), peer.get().name());
         }
-        inbound.saveTransfer(new InboundTransfer(a.transferId(), peer.get().name(), a.packageGroupId(),
-                a.studyInstanceUid(), a.parts().size(), messages.store(a), InboundTransfer.State.ANNOUNCED, null,
-                createdAt, clock.instant()));
+        inbound.saveTransfer(InboundTransfer.announced(a.transferId(), peer.get().name(), a.packageGroupId(),
+                a.studyInstanceUid(), a.parts().size(), messages.store(a), createdAt, clock.instant()));
         LOG.log(Level.INFO, "Transfert {0} annoncé par {1} ({2} paquet(s))", a.transferId(), peer.get().name(),
                 a.parts().size());
         tryComplete(peer.get().name(), a.packageGroupId());
