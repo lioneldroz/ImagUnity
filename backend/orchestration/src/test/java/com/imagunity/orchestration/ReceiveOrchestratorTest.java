@@ -1176,7 +1176,7 @@ class ReceiveOrchestratorTest {
         long fileId = offer(parts.getFirst());
         download(fileId, parts.getFirst());
 
-        after(Duration.ofDays(9));
+        after(Duration.ofDays(30));
         assertThat(transport.downloads.get(fileId)).as("pas encore annoncé").exists();
 
         stopPacs();
@@ -1194,6 +1194,39 @@ class ReceiveOrchestratorTest {
 
         startPacs();
         after(Duration.ofSeconds(5));
+
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
+    }
+
+    @Test
+    void packetsNeverAnnouncedAreRemovedOnceTheWholeGroupIsOld() throws IOException {
+        List<PackagePart> parts = packages(2, 60);
+        long first = offer(parts.get(0));
+        download(first, parts.get(0));
+        after(Duration.ofDays(20));
+        long second = offer(parts.get(1));
+        download(second, parts.get(1));
+
+        after(Duration.ofDays(29));
+        assertThat(transport.downloads.get(first)).as("la suite est arrivée il y a moins de 30 jours").exists();
+        after(Duration.ofDays(1).plusHours(1));
+
+        assertThat(transport.downloads.get(first)).doesNotExist();
+        assertThat(transport.downloads.get(second)).doesNotExist();
+        assertThat(inbound.files.get(second).state()).isEqualTo(InboundFile.State.FAILED);
+    }
+
+    @Test
+    void anExamAnnouncedAfterItsPacketsWereRemovedCanBeSentAgain() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        download(offer(parts.getFirst()), parts.getFirst());
+        after(Duration.ofDays(31));
+
+        TransferAnnouncement a = announcement(parts);
+        announce(a);
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.ANNOUNCED);
+        announce(reissued(a));
+        download(offer(parts.getFirst()), parts.getFirst());
 
         assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
     }

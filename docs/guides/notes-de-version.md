@@ -17,6 +17,7 @@
   - La console de la box destinataire affiche cette attente : le PACS en cause, depuis quand, et le délai avant l'échec.
   - Prévoir la place des examens de 24 heures sur le disque de la box destinataire.
   - Un paquet arrivé après l'échec de son transfert est supprimé au bout de 8 jours si l'émetteur n'a pas relancé ; il restait sur le disque.
+  - Des paquets dont l'annonce n'arrive jamais sont supprimés 30 jours après le dernier reçu, avec un avertissement dans le journal. **À savoir** : ceux déjà présents depuis plus longtemps le sont dès le premier démarrage. Si l'annonce arrive ensuite, l'émetteur doit relancer l'envoi.
 
 - **Démarrage et arrêt de la box : anomalies corrigées**. À déployer : la box seule.
   - L'appairage automatique demande toutes les box désignées par les routes. Quand deux box ne répondaient pas, les suivantes n'étaient jamais demandées.

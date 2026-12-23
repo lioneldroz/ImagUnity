@@ -13,9 +13,12 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 /**
  * Paquets proposés par les partenaires : téléchargement dans le dossier de réception, suivi en base, suppression des
@@ -27,6 +30,16 @@ final class InboundPackets {
 
     /** Garde d'un paquet arrivé après l'échec de son transfert, au cas où l'émetteur relance. */
     private static final Duration KEEP_FAILED = Duration.ofDays(8);
+    /** Garde d'un paquet jamais annoncé : l'émetteur, éteint après son envoi par exemple, peut l'annoncer tard. */
+    private static final Duration KEEP_UNANNOUNCED = Duration.ofDays(30);
+
+    /** Paquets d'un même envoi. */
+    private record Group(String peerName, String id) {
+
+        static Group of(InboundFile file) {
+            return new Group(file.peerName(), PacketName.groupOf(file.fileName()));
+        }
+    }
 
     private final InboundRepository inbound;
     private final TransportPort transport;
@@ -188,24 +201,39 @@ final class InboundPackets {
     }
 
     /**
-     * Supprime les paquets arrivés après l'échec de leur transfert, si aucune relance ne les a utilisés depuis
-     * {@link #KEEP_FAILED} : ils resteraient sinon sur le disque.
+     * Supprime les paquets que plus rien n'attend, et qui resteraient sinon sur le disque : arrivés après l'échec de
+     * leur transfert et jamais relancés ({@link #KEEP_FAILED}), ou jamais annoncés ({@link #KEEP_UNANNOUNCED}).
      */
     void discardAbandoned() {
-        Instant limit = clock.instant().minus(KEEP_FAILED);
-        List<InboundFile> abandoned = inbound.findFiles(InboundFile.State.DOWNLOADED).stream()
-                .filter(f -> f.updatedAt().isBefore(limit))
-                .filter(f -> inbound.findTransferByGroup(f.peerName(), PacketName.groupOf(f.fileName()))
-                        .filter(t -> t.state() == InboundTransfer.State.FAILED && t.updatedAt().isBefore(limit))
-                        .isPresent())
-                .toList();
-        if (abandoned.isEmpty()) {
-            return;
-        }
-        abandoned.forEach(f -> inbound.saveFile(f.with(InboundFile.State.FAILED, clock.instant())));
+        Map<Group, List<InboundFile>> groups = inbound.findFiles(InboundFile.State.DOWNLOADED).stream()
+                .collect(Collectors.groupingBy(Group::of));
+        groups.forEach((group, files) -> {
+            // Le plus récent compte pour tous : un envoi lent n'est pas amputé de ses premiers paquets.
+            Instant last = files.stream().map(InboundFile::updatedAt).max(Comparator.naturalOrder()).orElseThrow();
+            Optional<InboundTransfer> transfer = inbound.findTransferByGroup(group.peerName(), group.id());
+            if (transfer.isEmpty()) {
+                if (olderThan(KEEP_UNANNOUNCED, last)) {
+                    discard(files);
+                    LOG.log(Level.WARNING, "{0} paquet(s) de {1} jamais annoncé(s), supprimé(s) après {2} jours : "
+                            + "groupe {3}", files.size(), group.peerName(), KEEP_UNANNOUNCED.toDays(), group.id());
+                }
+            } else if (transfer.get().state() == InboundTransfer.State.FAILED && olderThan(KEEP_FAILED, last)
+                    && olderThan(KEEP_FAILED, transfer.get().updatedAt())) {
+                discard(files);
+                LOG.log(Level.INFO, "{0} paquet(s) du transfert en échec {1}, jamais relancé, supprimé(s)",
+                        files.size(), transfer.get().transferId());
+            }
+        });
+    }
+
+    private boolean olderThan(Duration age, Instant date) {
+        return date.isBefore(clock.instant().minus(age));
+    }
+
+    private void discard(List<InboundFile> files) {
+        files.forEach(f -> inbound.saveFile(f.with(InboundFile.State.FAILED, clock.instant())));
         inbound.sync(); // la base ne doit plus compter sur ces fichiers, même après un arrêt brutal
-        abandoned.forEach(f -> LocalFiles.delete(f.file()));
-        LOG.log(Level.INFO, "{0} paquet(s) de transferts en échec, jamais relancés, supprimé(s)", abandoned.size());
+        files.forEach(f -> LocalFiles.delete(f.file()));
     }
 
     /** Écarte les paquets reçus d'un transfert en échec : une relance repartira de paquets neufs. */
