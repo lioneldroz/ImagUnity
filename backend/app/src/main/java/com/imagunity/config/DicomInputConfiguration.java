@@ -1,8 +1,8 @@
 package com.imagunity.config;
 
-import com.imagunity.dicom.DicomStoreScp;
-import com.imagunity.dicom.StowService;
-import com.imagunity.dicom.StudyListener;
+import com.imagunity.dicom.input.DicomStoreScp;
+import com.imagunity.dicom.input.StudyListener;
+import com.imagunity.dicom.web.StowService;
 import com.imagunity.orchestration.SendOrchestrator;
 import java.io.IOException;
 import java.io.UncheckedIOException;

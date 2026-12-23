@@ -15,13 +15,13 @@ import org.dcm4che3.io.DicomStreamException;
 
 /**
  * Lecture des fichiers DICOM venus d'ailleurs (PACS, partenaire), avec une mémoire bornée. dcm4che garde sinon tout le
- * jeu de données, sauf les pixels, et appelle la même méthode pour chaque séquence imbriquée : un petit fichier fabriqué
- * exprès suffit à épuiser la mémoire ou la pile.
+ * jeu de données, sauf les pixels, et appelle la même méthode pour chaque séquence imbriquée : un petit fichier
+ * fabriqué exprès suffit à épuiser la mémoire ou la pile.
  *
  * <p>Tout le fichier est parcouru, mais seuls sont gardés les champs du premier niveau d'au plus {@link #MAX_VALUE}
  * octets : assez pour les contrôles et les règles de routage. Une séquence y figure sans son contenu.
  */
-final class DicomFiles {
+public final class DicomFiles {
 
     /** Plus longue valeur gardée, en octets. */
     static final int MAX_VALUE = 64 * 1024;
@@ -38,7 +38,7 @@ final class DicomFiles {
     }
 
     /** Ouvre un fichier DICOM Part 10 ; un fichier hors limites est refusé pendant la lecture. */
-    static DicomInputStream open(Path file) throws IOException {
+    public static DicomInputStream open(Path file) throws IOException {
         return open(file, MAX_INFLATED);
     }
 

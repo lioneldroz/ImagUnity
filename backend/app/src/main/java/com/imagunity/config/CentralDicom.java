@@ -1,11 +1,11 @@
 package com.imagunity.config;
 
 import com.imagunity.configuration.CentralRules;
-import com.imagunity.dicom.CentralInput;
-import com.imagunity.dicom.DicomRestorer;
-import com.imagunity.dicom.DicomValidationException;
-import com.imagunity.dicom.RestoreConfig;
-import com.imagunity.dicom.RouteRefusedException;
+import com.imagunity.dicom.input.CentralInput;
+import com.imagunity.dicom.input.RouteRefusedException;
+import com.imagunity.dicom.restore.DicomRestorer;
+import com.imagunity.dicom.restore.DicomValidationException;
+import com.imagunity.dicom.restore.RestoreConfig;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.domain.peer.Peer;

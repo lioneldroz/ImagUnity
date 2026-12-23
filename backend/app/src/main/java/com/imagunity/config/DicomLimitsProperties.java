@@ -1,6 +1,6 @@
 package com.imagunity.config;
 
-import com.imagunity.dicom.InputLimits;
+import com.imagunity.dicom.input.InputLimits;
 import java.time.Duration;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;

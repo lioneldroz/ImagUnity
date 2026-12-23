@@ -2,7 +2,7 @@ package com.imagunity.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.dicom.DicomRestorer;
+import com.imagunity.dicom.restore.DicomRestorer;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 

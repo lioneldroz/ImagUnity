@@ -2,18 +2,15 @@
  * Adaptateur DICOM de la box (dcm4che) : tout ce qui parle DICOM avec les appareils de l'établissement.
  *
  * <ul>
- *   <li><b>Réception</b> : {@link com.imagunity.dicom.DicomStoreScp} (C-STORE et C-ECHO, contrôle des émetteurs et
- *       des destinations) et {@link com.imagunity.dicom.StowService} (STOW-RS, DICOMweb, dont les instances sont
- *       reçues par {@link com.imagunity.dicom.Part10Intake}). Chaque instance reçue est
- *       contrôlée, routée vers un ou plusieurs partenaires et rangée par {@link com.imagunity.dicom.InstanceIntake},
- *       puis regroupée par étude ({@link com.imagunity.dicom.StudyAssembler}) ; les études complètes sont confiées au
- *       {@link com.imagunity.dicom.StudyListener}.</li>
- *   <li><b>Configuration</b> : écoute et réception locales ({@link com.imagunity.dicom.DicomInputConfig}) ; sources,
- *       AET et routes par la configuration centralisée ({@link com.imagunity.dicom.CentralInput}), appliquée sans
- *       redémarrage. Sans elle, l'entrée refuse tout.</li>
- *   <li><b>Restitution</b> : {@link com.imagunity.dicom.DicomRestorer} renvoie aux PACS désignés par les routes
- *       entrantes de la configuration centralisée les études reçues des partenaires (C-STORE).</li>
- *   <li><b>Essai de connexion</b> : {@link com.imagunity.dicom.DicomEcho} (C-ECHO vers un appareil).</li>
+ *   <li>{@link com.imagunity.dicom.input} : <b>réception</b> par C-STORE et STOW-RS, routage et regroupement par
+ *       étude ;</li>
+ *   <li>{@link com.imagunity.dicom.web} : <b>DICOMweb</b>, la requête et la réponse HTTP de STOW-RS ;</li>
+ *   <li>{@link com.imagunity.dicom.restore} : <b>restitution</b> aux PACS des études reçues des partenaires.</li>
  * </ul>
+ *
+ * <p>Ce paquet tient l'<b>essai de connexion</b> ({@link com.imagunity.dicom.DicomEcho}, C-ECHO vers un appareil) et
+ * les outils communs aux trois autres : lecture bornée d'un fichier ({@link com.imagunity.dicom.DicomFiles}), client
+ * DICOM ({@link com.imagunity.dicom.DicomScu}). {@code web} emploie {@code input} ; {@code input} et {@code restore}
+ * s'ignorent.
  */
 package com.imagunity.dicom;

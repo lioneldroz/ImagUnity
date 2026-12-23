@@ -1,13 +1,13 @@
 package com.imagunity.dicom;
 
 /** Textes venus du réseau, à écrire dans les journaux et les messages. */
-final class LogText {
+public final class LogText {
 
     private LogText() {
     }
 
     /** AET venu du réseau, rendu sûr pour les journaux (pas de retour à la ligne ni de caractère de contrôle). */
-    static String printable(String aet) {
+    public static String printable(String aet) {
         if (aet == null) {
             return null;
         }

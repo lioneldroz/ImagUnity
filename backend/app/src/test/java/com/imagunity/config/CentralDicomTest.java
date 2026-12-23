@@ -3,10 +3,10 @@ package com.imagunity.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.dicom.CentralInput;
-import com.imagunity.dicom.DicomValidationException;
-import com.imagunity.dicom.RestoreConfig;
-import com.imagunity.dicom.RouteRefusedException;
+import com.imagunity.dicom.input.CentralInput;
+import com.imagunity.dicom.input.RouteRefusedException;
+import com.imagunity.dicom.restore.DicomValidationException;
+import com.imagunity.dicom.restore.RestoreConfig;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.EntryVerifier;

@@ -3,8 +3,8 @@ package com.imagunity.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.dicom.DicomStoreScp;
-import com.imagunity.dicom.StudyListener;
+import com.imagunity.dicom.input.DicomStoreScp;
+import com.imagunity.dicom.input.StudyListener;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.orchestration.PeerSecurity;

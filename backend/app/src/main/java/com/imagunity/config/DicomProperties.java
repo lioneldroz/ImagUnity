@@ -1,6 +1,6 @@
 package com.imagunity.config;
 
-import com.imagunity.dicom.DicomInputConfig;
+import com.imagunity.dicom.input.DicomInputConfig;
 import java.nio.file.Path;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;

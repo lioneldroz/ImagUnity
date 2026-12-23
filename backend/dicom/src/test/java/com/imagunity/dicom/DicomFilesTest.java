@@ -83,7 +83,8 @@ class DicomFilesTest {
 
     @Test
     void sequencesNestedTooDeepAreRefused() {
-        assertThatThrownBy(() -> read(HostileFiles.nested(DicomFiles.MAX_DEPTH + 1))).hasMessageContaining("imbriquées");
+        assertThatThrownBy(() -> read(HostileFiles.nested(DicomFiles.MAX_DEPTH + 1)))
+                .hasMessageContaining("imbriquées");
     }
 
     @Test

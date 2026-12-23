@@ -5,7 +5,7 @@ import com.imagunity.api.ConsoleProperties;
 import com.imagunity.api.NotifyingInboundRepository;
 import com.imagunity.api.NotifyingTransferRepository;
 import com.imagunity.configuration.ReloadablePriority;
-import com.imagunity.dicom.DicomRestorer;
+import com.imagunity.dicom.restore.DicomRestorer;
 import com.imagunity.domain.exam.StudyRestorer;
 import com.imagunity.domain.inbound.InboundRepository;
 import com.imagunity.domain.peer.PeerRepository;

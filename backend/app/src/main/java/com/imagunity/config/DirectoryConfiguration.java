@@ -373,14 +373,14 @@ class DirectoryConfiguration {
                               com.imagunity.domain.peer.PeerRepository peers, LocalDirectory directory,
                               BoxIdentity identity, com.imagunity.orchestration.PairingService pairing,
                               com.imagunity.transport.TransportPort transport, Clock clock,
-                              org.springframework.beans.factory.ObjectProvider<com.imagunity.dicom.DicomStoreScp> scp,
+                              org.springframework.beans.factory.ObjectProvider<com.imagunity.dicom.input.DicomStoreScp> scp,
                               org.springframework.beans.factory.ObjectProvider<com.imagunity.domain.exam.StudyRestorer>
                                       restorer) {
         CentralDicom dicom = new CentralDicom(rules::dicom, peers, directory, identity.boxId(), pairing,
                 transport.addressKind(), clock);
         scp.ifAvailable(s -> s.central(dicom::input));
         rules.nodeChecks(dicom::checks);
-        if (restorer.getIfAvailable() instanceof com.imagunity.dicom.DicomRestorer r) {
+        if (restorer.getIfAvailable() instanceof com.imagunity.dicom.restore.DicomRestorer r) {
             r.router(dicom::router);
         }
         return dicom;

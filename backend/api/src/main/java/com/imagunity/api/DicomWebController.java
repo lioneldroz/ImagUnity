@@ -1,6 +1,6 @@
 package com.imagunity.api;
 
-import com.imagunity.dicom.StowService;
+import com.imagunity.dicom.web.StowService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.security.Principal;

@@ -2,9 +2,9 @@ package com.imagunity.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.dicom.DicomInputConfig;
-import com.imagunity.dicom.DicomStoreScp;
-import com.imagunity.dicom.StowService;
+import com.imagunity.dicom.input.DicomInputConfig;
+import com.imagunity.dicom.input.DicomStoreScp;
+import com.imagunity.dicom.web.StowService;
 import java.nio.file.Path;
 import java.security.Principal;
 import java.time.Duration;

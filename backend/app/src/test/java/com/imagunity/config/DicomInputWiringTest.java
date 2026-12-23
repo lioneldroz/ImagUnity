@@ -2,8 +2,8 @@ package com.imagunity.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.dicom.DicomInputConfig;
-import com.imagunity.dicom.DicomStoreScp;
+import com.imagunity.dicom.input.DicomInputConfig;
+import com.imagunity.dicom.input.DicomStoreScp;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;

@@ -19,7 +19,7 @@ import org.dcm4che3.net.pdu.AAssociateRQ;
  * Client DICOM (SCU) à usage unique : une association vers un appareil, puis fermeture. La fermeture termine
  * proprement l'association (demande de fin et attente de la fermeture du socket), puis arrête les fils d'exécution.
  */
-final class DicomScu implements AutoCloseable {
+public final class DicomScu implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(DicomScu.class.getName());
 
@@ -32,10 +32,10 @@ final class DicomScu implements AutoCloseable {
      * @param response réponse à chaque requête DIMSE
      * @param release  fin de l'association
      */
-    record Timeouts(Duration connect, Duration accept, Duration response, Duration release) {
+    public record Timeouts(Duration connect, Duration accept, Duration response, Duration release) {
 
         /** Le même délai pour chaque étape. */
-        static Timeouts uniform(Duration timeout) {
+        public static Timeouts uniform(Duration timeout) {
             return new Timeouts(timeout, timeout, timeout, timeout);
         }
     }
@@ -50,7 +50,7 @@ final class DicomScu implements AutoCloseable {
      *                   {@code restore}…)
      * @param callingAet AET sous lequel la box se présente
      */
-    DicomScu(String purpose, String callingAet, Timeouts timeouts) {
+    public DicomScu(String purpose, String callingAet, Timeouts timeouts) {
         Connection local = new Connection();
         local.setConnectTimeout(millis(timeouts.connect()));
         local.setAcceptTimeout(millis(timeouts.accept()));
@@ -69,7 +69,7 @@ final class DicomScu implements AutoCloseable {
     }
 
     /** Ouvre l'association ; elle sera terminée par {@link #close()}. */
-    Association connect(String host, int port, AAssociateRQ rq)
+    public Association connect(String host, int port, AAssociateRQ rq)
             throws IOException, InterruptedException, IncompatibleConnectionException, GeneralSecurityException {
         if (association != null) {
             throw new IllegalStateException("Association déjà ouverte");

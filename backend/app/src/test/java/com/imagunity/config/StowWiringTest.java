@@ -54,10 +54,10 @@ class StowWiringTest {
     private Environment environment;
 
     @Autowired
-    private com.imagunity.dicom.DicomStoreScp scp;
+    private com.imagunity.dicom.input.DicomStoreScp scp;
 
     /** Entrée DICOM de la configuration centrale, simulée : tout dépôt sur IU_TO_B part pour box-b. */
-    private static final class Input implements com.imagunity.dicom.CentralInput {
+    private static final class Input implements com.imagunity.dicom.input.CentralInput {
 
         @Override
         public boolean callingAllowed(String callingAet, java.net.InetAddress from) {
@@ -92,7 +92,7 @@ class StowWiringTest {
 
     @Test
     void pacsDepositsAnInstanceOverHttp() throws Exception {
-        java.util.Optional<com.imagunity.dicom.CentralInput> input = java.util.Optional.of(new Input());
+        java.util.Optional<com.imagunity.dicom.input.CentralInput> input = java.util.Optional.of(new Input());
         scp.central(() -> input);
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         body.writeBytes("--limite\r\nContent-Type: application/dicom\r\n\r\n".getBytes(StandardCharsets.US_ASCII));

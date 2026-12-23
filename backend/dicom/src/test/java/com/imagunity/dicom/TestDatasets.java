@@ -6,13 +6,13 @@ import org.dcm4che3.data.UID;
 import org.dcm4che3.data.VR;
 
 /** Jeux de données DICOM synthétiques : aucun patient réel. */
-final class TestDatasets {
+public final class TestDatasets {
 
     private TestDatasets() {
     }
 
     /** Image CT minimale de 16 × 16 pixels. */
-    static Attributes ct(String studyUid, String seriesUid, String sopInstanceUid) {
+    public static Attributes ct(String studyUid, String seriesUid, String sopInstanceUid) {
         Attributes attrs = new Attributes();
         attrs.setString(Tag.SOPClassUID, VR.UI, UID.CTImageStorage);
         attrs.setString(Tag.SOPInstanceUID, VR.UI, sopInstanceUid);
