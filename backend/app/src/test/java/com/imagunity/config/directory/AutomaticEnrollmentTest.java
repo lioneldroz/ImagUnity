@@ -75,7 +75,8 @@ class AutomaticEnrollmentTest {
                 Duration.ofSeconds(5));
         EnrollmentProgress progress = new EnrollmentProgress("chu-exemple",
                 ORG_KEYS.publicKey().shortCode(), "http://annuaire", true);
-        AutomaticEnrollment enrollment = new AutomaticEnrollment(directory, client, me, new AddressedTransport(), "CHU Exemple — imagerie Nord", code.toLowerCase(), clock, progress);
+        AutomaticEnrollment enrollment = new AutomaticEnrollment(directory, client, me, new AddressedTransport(),
+                "CHU Exemple — imagerie Nord", code.toLowerCase(), clock, progress);
         try {
             assertThat(progress.view().submittedAt()).as("pas encore envoyée").isNull();
             assertThat(enrollment.submitIfNeeded()).isTrue();
@@ -130,10 +131,12 @@ class AutomaticEnrollmentTest {
         EnrollmentProgress progress = new EnrollmentProgress("chu-exemple",
                 ORG_KEYS.publicKey().shortCode(), "http://annuaire", true);
         try {
-            AutomaticEnrollment enrollment = new AutomaticEnrollment(directory, client, me, new DisabledTransport(), "Box", null, clock, progress);
+            AutomaticEnrollment enrollment = new AutomaticEnrollment(directory, client, me, new DisabledTransport(),
+                    "Box", null, clock, progress);
             assertThat(enrollment.submitIfNeeded()).isFalse();
             assertThat(enrollment.submitIfNeeded()).isFalse();
-            assertThat(new AutomaticEnrollment(directory, client, me, new DisabledTransport(), "Box", null, clock, new EnrollmentProgress("chu-exemple", "ABCD", "https://annuaire", false))
+            assertThat(new AutomaticEnrollment(directory, client, me, new DisabledTransport(), "Box", null, clock,
+                    new EnrollmentProgress("chu-exemple", "ABCD", "https://annuaire", false))
                     .submitIfNeeded()).as("sans suivi pour la console").isFalse();
             assertThat(received).isEmpty();
             assertThat(progress.view().submittedAt()).isNull();
@@ -157,7 +160,8 @@ class AutomaticEnrollmentTest {
         DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
                 Duration.ofSeconds(5));
         try {
-            assertThat(new AutomaticEnrollment(directory, client, me, new AddressedTransport(), "Box", " ", clock, new EnrollmentProgress("chu-exemple", "ABCD", "https://annuaire", false))
+            assertThat(new AutomaticEnrollment(directory, client, me, new AddressedTransport(), "Box", " ", clock,
+                    new EnrollmentProgress("chu-exemple", "ABCD", "https://annuaire", false))
                     .submitIfNeeded()).isTrue();
             assertThat(EnrollmentSubmission.fromJson(received.getFirst()).code()).isNull();
         } finally {
@@ -165,13 +169,15 @@ class AutomaticEnrollmentTest {
         }
         assertThatThrownBy(() -> new DirectoryConfiguration().automaticEnrollment(directory, client, me,
                 new DisabledTransport(), new BoxProperties("Box"),
-                new DirectoryProperties(null, null, null, null, Duration.ofMinutes(5), null, null, false, null, "ABCD-1234"), clock, null))
+                new DirectoryProperties(null, null, null, null, Duration.ofMinutes(5), null, null, false, null,
+                "ABCD-1234"), clock, null))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("IMAGUNITY_DIRECTORY_ENROLLMENT_CODE");
         Path keyFile = Files.createTempDirectory("box").resolve("organisation.pub.json");
         KeyFiles.writeOrganizationPublic(keyFile, "chu-exemple", ORG_KEYS.publicKey());
         EnrollmentProgress progress = new DirectoryConfiguration().enrollmentProgress(
                 KeyFiles.readOrganizationPublic(keyFile),
-                new DirectoryProperties(URI.create("https://annuaire.example"), null, null, null, Duration.ofMinutes(5), null, null, false, null, " "));
+                new DirectoryProperties(URI.create("https://annuaire.example"), null, null, null,
+                Duration.ofMinutes(5), null, null, false, null, " "));
         assertThat(progress.view().codeProvided()).as("code vide : aucun").isFalse();
         assertThat(progress.view().directoryUrl()).isEqualTo("https://annuaire.example");
         assertThat(progress.view().organizationShortCode()).isEqualTo(ORG_KEYS.publicKey().shortCode());

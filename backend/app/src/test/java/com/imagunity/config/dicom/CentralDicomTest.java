@@ -286,8 +286,7 @@ class CentralDicomTest {
         PairingService pairing = new PairingService(repository, transport(connected::add), clock,
                 Duration.ofHours(1));
         AutomaticPairing automatic = new AutomaticPairing(() -> Optional.of(routes), repository, local, SELF, pairing,
-                "iu",
-                clock);
+                "iu", clock);
 
         for (int minutes = 0; minutes < 30; minutes += 5) {
             automatic.pairMissing();

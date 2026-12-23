@@ -77,8 +77,8 @@ class OrchestrationConfiguration {
     ReloadablePriority seriesPriority(Clock clock, Environment environment) {
         List<String> leftovers = FormerSettings.priority(environment);
         if (!leftovers.isEmpty()) {
-            LOG.warn("Réglages locaux de priorité ignorés, à retirer : {}. Les règles de priorité viennent désormais de "
-                    + "la configuration centrale (IMAGUNITY_PRIORITY_*)", leftovers);
+            LOG.warn("Réglages locaux de priorité ignorés, à retirer : {}. Les règles de priorité viennent désormais "
+                    + "de la configuration centrale (IMAGUNITY_PRIORITY_*)", leftovers);
         }
         return new ReloadablePriority(clock);
     }
