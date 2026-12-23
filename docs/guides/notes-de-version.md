@@ -11,6 +11,7 @@
   - **À vérifier** : la box refuse de démarrer si son fichier de phrase de passe (`IMAGUNITY_DIRECTORY_IDENTITY_PASSPHRASE_FILE`) est vide ; sa clé restait alors en clair, avec un simple avertissement.
   - **À vérifier** : une box encore réglée avec `IMAGUNITY_CENTRAL_CONFIGURATION=false` refuse de démarrer, comme annoncé ; ce réglage était ignoré en silence. Le retirer.
   - Un mot de passe en clair qui commence par `{` ouvre bien la console ou le dépôt DICOMweb ; il était pris pour un mot de passe haché, et tout accès était refusé.
+  - L'arrêt de la box laisse finir la lecture de l'annuaire en cours (10 s au plus) ; interrompue pendant une écriture, elle pouvait fermer la base avant la fin de l'arrêt.
 
 - **Filtres DICOM (priorité et routes) : anomalies corrigées**. À déployer : service d'annuaire, box et poste du responsable.
   - Un fichier fabriqué exprès, avec un très long champ, ne peut plus occuper la box pendant l'évaluation d'un filtre à plusieurs `*` (`*THORAX*PELVIS*`).
