@@ -53,11 +53,11 @@ class DicomInputConfigurationTest {
 
     @Test
     void formerLocalRoutingSettingsAreReportedAsIgnored() {
-        assertThat(DicomInputConfiguration.leftoverSettings(new MockEnvironment())).isEmpty();
-        assertThat(DicomInputConfiguration.leftoverSettings(new MockEnvironment()
+        assertThat(FormerSettings.dicomInput(new MockEnvironment())).isEmpty();
+        assertThat(FormerSettings.dicomInput(new MockEnvironment()
                 .withProperty("imagunity.dicom.routing-aet", " "))).as("vide : rien à retirer").isEmpty();
 
-        assertThat(DicomInputConfiguration.leftoverSettings(new MockEnvironment()
+        assertThat(FormerSettings.dicomInput(new MockEnvironment()
                 .withProperty("imagunity.dicom.allowed-calling-aets", "ORTHANC_A")
                 .withProperty("imagunity.dicom.routes[0].called-aet", "IU_TO_B")
                 .withProperty("imagunity.dicom.routing-aet", "IU_AUTO")
@@ -78,7 +78,7 @@ class DicomInputConfigurationTest {
                         "IMAGUNITY_DICOM_RULES_0_NAME", "irm")));
         ConfigurationPropertySources.attach(environment);
 
-        assertThat(DicomInputConfiguration.leftoverSettings(environment)).containsExactly(
+        assertThat(FormerSettings.dicomInput(environment)).containsExactly(
                 "imagunity.dicom.allowed-calling-aets", "imagunity.dicom.routes", "imagunity.dicom.routing-aet",
                 "imagunity.dicom.rules");
     }

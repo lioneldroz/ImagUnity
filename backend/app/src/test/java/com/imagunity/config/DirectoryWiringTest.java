@@ -270,28 +270,28 @@ class DirectoryWiringTest {
         DirectoryConfiguration configuration = new DirectoryConfiguration();
         assertThat(configuration.packetEncryption(null, created, new MockEnvironment())).isNotNull();
         assertThat(configuration.packetEncryption(null, created, new MockEnvironment()
-                .withProperty(DirectoryConfiguration.ENCRYPTION_REQUIRED, "true"))).isNotNull();
+                .withProperty(FormerSettings.ENCRYPTION_REQUIRED, "true"))).isNotNull();
         // Ancien mode « paquets en clair » : la box refuse de démarrer.
         assertThatThrownBy(() -> configuration.packetEncryption(null, created, new MockEnvironment()
-                .withProperty(DirectoryConfiguration.ENCRYPTION_REQUIRED, "false")))
+                .withProperty(FormerSettings.ENCRYPTION_REQUIRED, "false")))
                 .hasMessageContaining("IMAGUNITY_DIRECTORY_ENCRYPTION_REQUIRED").hasMessageContaining("obligatoire");
     }
 
     @Test
     void aBoxStillSetToDoWithoutTheDirectoryOrTheCentralConfigurationRefusesToStart() {
-        DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment());
-        DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment()
+        FormerSettings.refuseRemovedSwitches(new MockEnvironment());
+        FormerSettings.refuseRemovedSwitches(new MockEnvironment()
                 .withProperty("imagunity.directory.enabled", "true")
                 .withProperty("imagunity.central-configuration.enabled", "true"));
 
-        assertThatThrownBy(() -> DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment()
+        assertThatThrownBy(() -> FormerSettings.refuseRemovedSwitches(new MockEnvironment()
                 .withProperty("imagunity.directory.enabled", "false")))
                 .hasMessageContaining("IMAGUNITY_DIRECTORY_ENABLED=false").hasMessageContaining("obligatoires");
-        assertThatThrownBy(() -> DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment()
+        assertThatThrownBy(() -> FormerSettings.refuseRemovedSwitches(new MockEnvironment()
                 .withProperty("imagunity.central-configuration.enabled", " false ")))
                 .hasMessageContaining("IMAGUNITY_CENTRAL_CONFIGURATION");
         // Nom exact de l'ancienne variable d'environnement.
-        assertThatThrownBy(() -> DirectoryConfiguration.refuseRemovedSwitches(new MockEnvironment()
+        assertThatThrownBy(() -> FormerSettings.refuseRemovedSwitches(new MockEnvironment()
                 .withProperty("IMAGUNITY_CENTRAL_CONFIGURATION", "false")))
                 .hasMessageContaining("IMAGUNITY_CENTRAL_CONFIGURATION=false");
     }

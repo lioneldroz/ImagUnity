@@ -38,7 +38,6 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -290,9 +289,6 @@ class DirectoryConfiguration {
         return new MessageSigner(identity, directory);
     }
 
-    /** Ancien réglage qui permettait des paquets en clair, le temps de migrer un parc. */
-    static final String ENCRYPTION_REQUIRED = "imagunity.directory.encryption-required";
-
     /**
      * Paquets chiffrés pour la box destinataire, avec les clés de chiffrement de son entrée d'annuaire. Le chiffrement
      * est obligatoire : une box encore réglée pour accepter les paquets en clair refuse de démarrer, plutôt que
@@ -300,12 +296,7 @@ class DirectoryConfiguration {
      */
     @Bean
     PacketEncryption packetEncryption(LocalDirectory directory, BoxIdentity identity, Environment environment) {
-        String required = environment.getProperty(ENCRYPTION_REQUIRED);
-        if (required != null && !Boolean.parseBoolean(required.strip())) {
-            throw new IllegalStateException("IMAGUNITY_DIRECTORY_ENCRYPTION_REQUIRED=" + required + " n'est plus "
-                    + "possible : le chiffrement applicatif des paquets est obligatoire. Retirer ce réglage, et faire "
-                    + "réémettre l'entrée d'annuaire des box qui ne publient pas de clés de chiffrement");
-        }
+        FormerSettings.refuseClearPackets(environment);
         return new DirectoryPacketEncryption(directory, identity);
     }
 
@@ -361,26 +352,6 @@ class DirectoryConfiguration {
         };
     }
 
-    /** Anciens interrupteurs : annuaire facultatif, configuration locale seulement (verrouillage local). */
-    static final Map<String, String> REMOVED_SWITCHES = Map.of(
-            "imagunity.directory.enabled", "IMAGUNITY_DIRECTORY_ENABLED",
-            "imagunity.central-configuration.enabled", "IMAGUNITY_CENTRAL_CONFIGURATION");
-
-    /**
-     * Refuse le démarrage d'une box encore réglée pour se passer de l'annuaire ou de la configuration centrale,
-     * plutôt que d'ignorer ce réglage en silence : sa configuration vient désormais toujours du responsable.
-     */
-    static void refuseRemovedSwitches(Environment environment) {
-        REMOVED_SWITCHES.forEach((property, variable) -> {
-            // IMAGUNITY_CENTRAL_CONFIGURATION ne correspond pas au nom de sa propriété : Spring ne fait pas le lien.
-            String value = environment.getProperty(property, environment.getProperty(variable));
-            if (value != null && !Boolean.parseBoolean(value.strip())) {
-                throw new IllegalStateException(variable + "=" + value + " n'est plus possible : l'annuaire et la "
-                        + "configuration centrale sont obligatoires. Retirer ce réglage");
-            }
-        });
-    }
-
     /**
      * Configuration centralisée : documents signés par le responsable, lus avec l'annuaire, appliqués sans
      * redémarrage. Ses règles de priorité et son bloc DICOM sont les seuls : la box n'a pas de règles locales. L'ancien
@@ -390,7 +361,7 @@ class DirectoryConfiguration {
     CentralRules centralRules(BoxIdentity identity, KeyFiles.OrganizationPublicKey key, LocalDirectory directory,
                               CentralConfigurationProperties properties, Clock clock, ReloadablePriority priority,
                               Environment environment) {
-        refuseRemovedSwitches(environment);
+        FormerSettings.refuseRemovedSwitches(environment);
         CentralRules rules = new CentralRules(identity.boxId(), key.organization(), key.key(), properties.file(),
                 clock, () -> directory.entry(identity.boxId()).map(BoxEntry::groups));
         rules.load();

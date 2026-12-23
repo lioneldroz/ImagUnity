@@ -16,8 +16,8 @@ class OrchestrationConfigurationTest {
 
     @Test
     void formerLocalRestoreSettingsAreReportedAsIgnored() {
-        assertThat(OrchestrationConfiguration.leftoverRestoreSettings(new MockEnvironment())).isEmpty();
-        assertThat(OrchestrationConfiguration.leftoverRestoreSettings(new MockEnvironment()
+        assertThat(FormerSettings.restore(new MockEnvironment())).isEmpty();
+        assertThat(FormerSettings.restore(new MockEnvironment()
                 .withProperty("IMAGUNITY_PACS_HOST", " "))).as("vide : rien à retirer").isEmpty();
 
         MockEnvironment former = new MockEnvironment()
@@ -25,7 +25,7 @@ class OrchestrationConfigurationTest {
                 .withProperty("IMAGUNITY_BOX_AET", "IMAGUNITY_A")
                 .withProperty("imagunity.restore.pacs-aet", "PACS_SITE_A");
 
-        assertThat(OrchestrationConfiguration.leftoverRestoreSettings(former))
+        assertThat(FormerSettings.restore(former))
                 .containsExactly("IMAGUNITY_PACS_HOST", "IMAGUNITY_BOX_AET", "imagunity.restore.pacs-aet");
         assertThat(new OrchestrationConfiguration().studyRestorer(former))
                 .as("ignorés : restitution par la configuration centrale").isInstanceOf(DicomRestorer.class);
@@ -33,7 +33,7 @@ class OrchestrationConfigurationTest {
 
     @Test
     void formerLocalPrioritySettingsAreReportedAsIgnored() {
-        assertThat(OrchestrationConfiguration.leftoverPrioritySettings(new MockEnvironment())).isEmpty();
+        assertThat(FormerSettings.priority(new MockEnvironment())).isEmpty();
 
         var environment = new StandardEnvironment();
         String variables = StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
@@ -44,7 +44,7 @@ class OrchestrationConfigurationTest {
                         "IMAGUNITY_PRIORITY_RULES_0_PRIORITY", "1")));
         ConfigurationPropertySources.attach(environment);
 
-        assertThat(OrchestrationConfiguration.leftoverPrioritySettings(environment)).containsExactly(
+        assertThat(FormerSettings.priority(environment)).containsExactly(
                 "IMAGUNITY_PRIORITY_DEFAULT", "imagunity.priority.file", "imagunity.priority.rules");
         assertThat(new OrchestrationConfiguration().seriesPriority(Clock.systemUTC(), environment)
                 .snapshot().source()).as("ignorés : aucune règle tant que la configuration centrale n'en fixe pas")
