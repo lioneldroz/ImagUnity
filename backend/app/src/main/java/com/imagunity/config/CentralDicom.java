@@ -146,7 +146,7 @@ public final class CentralDicom {
 
         @Override
         public boolean calledKnown(String calledAet) {
-            return d.calledAets(null).contains(calledAet);
+            return d.calledAets().contains(calledAet);
         }
 
         @Override

@@ -131,9 +131,9 @@ class CentralDicomTest {
 
     private static DicomRouting routing(String host) {
         return DicomRouting.compile("IMAGUNITY_NORD", List.of(
-                        new DicomRouting.NodeSpec("pacs-nord", "PACS_NORD", "10.2.0.15", 104, true, true),
-                        new DicomRouting.NodeSpec("ct-urg", "CT_URG", host, null, true, false),
-                        new DicomRouting.NodeSpec("pacs-irm", "PACS_IRM", "10.2.0.16", 11112, false, true)),
+                        new DicomRouting.Node("pacs-nord", "PACS_NORD", "10.2.0.15", 104, true, true),
+                        new DicomRouting.Node("ct-urg", "CT_URG", host, null, true, false),
+                        new DicomRouting.Node("pacs-irm", "PACS_IRM", "10.2.0.16", 11112, false, true)),
                 List.of(new DicomRouting.RouteSpec("ct", List.of("ct-urg"), null, Map.of("Modality", "CT"), null,
                                 List.of(B.toString(), SELF.toString())),
                         new DicomRouting.RouteSpec("vers-c", List.of(), "IU_TO_C", Map.of(), null,
@@ -188,7 +188,7 @@ class CentralDicomTest {
                 new RestoreConfig("10.2.0.16", 11112, "PACS_IRM", "IMAGUNITY_NORD"));
         assertThat(router.targets(C, modality("MR"))).extracting(RestoreConfig::calledAet)
                 .containsExactly("PACS_NORD", "PACS_IRM");
-        current.set(Optional.of(DicomRouting.compile(null, List.of(new DicomRouting.NodeSpec("pacs", "PACS", "h", 1,
+        current.set(Optional.of(DicomRouting.compile(null, List.of(new DicomRouting.Node("pacs", "PACS", "h", 1,
                 false, true)), List.of(), List.of(new DicomRouting.RouteSpec("seule-b", List.of(B.toString()), null,
                 Map.of(), null, List.of("pacs"))))));
         assertThatThrownBy(() -> dicom.router().orElseThrow().targets(B, modality("CT")))
@@ -262,7 +262,7 @@ class CentralDicomTest {
         clock.now = clock.now.plus(CentralDicom.ECHO_EVERY);
         echoes.clear();
         assertThat(dicom.checkDestinations()).as("de nouveau après l'intervalle").isEqualTo(2);
-        current.set(Optional.of(DicomRouting.compile("IMAGUNITY_NORD", List.of(new DicomRouting.NodeSpec("pacs-irm",
+        current.set(Optional.of(DicomRouting.compile("IMAGUNITY_NORD", List.of(new DicomRouting.Node("pacs-irm",
                 "PACS_IRM2", "10.2.0.16", 11112, false, true)), List.of(), List.of())));
         echoes.clear();
         assertThat(dicom.checkDestinations()).as("destination modifiée : essayée tout de suite").isEqualTo(1);

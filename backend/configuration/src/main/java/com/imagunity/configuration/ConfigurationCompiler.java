@@ -53,7 +53,7 @@ public final class ConfigurationCompiler {
         if (dicom == null) {
             return null;
         }
-        return DicomRouting.compile(dicom.aet(), dicom.nodes().stream().map(n -> new DicomRouting.NodeSpec(n.name(),
+        return DicomRouting.compile(dicom.aet(), dicom.nodes().stream().map(n -> new DicomRouting.Node(n.name(),
                         n.aet(), n.host(), n.port(), n.source(), n.destination())).toList(),
                 routes(dicom.outgoing()), routes(dicom.incoming()));
     }

@@ -13,10 +13,10 @@ class DicomRoutingTest {
 
     private static final UUID B = UUID.randomUUID();
     private static final UUID C = UUID.randomUUID();
-    private static final List<DicomRouting.NodeSpec> NODES = List.of(
-            new DicomRouting.NodeSpec("pacs-nord", "PACS_NORD", "10.2.0.15", 104, true, true),
-            new DicomRouting.NodeSpec("ct-urg", "CT_URG", null, null, true, false),
-            new DicomRouting.NodeSpec("pacs-irm", "PACS_IRM", "10.2.0.16", 11112, false, true));
+    private static final List<DicomRouting.Node> NODES = List.of(
+            new DicomRouting.Node("pacs-nord", "PACS_NORD", "10.2.0.15", 104, true, true),
+            new DicomRouting.Node("ct-urg", "CT_URG", null, null, true, false),
+            new DicomRouting.Node("pacs-irm", "PACS_IRM", "10.2.0.16", 11112, false, true));
 
     private static DicomRouting.RouteSpec route(String name, List<String> from, String called, Map<String, String> and,
                                                 List<String> to) {
@@ -40,7 +40,7 @@ class DicomRoutingTest {
         assertThat(d.source(" PACS_NORD ")).isPresent();
         assertThat(d.source("PACS_IRM")).as("destination seulement").isEmpty();
         assertThat(d.source(null)).isEmpty();
-        assertThat(d.calledAets("LOCAL")).containsExactly("IMAGUNITY_NORD", "IU_TO_C");
+        assertThat(d.calledAets()).containsExactly("IMAGUNITY_NORD", "IU_TO_C");
         assertThat(d.outgoingBoxes()).containsExactly(B, C);
 
         var ct = SampleHeader.of(Map.of("Modality", "CT", "SeriesDescription", "THORAX"));
@@ -59,10 +59,7 @@ class DicomRoutingTest {
         assertThat(d.incomingFor(C, mr)).hasValueSatisfying(r -> assertThat(r.name()).isEqualTo("reste"));
         assertThat(d.incomingFor(null, mr)).hasValueSatisfying(r -> assertThat(r.name()).isEqualTo("reste"));
 
-        DicomRouting local = DicomRouting.compile(null, NODES, List.of(), List.of());
-        assertThat(local.calledAets(" LOCAL ")).containsExactly("LOCAL");
-        assertThat(local.calledAets(null)).isEmpty();
-        assertThat(local.calledAets(" ")).isEmpty();
+        assertThat(DicomRouting.compile(null, NODES, List.of(), List.of()).calledAets()).as("AET non fixé").isEmpty();
     }
 
     @Test

@@ -1,6 +1,5 @@
 package com.imagunity.rules;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -11,18 +10,18 @@ import java.util.UUID;
 import org.dcm4che3.data.Attributes;
 
 /**
- * Configuration DICOM d'une box décrite hors de sa configuration locale (document de configuration centralisée) :
- * nœuds du site, routes sortantes (d'un nœud source vers des box) et routes entrantes (d'une box émettrice vers des
- * nœuds destinations). Vérifiée et compilée une fois ; la première route qui correspond s'applique.
+ * Configuration DICOM d'une box, tirée du document de configuration centralisée : nœuds du site, routes sortantes (d'un
+ * nœud source vers des box) et routes entrantes (d'une box émettrice vers des nœuds destinations). Vérifiée et compilée
+ * une fois ; la première route qui correspond s'applique.
  *
- * @param aet      AET de la box (appelé par les sources ; sous lequel elle restitue), ou {@code null} : local
+ * @param aet      AET de la box (appelé par les sources ; sous lequel elle restitue), ou {@code null} : non fixé
  * @param nodes    nœuds, par nom
  * @param outgoing routes sortantes, dans l'ordre
  * @param incoming routes entrantes, dans l'ordre
  */
 public record DicomRouting(String aet, Map<String, Node> nodes, List<Outgoing> outgoing, List<Incoming> incoming) {
 
-    /** Nœud DICOM du site. */
+    /** Nœud DICOM du site : source d'envois, destination de restitutions, ou les deux. */
     public record Node(String name, String aet, String host, Integer port, boolean source, boolean destination) {
     }
 
@@ -57,10 +56,6 @@ public record DicomRouting(String aet, Map<String, Node> nodes, List<Outgoing> o
         }
     }
 
-    /** Description d'un nœud, hors du module des documents signés. */
-    public record NodeSpec(String name, String aet, String host, Integer port, boolean source, boolean destination) {
-    }
-
     /** Description d'une route : {@code from} et {@code to} sont des noms de nœuds ou des identifiants de box. */
     public record RouteSpec(String name, List<String> from, String calledAet, Map<String, String> and,
                             Map<String, String> or, List<String> to) {
@@ -77,42 +72,46 @@ public record DicomRouting(String aet, Map<String, Node> nodes, List<Outgoing> o
      *
      * @throws IllegalArgumentException au premier élément invalide (mot-clé DICOM inconnu, nœud absent…)
      */
-    public static DicomRouting compile(String aet, List<NodeSpec> nodes, List<RouteSpec> outgoing,
+    public static DicomRouting compile(String aet, List<Node> nodes, List<RouteSpec> outgoing,
                                        List<RouteSpec> incoming) {
         Map<String, Node> byName = new LinkedHashMap<>();
-        for (NodeSpec n : nodes) {
-            if (byName.put(n.name(), new Node(n.name(), n.aet(), n.host(), n.port(), n.source(), n.destination()))
-                    != null) {
-                throw new IllegalArgumentException("Nœud DICOM en double : " + n.name());
+        for (Node node : nodes) {
+            if (byName.put(node.name(), node) != null) {
+                throw new IllegalArgumentException("Nœud DICOM en double : " + node.name());
             }
         }
-        List<Outgoing> out = new ArrayList<>();
-        for (RouteSpec r : outgoing) {
-            String context = "Route sortante " + r.name();
-            Set<String> fromAets = new LinkedHashSet<>();
-            for (String from : r.from()) {
-                Node node = byName.get(from);
-                if (node == null || !node.source()) {
-                    throw new IllegalArgumentException(context + " : « " + from + " » n'est pas un nœud source");
-                }
-                fromAets.add(node.aet());
+        return new DicomRouting(aet, byName, outgoing.stream().map(r -> outgoing(r, byName)).toList(),
+                incoming.stream().map(r -> incoming(r, byName)).toList());
+    }
+
+    private static Outgoing outgoing(RouteSpec r, Map<String, Node> nodes) {
+        String context = "Route sortante " + r.name();
+        Set<String> fromAets = new LinkedHashSet<>();
+        for (String from : r.from()) {
+            Node node = nodes.get(from);
+            if (node == null || !node.source()) {
+                throw new IllegalArgumentException(context + " : « " + from + " » n'est pas un nœud source");
             }
-            out.add(new Outgoing(r.name(), Set.copyOf(fromAets), r.calledAet(),
-                    DicomCondition.of(context, r.and(), r.or()), r.to().stream().map(b -> box(b, context)).toList()));
+            fromAets.add(node.aet());
         }
-        List<Incoming> in = new ArrayList<>();
-        for (RouteSpec r : incoming) {
-            String context = "Route entrante " + r.name();
-            for (String to : r.to()) {
-                Node node = byName.get(to);
-                if (node == null || !node.destination()) {
-                    throw new IllegalArgumentException(context + " : « " + to + " » n'est pas un nœud destination");
-                }
+        return new Outgoing(r.name(), Set.copyOf(fromAets), r.calledAet(),
+                DicomCondition.of(context, r.and(), r.or()), boxes(r.to(), context));
+    }
+
+    private static Incoming incoming(RouteSpec r, Map<String, Node> nodes) {
+        String context = "Route entrante " + r.name();
+        for (String to : r.to()) {
+            Node node = nodes.get(to);
+            if (node == null || !node.destination()) {
+                throw new IllegalArgumentException(context + " : « " + to + " » n'est pas un nœud destination");
             }
-            in.add(new Incoming(r.name(), Set.copyOf(r.from().stream().map(b -> box(b, context)).toList()),
-                    DicomCondition.of(context, r.and(), r.or()), List.copyOf(r.to())));
         }
-        return new DicomRouting(aet, byName, out, in);
+        return new Incoming(r.name(), Set.copyOf(boxes(r.from(), context)),
+                DicomCondition.of(context, r.and(), r.or()), List.copyOf(r.to()));
+    }
+
+    private static List<UUID> boxes(List<String> ids, String context) {
+        return ids.stream().map(id -> box(id, context)).toList();
     }
 
     private static UUID box(String id, String context) {
@@ -129,16 +128,11 @@ public record DicomRouting(String aet, Map<String, Node> nodes, List<Outgoing> o
                 .filter(n -> n.source() && n.aet().equals(callingAet.strip())).findFirst();
     }
 
-    /**
-     * AET appelés acceptés : celui de la box ({@link #aet}, sinon {@code localAet}) et ceux exigés par les routes
-     * sortantes.
-     */
-    public Set<String> calledAets(String localAet) {
+    /** AET appelés acceptés : celui de la box et ceux exigés par les routes sortantes. */
+    public Set<String> calledAets() {
         Set<String> aets = new LinkedHashSet<>();
         if (aet != null) {
             aets.add(aet);
-        } else if (localAet != null && !localAet.isBlank()) {
-            aets.add(localAet.strip());
         }
         outgoing.forEach(r -> {
             if (r.calledAet() != null) {
