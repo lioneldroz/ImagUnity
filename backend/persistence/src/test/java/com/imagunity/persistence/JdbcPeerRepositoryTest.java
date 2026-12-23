@@ -50,4 +50,14 @@ class JdbcPeerRepositoryTest {
         repository.save(new Peer("box-b2", 7, "nouveau", now)); // même contact, nouveau nom
         assertThat(repository.findAll()).extracting(Peer::name).containsExactly("box-b2");
     }
+
+    /** 256 caractères admis par l'annuaire, qui peuvent compter double (hors du plan multilingue de base). */
+    @Test
+    void keepsTheLongestNameAdmittedByTheDirectory() {
+        Peer peer = new Peer("box-b", 5, "\uD83C\uDFE5".repeat(256), now);
+
+        repository.save(peer);
+
+        assertThat(repository.findByName("box-b")).contains(peer);
+    }
 }
