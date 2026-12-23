@@ -22,9 +22,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** {@link TransferRepository} en SQL (H2 dans la box). */
 public final class JdbcTransferRepository implements TransferRepository {
 
-    private static final String COLUMNS = "id, study_uid, called_aet, destination, state, size_bytes, "
-            + "package_group_id, part_count, error_message, created_at, updated_at";
-
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
 
@@ -40,7 +37,8 @@ public final class JdbcTransferRepository implements TransferRepository {
 
     @Override
     public void create(Transfer t) {
-        jdbc.sql("INSERT INTO transfer (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        jdbc.sql("INSERT INTO transfer (id, study_uid, called_aet, destination, state, size_bytes, "
+                        + "package_group_id, part_count, error_message, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(t.id(), t.studyInstanceUid(), t.calledAet(), t.destination(), t.state().name(), t.sizeBytes(),
                         t.packageGroupId(), t.partCount(), t.errorMessage(), Sql.utc(t.createdAt()), Sql.utc(t.updatedAt()))
                 .update();
@@ -60,7 +58,7 @@ public final class JdbcTransferRepository implements TransferRepository {
 
     @Override
     public Optional<Transfer> find(UUID id) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM transfer WHERE id = ?").param(id)
+        return jdbc.sql("SELECT * FROM transfer WHERE id = ?").param(id)
                 .query(JdbcTransferRepository::transfer).optional();
     }
 
@@ -75,14 +73,14 @@ public final class JdbcTransferRepository implements TransferRepository {
         if (states.isEmpty()) {
             return List.of();
         }
-        return jdbc.sql("SELECT " + COLUMNS + " FROM transfer WHERE state IN (:states) ORDER BY created_at")
+        return jdbc.sql("SELECT * FROM transfer WHERE state IN (:states) ORDER BY created_at")
                 .param("states", states.stream().map(Enum::name).toList())
                 .query(JdbcTransferRepository::transfer).list();
     }
 
     @Override
     public List<Transfer> findRecent(int limit) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM transfer ORDER BY updated_at DESC, created_at DESC LIMIT ?")
+        return jdbc.sql("SELECT * FROM transfer ORDER BY updated_at DESC, created_at DESC LIMIT ?")
                 .param(limit).query(JdbcTransferRepository::transfer).list();
     }
 
@@ -151,7 +149,7 @@ public final class JdbcTransferRepository implements TransferRepository {
 
     @Override
     public List<Transfer> findByStudy(String studyInstanceUid, String calledAet, String destination) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM transfer WHERE study_uid = ? AND called_aet = ? "
+        return jdbc.sql("SELECT * FROM transfer WHERE study_uid = ? AND called_aet = ? "
                         + "AND destination = ? ORDER BY created_at DESC")
                 .params(studyInstanceUid, calledAet, destination)
                 .query(JdbcTransferRepository::transfer).list();
