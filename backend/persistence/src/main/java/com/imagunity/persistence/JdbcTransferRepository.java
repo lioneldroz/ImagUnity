@@ -34,9 +34,13 @@ public final class JdbcTransferRepository implements TransferRepository {
         this.jdbc = JdbcClient.create(dataSource);
     }
 
-    /** H2 écrit en différé (500 ms par défaut), même une transaction validée. */
     @Override
     public void sync() {
+        sync(jdbc);
+    }
+
+    /** H2 écrit en différé (500 ms par défaut), même une transaction validée. */
+    static void sync(JdbcClient jdbc) {
         jdbc.sql("CHECKPOINT SYNC").update();
     }
 

@@ -6,19 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferState;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.h2.store.fs.FileUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
@@ -229,25 +225,10 @@ class JdbcTransferRepositoryTest {
             }
             live.sync();
             live.create(received("2.25.1"));
-            assertThat(countAfterStop(base, "-avant")).as("validé, mais pas encore écrit").isZero();
+            assertThat(TestDatabase.countAfterStop(base, "-avant", "transfer")).as("validé, mais pas encore écrit").isZero();
 
             live.sync();
-            assertThat(countAfterStop(base, "-apres")).isEqualTo(1);
-        }
-    }
-
-    private static int countAfterStop(String base, String suffix) throws Exception {
-        try (FileChannel in = FileUtils.open(base + ".mv.db", "r");
-             FileChannel out = FileUtils.open(base + suffix + ".mv.db", "rw")) {
-            ByteBuffer content = ByteBuffer.allocate(Math.toIntExact(in.size()));
-            FileUtils.readFully(in, content);
-            FileUtils.writeFully(out, content.flip());
-        }
-        try (Connection copy = DriverManager.getConnection("jdbc:h2:" + base + suffix);
-             Statement statement = copy.createStatement();
-             ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM transfer")) {
-            rows.next();
-            return rows.getInt(1);
+            assertThat(TestDatabase.countAfterStop(base, "-apres", "transfer")).isEqualTo(1);
         }
     }
 }

@@ -221,7 +221,7 @@ public final class ReceiveOrchestrator {
         for (TransferAnnouncement.Part part : parts) {
             if (transfer.restoredParts().contains(part.index())) {
                 // Copie restée sur le disque si la box s'est arrêtée juste après la restitution du paquet.
-                packets.discardCopies(peerName, part.fileName());
+                packets.discardRestored(peerName, part.fileName());
                 continue;
             }
             Optional<InboundFile> file = inbound.findFiles(peerName, part.fileName()).stream()
@@ -261,9 +261,7 @@ public final class ReceiveOrchestrator {
             return Optional.empty();
         }
         inbound.saveTransfer(progressed);
-        inbound.saveFile(file.with(InboundFile.State.CONSUMED, clock.instant()));
-        LocalFiles.delete(file.file());
-        packets.discardCopies(transfer.peerName(), part.fileName());
+        packets.discardRestored(transfer.peerName(), part.fileName());
         LOG.log(Level.INFO, "Transfert {0} de {1} : paquet {2}/{3} restitué au PACS local ({4} instance(s), {5}/{3} "
                 + "paquet(s))", transfer.transferId(), transfer.peerName(), part.index(), part.count(),
                 progressed.restoredInstances() - transfer.restoredInstances(), progressed.restoredParts().size());

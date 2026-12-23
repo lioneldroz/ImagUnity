@@ -24,6 +24,11 @@ public final class JdbcInboundRepository implements InboundRepository {
     }
 
     @Override
+    public void sync() {
+        JdbcTransferRepository.sync(jdbc);
+    }
+
+    @Override
     public void saveFile(InboundFile f) {
         jdbc.sql("MERGE INTO inbound_file (transport_file_id, peer_name, file_name, size_bytes, state, file_path, "
                         + "updated_at) KEY (transport_file_id) VALUES (?, ?, ?, ?, ?, ?, ?)")

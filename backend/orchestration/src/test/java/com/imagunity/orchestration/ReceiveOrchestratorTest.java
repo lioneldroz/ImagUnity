@@ -820,4 +820,41 @@ class ReceiveOrchestratorTest {
         assertThat(ack.result()).isEqualTo(TransferAck.Result.FAILED);
         assertThat(ack.announcedAt()).isEqualTo(retried.announcedAt());
     }
+
+    @Test
+    void aRestoredPacketIsDeletedOnlyOnceTheDatabaseIsOnDisk() throws IOException {
+        PackagePart part = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE).getFirst();
+        announce(announcement(List.of(part)));
+        long fileId = offer(part);
+        List<List<Integer>> restoredParts = new ArrayList<>();
+        inbound.onSync = () -> {
+            assertThat(transport.downloads.get(fileId)).exists();
+            restoredParts.add(onlyTransfer().restoredParts());
+        };
+
+        download(fileId, part);
+
+        assertThat(restoredParts).as("forcée une fois la restitution enregistrée").containsExactly(List.of(1));
+        assertThat(transport.downloads.get(fileId)).doesNotExist();
+    }
+
+    @Test
+    void aRestoredPacketIsKeptWhenTheDatabaseCannotBeForcedToDisk() throws IOException {
+        List<PackagePart> parts = packages(2, 1);
+        announce(announcement(parts));
+        long fileId = offer(parts.getFirst());
+        inbound.onSync = () -> {
+            throw new IllegalStateException("disque en panne");
+        };
+
+        download(fileId, parts.getFirst());
+
+        assertThat(onlyTransfer().restoredParts()).as("la restitution continue").hasSize(1);
+        assertThat(transport.downloads.get(fileId)).exists();
+
+        inbound.onSync = () -> { };
+        orchestrator.recover();
+        assertThat(transport.downloads.get(fileId)).as("supprimé au démarrage suivant").doesNotExist();
+        assertThat(restored).as("pas restitué deux fois").hasSize(1);
+    }
 }

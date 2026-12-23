@@ -121,6 +121,12 @@ final class MemoryRepositories {
     static final class Inbound implements InboundRepository {
         final Map<Long, InboundFile> files = new LinkedHashMap<>();
         final Map<UUID, InboundTransfer> transfers = new LinkedHashMap<>();
+        int syncs;
+
+        @Override
+        public void sync() {
+            syncs++;
+        }
 
         @Override
         public void saveFile(InboundFile file) {

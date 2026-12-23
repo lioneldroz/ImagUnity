@@ -69,4 +69,9 @@ public final class NotifyingInboundRepository implements InboundRepository {
     public List<InboundTransfer> findAwaitingAck() {
         return delegate.findAwaitingAck();
     }
+
+    @Override
+    public void sync() {
+        delegate.sync();
+    }
 }

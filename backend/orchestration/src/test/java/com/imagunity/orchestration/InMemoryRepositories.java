@@ -144,6 +144,14 @@ final class InMemoryRepositories {
         final Map<Long, com.imagunity.domain.inbound.InboundFile> files = new LinkedHashMap<>();
         final Map<String, com.imagunity.domain.inbound.InboundTransfer> transfers = new LinkedHashMap<>();
 
+        /** Appels à {@link #sync()}, avec ce qu'il faut vérifier à ce moment. */
+        Runnable onSync = () -> { };
+
+        @Override
+        public void sync() {
+            onSync.run();
+        }
+
         @Override
         public void saveFile(com.imagunity.domain.inbound.InboundFile file) {
             files.put(file.transportFileId(), file);

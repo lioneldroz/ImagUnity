@@ -11,6 +11,7 @@ import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 
@@ -125,19 +126,30 @@ final class InboundPackets {
                                 .anyMatch(p -> p.fileName().equals(received.fileName())
                                         && transfer.get().restoredParts().contains(p.index())));
         if (restored) {
-            discardCopies(received.peerName(), received.fileName());
+            discardRestored(received.peerName(), received.fileName());
         }
     }
 
-    /** Supprime les copies reçues, et pas encore utilisées, d'un paquet déjà restitué. */
-    void discardCopies(String peerName, String fileName) {
-        for (InboundFile copy : inbound.findFiles(peerName, fileName)) {
-            if (copy.state() != InboundFile.State.DOWNLOADED) {
-                continue;
-            }
+    /**
+     * Supprime les fichiers reçus d'un paquet restitué, une fois sûr que la base a gardé sa restitution : après un arrêt
+     * brutal, elle pourrait sinon l'avoir oubliée alors que le paquet n'existe plus, et le transfert échouerait. Dans
+     * le doute, ils sont gardés : au prochain démarrage, le paquet sera reconnu comme déjà restitué.
+     */
+    void discardRestored(String peerName, String fileName) {
+        List<InboundFile> copies = inbound.findFiles(peerName, fileName).stream()
+                .filter(f -> f.state() == InboundFile.State.DOWNLOADED).toList();
+        if (copies.isEmpty()) {
+            return;
+        }
+        try {
+            inbound.sync();
+        } catch (RuntimeException e) {
+            LOG.log(Level.ERROR, "Base non forcée sur le disque : paquet restitué " + fileName + " gardé", e);
+            return;
+        }
+        for (InboundFile copy : copies) {
             inbound.saveFile(copy.with(InboundFile.State.CONSUMED, clock.instant()));
             LocalFiles.delete(copy.file());
-            LOG.log(Level.INFO, "Copie en double du paquet {0} supprimée", fileName);
         }
     }
 

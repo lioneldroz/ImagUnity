@@ -31,4 +31,11 @@ public interface InboundRepository {
 
     /** Transferts terminés dont l'accusé n'est pas encore parti (cf. {@link InboundTransfer#awaitsAck()}). */
     List<InboundTransfer> findAwaitingAck();
+
+    /**
+     * Force sur le disque tout ce qui a été enregistré : la base peut différer ses écritures, et perdre les dernières à
+     * un arrêt brutal. À appeler avant de supprimer un fichier, ou d'oublier un message, que ces enregistrements
+     * remplacent.
+     */
+    void sync();
 }

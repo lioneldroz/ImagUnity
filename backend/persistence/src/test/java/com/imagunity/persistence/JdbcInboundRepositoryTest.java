@@ -5,9 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.imagunity.domain.inbound.InboundFile;
 import com.imagunity.domain.inbound.InboundTransfer;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
 import java.time.Instant;
 import java.util.UUID;
+import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 class JdbcInboundRepositoryTest {
 
@@ -104,5 +109,22 @@ class JdbcInboundRepositoryTest {
                 java.util.Map.entry(InboundTransfer.State.ANNOUNCED, 1L),
                 java.util.Map.entry(InboundTransfer.State.RESTORED, 1L),
                 java.util.Map.entry(InboundTransfer.State.FAILED, 1L));
+    }
+
+    /** Cf. {@code JdbcTransferRepositoryTest#syncedRecordsSurviveABrutalStop}. */
+    @Test
+    void syncedRecordsSurviveABrutalStop() throws Exception {
+        String base = "nioMemFS:base-" + UUID.randomUUID();
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:" + base + ";WRITE_DELAY=600000")) {
+            DataSource live = new SingleConnectionDataSource(connection, true);
+            Flyway.configure().dataSource(live).load().migrate();
+            JdbcInboundRepository repository = new JdbcInboundRepository(live);
+            repository.sync();
+            repository.saveTransfer(announced("box-a", "g1"));
+            assertThat(TestDatabase.countAfterStop(base, "-avant", "inbound_transfer")).isZero();
+
+            repository.sync();
+            assertThat(TestDatabase.countAfterStop(base, "-apres", "inbound_transfer")).isEqualTo(1);
+        }
     }
 }
