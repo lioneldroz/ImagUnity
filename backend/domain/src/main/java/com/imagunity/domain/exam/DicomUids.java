@@ -11,8 +11,11 @@ import java.util.regex.Pattern;
  */
 public final class DicomUids {
 
-    /** Expression d'un UID, réutilisable dans d'autres motifs (sans ancres). */
-    public static final String REGEX = "(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*))*";
+    /**
+     * Expression d'un UID, réutilisable dans d'autres motifs (sans ancres). Répétition possessive ({@code *+}) : sans
+     * elle, un nom de plusieurs milliers de composantes épuiserait la pile.
+     */
+    public static final String REGEX = "(?:0|[1-9][0-9]*+)(?:\\.(?:0|[1-9][0-9]*+))*+";
 
     private static final Pattern UID = Pattern.compile(REGEX);
 

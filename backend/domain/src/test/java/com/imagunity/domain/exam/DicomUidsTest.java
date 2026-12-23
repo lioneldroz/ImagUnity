@@ -2,6 +2,8 @@ package com.imagunity.domain.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -20,8 +22,18 @@ class DicomUidsTest {
         assertThat(DicomUids.isValid(uid)).isFalse();
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void rejectsNull() {
         assertThat(DicomUids.isValid(null)).isFalse();
+    }
+
+    @Test
+    void theExpressionHandlesEndlessNames() {
+        Pattern file = Pattern.compile("(" + DicomUids.REGEX + ")\\.dcm");
+
+        assertThat(file.matcher("1" + ".1".repeat(100_000) + ".dcm").matches()).isTrue();
+        assertThat(file.matcher("1" + ".1".repeat(100_000) + "/dcm").matches()).isFalse();
+        assertThat(file.matcher("1.02.dcm").matches()).isFalse();
+        assertThat(file.matcher("1.0.20.dcm").matches()).isTrue();
     }
 }
