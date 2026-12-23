@@ -9,7 +9,7 @@ public interface CentralConfigurationStatus {
 
     /**
      * @param sequence     version appliquée, ou 0 (configuration locale)
-     * @param routingRules règles de routage centrales (noms et partenaires), vide si le routage reste local
+     * @param routingRules ancien bloc de routage (noms et partenaires), signalé mais plus appliqué
      * @param groups       groupes de la box, d'après son entrée d'annuaire
      * @param dicom        nœuds et routes DICOM centraux (une ligne chacun), vide si la configuration DICOM reste
      *                     locale

@@ -80,7 +80,7 @@ class CentralRulesTest {
         CentralRules rules = rules();
         rules.load(); // rien d'enregistré
         assertThat(rules.priority()).isEmpty();
-        assertThat(rules.routing()).isEmpty();
+        assertThat(rules.status().routingRules()).isEmpty();
         assertThat(rules.snapshot().sequence()).isZero();
 
         SignedDocument other = document(9, CentralConfiguration.Target.of(List.of(UUID.randomUUID())), "Modality",
@@ -100,8 +100,6 @@ class CentralRulesTest {
             assertThat(p.source()).isEqualTo("configuration centrale n° 3");
             assertThat(p.rules().defaultPriority()).isEqualTo(4);
         });
-        assertThat(rules.routing()).get().satisfies(r -> assertThat(r).singleElement()
-                .satisfies(rule -> assertThat(rule.destinations()).containsExactly("box-b")));
         assertThat(rules.status().routingRules()).containsExactly("chu → box-b");
         assertThat(rules.status().enabled()).isTrue();
 
@@ -114,7 +112,7 @@ class CentralRulesTest {
         CentralRules restarted = rules();
         restarted.load();
         assertThat(restarted.snapshot().sequence()).isEqualTo(3);
-        assertThat(restarted.routing()).isPresent();
+        assertThat(restarted.snapshot().routing()).isTrue();
         Files.writeString(dir.resolve("configuration-centrale.json"), "illisible");
         CentralRules damaged = rules();
         damaged.load();
@@ -146,7 +144,7 @@ class CentralRulesTest {
         assertThat(again.snapshot().sequence()).as("document gardé sur le disque").isEqualTo(5);
         assertThat(restarted.synchronize(List.of(fourth, fifth))).isTrue();
         assertThat(restarted.snapshot().sequence()).isEqualTo(5);
-        assertThat(restarted.routing()).isPresent();
+        assertThat(restarted.snapshot().routing()).isTrue();
     }
 
     @Test
@@ -161,7 +159,7 @@ class CentralRulesTest {
         assertThat(s.refused()).isEqualTo(5);
         assertThat(s.refusal()).contains("Modalite");
         assertThat(s.routing()).isFalse();
-        assertThat(rules.routing()).as("routage local").isEmpty();
+        assertThat(rules.status().routingRules()).as("sans ancien routage").isEmpty();
         assertThat(rules.priority()).get().satisfies(p -> assertThat(p.error()).contains("Modalite"));
         assertThat(rules.synchronize(List.of(document(5, CentralConfiguration.Target.everyone(), "Modalite",
                 false)))).isFalse();
@@ -295,7 +293,7 @@ class CentralRulesTest {
         groups.set(List.of());
         assertThat(rules.synchronize(List.of(everyone, nord, sud))).isTrue();
         assertThat(rules.snapshot().sequence()).isEqualTo(4);
-        assertThat(rules.routing()).as("routage de la n° 5 abandonné").isEmpty();
+        assertThat(rules.status().routingRules()).as("routage de la n° 5 abandonné").isEmpty();
 
         // Seuls des documents de groupes : hors du groupe, configuration locale.
         Path other = dir.resolve("groupes-seuls.json");
@@ -386,7 +384,7 @@ class CentralRulesTest {
             assertThat(d.incoming()).hasSize(1);
         });
         assertThat(rules.priority()).as("bloc absent : règles locales").isEmpty();
-        assertThat(rules.routing()).isEmpty();
+        assertThat(rules.status().routingRules()).isEmpty();
         assertThat(rules.status().dicom()).containsExactly("AET de la box : IMAGUNITY_NORD",
                 "Nœud ct-urg (CT_URG) : source", "Nœud pacs-nord (PACS_NORD, 10.2.0.15:104) : source et destination",
                 "Route sortante ct-vers-b : CT_URG vers IU_TO_B [Modality=CT] → 1 box",

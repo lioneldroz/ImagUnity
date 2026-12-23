@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
@@ -83,6 +82,10 @@ class DicomConditionTest {
         assertThat(DicomCondition.of("r", fields("SeriesDescription", "|*THORAX*"), null).matches(series("CT", null)))
                 .as("absent ou thorax").isTrue();
         assertThat(DicomCondition.of("r", fields("modality", "M?"), null).matches(series("MR", null))).isTrue();
+        assertThat(DicomCondition.of("r", fields("SeriesDescription", "CHU *"), null)
+                .matches(series("CT", "  chu exemple  "))).as("espaces autour de la valeur").isTrue();
+        assertThat(DicomCondition.of("r", fields("SeriesDescription", "a.b"), null).matches(series("CT", "axb")))
+                .as("caractères spéciaux pris tels quels").isFalse();
     }
 
     @Test
@@ -92,14 +95,16 @@ class DicomConditionTest {
         Map<String, String> nullPattern = new HashMap<>();
         nullPattern.put("Modality", null);
         assertThatThrownBy(() -> DicomCondition.of("Règle o", null, nullPattern)).hasMessageContaining("motif absent");
+        Map<String, String> nullKeyword = new HashMap<>();
+        nullKeyword.put(null, "CT");
+        assertThatThrownBy(() -> DicomCondition.of("Règle n", nullKeyword, null)).hasMessageContaining("inconnu");
 
         assertThat(DicomCondition.ALWAYS.describe()).isEqualTo("toujours");
         assertThat(DicomCondition.of("r", fields("Modality", "CT"), fields("SeriesDescription", "*SCOUT*",
                 "ImageType", "LOCALIZER")).describe())
                 .isEqualTo("Modality=CT, ou (SeriesDescription=*SCOUT* | ImageType=LOCALIZER)");
-        assertThat(new RoutingRule("r", DicomCondition.of("r", null, fields("Modality", "CT|MR")), List.of("box-b"))
-                .describe()).isEqualTo("r (ou (Modality=CT|MR)) → box-b");
-        assertThat(new RoutingRule("r", (DicomCondition) null, List.of("box-b")).matches(series("SR", null))).isTrue();
+        assertThat(DicomCondition.of("r", null, fields("Modality", "CT|MR")).describe())
+                .isEqualTo("ou (Modality=CT|MR)");
     }
 
     @Test

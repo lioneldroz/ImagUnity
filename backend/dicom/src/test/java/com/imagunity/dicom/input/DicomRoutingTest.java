@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.imagunity.dicom.TestDatasets;
 import com.imagunity.dicom.TestScu;
 import com.imagunity.domain.exam.ReceivedStudy;
-import com.imagunity.rules.RoutingRule;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.nio.file.Files;
@@ -37,9 +36,9 @@ class DicomRoutingTest {
     /** Entrée DICOM de la configuration centrale, simulée : IU_TO_B fixe, et routage par champ sur IU_AUTO. */
     private static final TestInput INPUT = TestInput.of(Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b"))
             .routing("IU_AUTO",
-                    new RoutingRule("scanner-chu", Map.of("Modality", "CT", "InstitutionName", "CHU*"),
+                    new TestInput.Rule(Map.of("Modality", "CT", "InstitutionName", "CHU*"),
                             List.of("box-b", "box-c")),
-                    new RoutingRule("irm", Map.of("Modality", "MR"), List.of("box-d")));
+                    new TestInput.Rule(Map.of("Modality", "MR"), List.of("box-d")));
 
     private int port;
     private DicomInputConfig config;
@@ -87,7 +86,7 @@ class DicomRoutingTest {
     void newRulesApplyWithoutRestart() throws Exception {
         java.util.concurrent.atomic.AtomicReference<java.util.Optional<CentralInput>> central =
                 new java.util.concurrent.atomic.AtomicReference<>(TestInput.of(Set.of("ORTHANC_A"), Map.of())
-                        .routing("IU_AUTO", new RoutingRule("central-ct", Map.of("Modality", "CT"), List.of("box-z")))
+                        .routing("IU_AUTO", new TestInput.Rule(Map.of("Modality", "CT"), List.of("box-z")))
                         .supplier().get());
         scp.central(central::get);
         assertThat(pacs.store("IU_AUTO", List.of(image("1.2.9.1", "1.2.9.1.1", "1.2.9.1.1.1", "CT",

@@ -1,6 +1,6 @@
 package com.imagunity.dicom.input;
 
-import com.imagunity.rules.RoutingRule;
+import com.imagunity.rules.DicomCondition;
 import java.net.InetAddress;
 import java.util.List;
 import java.util.Map;
@@ -15,12 +15,20 @@ import org.dcm4che3.data.Attributes;
  */
 public final class TestInput implements CentralInput {
 
+    /** Routage par champ : les instances qui remplissent {@code condition} vont aux partenaires {@code to}. */
+    public record Rule(DicomCondition condition, List<String> to) {
+
+        public Rule(Map<String, String> and, List<String> to) {
+            this(DicomCondition.of("Règle d'essai", and, null), to);
+        }
+    }
+
     private final Set<String> calling;
     private final Map<String, String> routes;
     private final String routingAet;
-    private final List<RoutingRule> rules;
+    private final List<Rule> rules;
 
-    private TestInput(Set<String> calling, Map<String, String> routes, String routingAet, List<RoutingRule> rules) {
+    private TestInput(Set<String> calling, Map<String, String> routes, String routingAet, List<Rule> rules) {
         this.calling = Set.copyOf(calling);
         this.routes = Map.copyOf(routes);
         this.routingAet = routingAet;
@@ -33,7 +41,7 @@ public final class TestInput implements CentralInput {
     }
 
     /** Même entrée, avec un routage par champ DICOM sur {@code aet} : la première règle qui correspond s'applique. */
-    public TestInput routing(String aet, RoutingRule... rules) {
+    public TestInput routing(String aet, Rule... rules) {
         return new TestInput(calling, routes, aet, List.of(rules));
     }
 
@@ -60,7 +68,7 @@ public final class TestInput implements CentralInput {
             return List.of(fixed);
         }
         if (calledAet.equals(routingAet)) {
-            return rules.stream().filter(r -> r.matches(dataset)).findFirst().map(RoutingRule::destinations)
+            return rules.stream().filter(r -> r.condition().matches(dataset)).findFirst().map(Rule::to)
                     .orElseThrow(() -> new RouteRefusedException("Aucune règle de routage ne correspond à cette "
                             + "instance"));
         }

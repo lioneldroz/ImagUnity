@@ -23,13 +23,15 @@ public final class ConfigurationCompiler {
     private ConfigurationCompiler() {
     }
 
-    /** @throws IllegalArgumentException au premier élément invalide */
+    /**
+     * Compile un document. L'ancien bloc {@code routing} est laissé de côté : plus aucune box ne l'applique.
+     *
+     * @throws IllegalArgumentException au premier élément invalide
+     */
     public static Compiled compile(CentralConfiguration configuration) {
         CentralConfiguration.Priority priority = configuration.priority();
-        CentralConfiguration.Routing routing = configuration.routing();
         return new Compiled(RuleSet.compile(priority == null ? null : priority.defaultPriority(),
-                priority == null ? null : specs(priority.rules()), routing == null ? null : specs(routing.rules())),
-                dicom(configuration.dicom()));
+                priority == null ? null : specs(priority.rules())), dicom(configuration.dicom()));
     }
 
     /**
@@ -71,6 +73,6 @@ public final class ConfigurationCompiler {
     }
 
     private static List<RuleSet.Spec> specs(List<CentralConfiguration.Rule> rules) {
-        return rules.stream().map(r -> new RuleSet.Spec(r.name(), r.priority(), r.and(), r.or(), r.to())).toList();
+        return rules.stream().map(r -> new RuleSet.Spec(r.name(), r.priority(), r.and(), r.or())).toList();
     }
 }

@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.dicom.HostileFiles;
 import com.imagunity.dicom.SopIds;
 import com.imagunity.dicom.TestDatasets;
-import com.imagunity.rules.RoutingRule;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.channels.FileChannel;
@@ -41,7 +40,7 @@ class InstanceIntakeTest {
 
     /** Entrée DICOM de la configuration centrale, simulée : IU_TO_B pour box-b, scanners sur IU_AUTO pour box-c. */
     private static final TestInput INPUT = TestInput.of(Set.of(), Map.of("IU_TO_B", "box-b"))
-            .routing("IU_AUTO", new RoutingRule("ct", Map.of("Modality", "CT"), List.of("box-c")));
+            .routing("IU_AUTO", new TestInput.Rule(Map.of("Modality", "CT"), List.of("box-c")));
 
     private IncomingStore store;
     private StudyAssembler assembler;

@@ -10,7 +10,6 @@ import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.rules.DicomRouting;
 import com.imagunity.rules.PrioritySource;
-import com.imagunity.rules.RoutingRule;
 import com.imagunity.rules.RuleSet;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -85,7 +84,7 @@ public final class CentralRules implements CentralConfigurationStatus {
      * @param comment   motif déclaré
      * @param appliedAt date d'application
      * @param priority  vrai si la version fixe les règles de priorité
-     * @param routing   vrai si elle fixe les règles de routage
+     * @param routing   vrai si elle contient l'ancien bloc de routage, ignoré
      * @param refused   dernière version refusée, ou 0
      * @param refusal   raison du refus
      * @param checkedAt dernière lecture des documents publiés
@@ -318,12 +317,6 @@ public final class CentralRules implements CentralConfigurationStatus {
                 + a.configuration().sequence(), a.appliedAt(), refusal));
     }
 
-    /** Règles de routage centrales, si la version appliquée en fixe. */
-    public Optional<List<RoutingRule>> routing() {
-        Applied a = applied;
-        return a == null ? Optional.empty() : Optional.ofNullable(a.rules().routing());
-    }
-
     /** Configuration DICOM centrale, si la version appliquée en fixe une. */
     public Optional<DicomRouting> dicom() {
         Applied a = applied;
@@ -383,15 +376,17 @@ public final class CentralRules implements CentralConfigurationStatus {
         CentralConfiguration c = a == null ? null : a.configuration();
         return new Snapshot(c == null ? 0 : c.sequence(), c == null ? null : c.issuedAt(),
                 c == null ? null : c.author(), c == null ? null : c.comment(), a == null ? null : a.appliedAt(),
-                a != null && a.rules().priority() != null, a != null && a.rules().routing() != null, refused, refusal,
+                a != null && a.rules().priority() != null, c != null && c.routing() != null, refused, refusal,
                 checkedAt, error);
     }
 
     @Override
     public View status() {
         Snapshot s = snapshot();
-        List<String> routingRules = routing().map(rules -> rules.stream().map(r -> r.name() + " → "
-                + String.join(", ", r.destinations())).toList()).orElse(List.of());
+        Applied a = applied;
+        CentralConfiguration.Routing former = a == null ? null : a.configuration().routing();
+        List<String> routingRules = former == null ? List.of() : former.rules().stream().map(r -> r.name() + " → "
+                + String.join(", ", r.to())).toList();
         return new View(true, s.sequence(), s.issuedAt(), s.author(), s.comment(), s.appliedAt(), s.priority(),
                 s.routing(), routingRules, s.refused(), s.refusal(), s.checkedAt(), s.error(),
                 List.copyOf(groups.get()), dicom().map(d -> describe(d, checksByNode())).orElse(List.of()),

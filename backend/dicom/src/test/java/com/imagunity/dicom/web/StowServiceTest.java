@@ -14,7 +14,6 @@ import com.imagunity.dicom.input.TestInput;
 import com.imagunity.dicom.input.TestListener;
 import com.imagunity.dicom.input.TestPorts;
 import com.imagunity.domain.exam.ReceivedStudy;
-import com.imagunity.rules.RoutingRule;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -59,7 +58,7 @@ class StowServiceTest {
     private final BlockingQueue<ReceivedStudy> studies = new LinkedBlockingQueue<>();
     /** Entrée DICOM de la configuration centrale, simulée : destination fixe IU_TO_B, routage des IRM sur IU_AUTO. */
     private static final TestInput INPUT = TestInput.of(Set.of("ORTHANC_A"), Map.of("IU_TO_B", "box-b"))
-            .routing("IU_AUTO", new RoutingRule("irm", Map.of("Modality", "MR"), List.of("box-b", "box-c")));
+            .routing("IU_AUTO", new TestInput.Rule(Map.of("Modality", "MR"), List.of("box-b", "box-c")));
 
     private DicomStoreScp scp;
     private StowService stow;
