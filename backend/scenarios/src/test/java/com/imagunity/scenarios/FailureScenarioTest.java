@@ -48,22 +48,21 @@ class FailureScenarioTest {
     }
 
     @Test
-    void whenTheRecipientPacsIsDownTheSenderIsToldAndARetryDeliversTheExam() throws Exception {
+    void anExamReceivedWhileThePacsIsDownIsRestoredWhenItComesBack() throws Exception {
         b.pacs.stop();
         Studies.Study study = Studies.ct(2, 2);
 
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
-        // B ne peut pas restituer : son transfert échoue, et l'accusé « en échec » le dit à A.
-        Waits.await(() -> "FAILED".equals(b.console.receivedState(study.uid())), "restitution en échec chez B");
-        a.console.awaitSent(study.uid(), "FAILED");
-        assertThat(a.console.sentError(study.uid())).isNotBlank();
+        // B garde l'examen : ni échec, ni accusé.
+        Waits.await(() -> "ANNOUNCED".equals(b.console.receivedState(study.uid())), "examen annoncé à B");
+        Waits.never(() -> !"ANNOUNCED".equals(b.console.receivedState(study.uid())), "examen abandonné par B",
+                Duration.ofSeconds(5));
+        assertThat(a.console.sentState(study.uid())).isEqualTo("ANNOUNCED");
 
-        // Le PACS revient ; l'opérateur de A relance depuis la console.
-        b.pacs.start();
-        assertThat(a.console.retry(study.uid())).isEqualTo(200);
+        b.pacs.start(); // essayé chaque minute : aucune relance n'est nécessaire
 
-        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED", 1, Duration.ofSeconds(150));
         assertThat(b.pacs.study(study.uid())).hasSize(4);
         assertThat(b.console.receivedState(study.uid())).isEqualTo("RESTORED");
     }
