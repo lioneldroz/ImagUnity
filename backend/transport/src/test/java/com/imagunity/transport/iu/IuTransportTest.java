@@ -17,6 +17,8 @@ import com.imagunity.transport.iu.message.IuMsgClient;
 import com.imagunity.transport.iu.message.QueueAddress;
 import com.imagunity.transport.iu.relay.RelayHarness;
 import com.imagunity.transport.iu.relay.Retry;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
@@ -777,5 +779,46 @@ class IuTransportTest {
         restarted.transport().catchUp();
 
         assertThat(restarted.await(TransportEvent.FileFailed.class).fileId()).isEqualTo(fileId);
+    }
+
+    @Test
+    void aReceptionThatCannotBeSavedIsSignalledAsFailed() throws Exception {
+        assertFailureSignalledWhenTheDiskIsFull(TransportEvent.Direction.RECEIVING, "receptions");
+    }
+
+    @Test
+    void aSendThatCannotBeSavedIsSignalledAsFailed() throws Exception {
+        assertFailureSignalledWhenTheDiskIsFull(TransportEvent.Direction.SENDING, "envois");
+    }
+
+    /** Plus aucun état de fichier enregistrable pendant le transfert : son échec ne l'est pas non plus. */
+    private void assertFailureSignalledWhenTheDiskIsFull(TransportEvent.Direction direction, String folder)
+            throws Exception {
+        Box a = a(false);
+        Box b = b(false);
+        Box failing = direction == TransportEvent.Direction.SENDING ? a : b;
+        failing.transport().addListener(event -> {
+            if (event instanceof TransportEvent.FileProgress progress && progress.direction() == direction) {
+                // Dossier à la place du fichier temporaire : cet état ne peut plus être écrit.
+                blockWrites(dir.resolve(failing == a ? "a" : "b").resolve(folder), progress.fileId());
+            }
+        });
+        a.transport().start();
+        b.transport().start();
+        PeerId[] peers = pair(a, b);
+        a.transport().sendFile(peers[0], randomFile(dir.resolve("envoi/paquet-1.tar.zst.iu1"), 1000));
+        if (direction == TransportEvent.Direction.RECEIVING) {
+            b.transport().receiveFile(b.await(TransportEvent.FileOffered.class).fileId(), dir.resolve("recu/paquet"));
+        }
+
+        assertThat(failing.await(TransportEvent.FileFailed.class).reason()).isNotBlank();
+    }
+
+    private static void blockWrites(Path folder, long fileId) {
+        try {
+            Files.createDirectories(folder.resolve(fileId + ".json.tmp"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

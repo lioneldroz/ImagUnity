@@ -287,7 +287,12 @@ final class IncomingFiles {
                 return; // arrêt de la box : la réception reprendra au démarrage
             }
             LOG.log(Level.WARNING, "Réception IU-T {0} en échec : {1}", start.fileId(), e.getMessage());
-            store.save(start.withDone(done).with(IuStore.Status.FAILED));
+            try {
+                store.save(start.withDone(done).with(IuStore.Status.FAILED));
+            } catch (RuntimeException disk) { // disque plein : l'échec est signalé quand même
+                LOG.log(Level.WARNING, "Échec de la réception IU-T {0} non enregistré : {1}", start.fileId(),
+                        disk.getMessage());
+            }
             events.emit(start.fileId(), new TransportEvent.FileFailed(start.fileId(), Retry.reason(e)));
         }
     }
