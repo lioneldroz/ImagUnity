@@ -12,7 +12,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** {@link TransferRepository} qui signale aux consoles chaque transfert créé ou modifié (événement {@code transfer}). */
+/**
+ * {@link TransferRepository} qui signale aux consoles chaque transfert créé ou modifié (événement {@code transfer}).
+ */
 public final class NotifyingTransferRepository implements TransferRepository {
 
     private static final System.Logger LOG = System.getLogger(NotifyingTransferRepository.class.getName());

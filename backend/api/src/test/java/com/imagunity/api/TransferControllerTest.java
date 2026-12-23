@@ -110,7 +110,8 @@ class TransferControllerTest {
 
         TransferViews.Overview overview = controller.overview();
 
-        assertThat(overview.outbound()).containsEntry(TransferState.ANNOUNCED, 2L).containsEntry(TransferState.FAILED, 1L);
+        assertThat(overview.outbound()).containsEntry(TransferState.ANNOUNCED, 2L)
+                .containsEntry(TransferState.FAILED, 1L);
         assertThat(overview.inbound()).containsEntry(InboundTransfer.State.RESTORED, 1L);
         assertThat(overview.ackOverdue()).isEqualTo(1);
         assertThat(overview.peers()).isEqualTo(1);
@@ -171,7 +172,8 @@ class TransferControllerTest {
 
         TransferViews.Outbound retried = controller.retry(t.id());
 
-        assertThat(retried.state()).as("paquets confiés de nouveau, transfert annoncé").isEqualTo(TransferState.ANNOUNCED);
+        assertThat(retried.state()).as("paquets confiés de nouveau, transfert annoncé")
+                .isEqualTo(TransferState.ANNOUNCED);
         assertThat(retried.errorMessage()).isNull();
         assertThat(transport.sent).containsExactly(file);
     }
