@@ -60,7 +60,7 @@ public final class IuTransport implements TransportPort {
     static final String FILE = "iu.file";
     /** Intervalle entre deux nettoyages de l'état des transferts terminés. */
     static final Duration CLEANUP_EVERY = Duration.ofHours(1);
-    /** Message ou offre de fichier que l'orchestrateur n'a pas pu traiter : remis à cet intervalle ({@link Inbox}). */
+    /** Ce que l'orchestrateur n'a pas pu traiter (message, offre, fin de transfert) est remis à cet intervalle. */
     static final Duration REDELIVER_EVERY = Duration.ofMinutes(1);
 
     /**
@@ -125,6 +125,7 @@ public final class IuTransport implements TransportPort {
     private final Clock clock;
     private final IuStore store;
     private final OutgoingFiles outgoing;
+    private final FileEvents fileEvents;
     private final IncomingFiles incoming;
     private final Inbox inbox;
     private final MessageSealer sealer;
@@ -149,9 +150,11 @@ public final class IuTransport implements TransportPort {
         this.sealer = new MessageSealer(boxId, identity, directory, clock);
         this.outbox = new IuOutbox(store, messages, boxId, identity, this::addressesOf, clock,
                 settings.keepState(), id -> !directory.partnerRelays(id).isEmpty());
+        this.fileEvents = new FileEvents(listeners, clock);
         this.outgoing = new OutgoingFiles(settings, store, sealer, outbox, transfers, listeners, boxId, identity,
                 http, clock, retry);
-        this.incoming = new IncomingFiles(settings, store, directory, transfers, listeners, http, clock, retry);
+        this.incoming = new IncomingFiles(settings, store, directory, transfers, listeners, fileEvents,
+                http, clock, retry);
         this.inbox = new Inbox(boxId, store, directory, incoming, listeners, clock);
         this.queues = new ReceiveQueues(settings.relays(), store, messages, boxId, identity, retry,
                 queue -> new IuMailbox(messages, queue, keys, boxId,
@@ -174,6 +177,7 @@ public final class IuTransport implements TransportPort {
         background.add(repeat("iu-remise", redeliverEvery, () -> {
             inbox.redeliver(true);
             incoming.offerAgain();
+            fileEvents.emitAgain();
         }));
         outbox.start();
         outgoing.resume();

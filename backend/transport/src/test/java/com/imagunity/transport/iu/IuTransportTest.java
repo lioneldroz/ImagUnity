@@ -33,6 +33,7 @@ import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -679,5 +680,40 @@ class IuTransportTest {
         int offers = b.all(TransportEvent.FileOffered.class).size();
         Thread.sleep(300);
         assertThat(b.all(TransportEvent.FileOffered.class)).as("traité : plus proposé").hasSize(offers);
+    }
+
+    @Test
+    void theArrivalOfAFileIsSignalledAgainUntilItIsHandled() throws Exception {
+        assertSignalledAgain(TransportEvent.FileReceived.class, dir.resolve("recu/paquet"));
+    }
+
+    @Test
+    void theFailureOfAReceptionIsSignalledAgainUntilItIsHandled() throws Exception {
+        assertSignalledAgain(TransportEvent.FileFailed.class,
+                Files.createFile(dir.resolve("fichier")).resolve("paquet"));
+    }
+
+    /** L'écouteur échoue deux fois (base indisponible un instant) : l'événement est remis une troisième fois. */
+    private void assertSignalledAgain(Class<? extends TransportEvent> type, Path target) throws Exception {
+        Box a = a(false);
+        Box b = b(false);
+        AtomicInteger signalled = new AtomicInteger();
+        for (Box box : List.of(a, b)) {
+            box.transport().redeliverEvery(Duration.ofMillis(50));
+            box.transport().addListener(event -> {
+                if (type.isInstance(event) && signalled.incrementAndGet() < 3) {
+                    throw new IllegalStateException("base indisponible");
+                }
+            });
+            box.transport().start();
+        }
+        PeerId[] peers = pair(a, b);
+        a.transport().sendFile(peers[0], randomFile(dir.resolve("envoi/paquet-1.tar.zst.iu1"), 1000));
+        b.transport().receiveFile(b.await(TransportEvent.FileOffered.class).fileId(), target);
+        for (int i = 0; i < 250 && signalled.get() < 3; i++) {
+            Thread.sleep(20);
+        }
+        Thread.sleep(200);
+        assertThat(signalled).hasValue(3);
     }
 }

@@ -43,6 +43,7 @@ final class IncomingFiles {
     private final IuDirectory directory;
     private final Transfers transfers;
     private final Listeners listeners;
+    private final FileEvents events;
     private final Clock clock;
     private final IuFileDownloader downloader;
     /** Pour un fichier annoncé tôt : un morceau pas encore téléversé est attendu jusqu'à l'expiration du fichier. */
@@ -56,12 +57,13 @@ final class IncomingFiles {
     private final Set<Long> unhandledOffers = ConcurrentHashMap.newKeySet();
 
     IncomingFiles(IuTransport.Settings settings, IuStore store, IuDirectory directory, Transfers transfers,
-                  Listeners listeners, HttpClient http, Clock clock, Retry retry) {
+                  Listeners listeners, FileEvents events, HttpClient http, Clock clock, Retry retry) {
         this.settings = settings;
         this.store = store;
         this.directory = directory;
         this.transfers = transfers;
         this.listeners = listeners;
+        this.events = events;
         this.clock = clock;
         this.downloader = new IuFileDownloader(http, clock, retry);
         this.patientDownloader = new IuFileDownloader(http, clock, retry.withPatience(settings.ttl()));
@@ -86,7 +88,8 @@ final class IncomingFiles {
                 offer(incoming);
                 replayed++;
             } else if (incoming.status() == IuStore.Status.RECEIVED) {
-                listeners.emit(new TransportEvent.FileReceived(peer, incoming.fileId(), Path.of(incoming.target())));
+                events.emit(incoming.fileId(),
+                        new TransportEvent.FileReceived(peer, incoming.fileId(), Path.of(incoming.target())));
                 replayed++;
             }
         }
@@ -236,7 +239,7 @@ final class IncomingFiles {
                 .filter(i -> i.status() != IuStore.Status.COLLECTING)
                 .orElseThrow(() -> new TransportException("Fichier IU-T inconnu : " + fileId));
         if (incoming.status() == IuStore.Status.RECEIVED) {
-            listeners.emit(new TransportEvent.FileReceived(new PeerId(incoming.peerId()), fileId,
+            events.emit(fileId, new TransportEvent.FileReceived(new PeerId(incoming.peerId()), fileId,
                     Path.of(incoming.target())));
             return;
         }
@@ -271,7 +274,8 @@ final class IncomingFiles {
                 place.release();
             }
             store.save(start.received());
-            listeners.emit(new TransportEvent.FileReceived(new PeerId(start.peerId()), start.fileId(), target));
+            events.emit(start.fileId(),
+                    new TransportEvent.FileReceived(new PeerId(start.peerId()), start.fileId(), target));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException e) { // quelle que soit la panne, l'orchestrateur doit la connaître
@@ -280,7 +284,7 @@ final class IncomingFiles {
             }
             LOG.log(Level.WARNING, "Réception IU-T {0} en échec : {1}", start.fileId(), e.getMessage());
             store.save(start.withDone(done).with(IuStore.Status.FAILED));
-            listeners.emit(new TransportEvent.FileFailed(start.fileId(), Retry.reason(e)));
+            events.emit(start.fileId(), new TransportEvent.FileFailed(start.fileId(), Retry.reason(e)));
         }
     }
 }
