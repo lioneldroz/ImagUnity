@@ -31,7 +31,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/directory")
 public class DirectoryController {
 
-
     private static final System.Logger LOG = System.getLogger(DirectoryController.class.getName());
 
     private final ObjectProvider<BoxIdentity> identity;
