@@ -279,6 +279,7 @@ public final class ReleaseTool {
         ReleaseStore store = new ReleaseStore(Path.of(environment.getOrDefault("IMAGUNITY_RELEASE_DIR",
                 "/data/mises-a-jour")), new ReleaseVerifier(key.key(), ReleaseManifest.BOX), clock,
                 message -> err.println("[mises à jour] " + message));
+        store.removeLeftovers();
         store.importDepot();
         return store;
     }

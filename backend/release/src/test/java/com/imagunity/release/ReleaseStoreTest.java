@@ -15,6 +15,7 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -271,5 +272,31 @@ class ReleaseStoreTest {
         Files.writeString(jar, "logiciel 0.2.0");
         store().importDepot();
         assertThat(store().highestInstalled()).as("copie terminée").isEqualTo(2);
+    }
+
+    @Test
+    void leftoversOfInterruptedInstallationsAreRemoved() throws IOException {
+        Path versions = dir.resolve("maj/versions");
+        Path old = Files.createDirectories(versions.resolve(".installation-5-123"));
+        Files.writeString(old.resolve("box.jar"), "reste");
+        Path current = Files.createDirectories(versions.resolve(".installation-6-456"));
+        Path oldDownload = Files.writeString(Files.createDirectories(dir.resolve("maj/telechargement"))
+                .resolve("vieux.jar"), "reste");
+        Path currentDownload = Files.writeString(dir.resolve("maj/telechargement/box.jar"), "en cours");
+        Path kept = installed("3", "0.3.0", 3);
+        FileTime yesterday = FileTime.from(NOW.minus(Duration.ofHours(25)));
+        for (Path path : List.of(old, oldDownload, kept.getParent())) {
+            Files.setLastModifiedTime(path, yesterday);
+        }
+
+        store().removeLeftovers();
+
+        assertThat(old).doesNotExist();
+        assertThat(oldDownload).doesNotExist();
+        assertThat(current).as("installation peut-être en cours").exists();
+        assertThat(currentDownload).exists();
+        assertThat(kept).exists();
+        new ReleaseStore(dir.resolve("vide"), null, null, messages::add).removeLeftovers();
+        assertThat(messages).hasSize(2).allMatch(m -> m.startsWith("Reste d'une installation interrompue supprimé"));
     }
 }

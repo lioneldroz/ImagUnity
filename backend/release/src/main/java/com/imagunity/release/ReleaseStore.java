@@ -5,6 +5,7 @@ import com.imagunity.directory.SignedDocument;
 import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -13,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -278,6 +280,32 @@ public final class ReleaseStore {
             DurableFiles.forceDirectories(versions, dir, flusher);
         } finally {
             deleteRecursively(staging);
+        }
+    }
+
+    /**
+     * Supprime ce que des installations ou téléchargements interrompus (coupure, arrêt) ont laissé depuis plus d'un
+     * jour ; plus récent, un autre lanceur peut être en train de s'en servir. Un échec n'est que signalé.
+     */
+    public void removeLeftovers() {
+        removeLeftovers(dir.resolve("versions"), ".installation-");
+        removeLeftovers(dir.resolve("telechargement"), "");
+    }
+
+    private void removeLeftovers(Path parent, String prefix) {
+        if (!Files.isDirectory(parent)) {
+            return;
+        }
+        FileTime limit = FileTime.from(clock.instant().minus(Duration.ofDays(1)));
+        try (Stream<Path> paths = Files.list(parent)) {
+            for (Path path : paths.filter(p -> p.getFileName().toString().startsWith(prefix)).toList()) {
+                if (Files.getLastModifiedTime(path).compareTo(limit) < 0) {
+                    deleteRecursively(path);
+                    log.accept("Reste d'une installation interrompue supprimé : " + path.getFileName());
+                }
+            }
+        } catch (IOException | UncheckedIOException e) {
+            log.accept("Restes d'installations interrompues non supprimés : " + e);
         }
     }
 
