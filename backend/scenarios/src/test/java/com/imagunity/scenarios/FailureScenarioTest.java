@@ -58,8 +58,8 @@ class FailureScenarioTest {
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
         // B ne peut pas restituer : son transfert échoue, et l'accusé « en échec » le dit à A.
-        Bench.await(() -> "FAILED".equals(b.receivedState(study.uid())), "restitution en échec chez B");
-        Bench.await(() -> "FAILED".equals(a.sentState(study.uid())), "accusé d'échec reçu par A");
+        Waits.await(() -> "FAILED".equals(b.receivedState(study.uid())), "restitution en échec chez B");
+        Waits.await(() -> "FAILED".equals(a.sentState(study.uid())), "accusé d'échec reçu par A");
         assertThat(a.sentTransfer(study.uid()).orElseThrow().path("errorMessage").asString()).isNotBlank();
 
         // Le PACS revient ; l'opérateur de A relance depuis la console.
@@ -67,7 +67,7 @@ class FailureScenarioTest {
         String id = a.sentTransfer(study.uid()).orElseThrow().path("id").asString();
         assertThat(a.retry(id).statusCode()).isEqualTo(200);
 
-        Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé après relance");
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé après relance");
         assertThat(b.pacs.study(study.uid())).hasSize(4);
         assertThat(b.receivedState(study.uid())).isEqualTo("RESTORED");
     }
@@ -79,14 +79,14 @@ class FailureScenarioTest {
 
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
-        Bench.await(() -> "FAILED".equals(a.sentState(study.uid())), "accusé d'échec reçu par A");
+        Waits.await(() -> "FAILED".equals(a.sentState(study.uid())), "accusé d'échec reçu par A");
         assertThat(b.pacs.study(study.uid())).isEmpty();
 
         b.pacs.refuse(false);
         assertThat(a.retry(a.sentTransfer(study.uid()).orElseThrow().path("id").asString()).statusCode())
                 .isEqualTo(200);
 
-        Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé après relance");
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé après relance");
         assertThat(b.pacs.study(study.uid())).hasSize(3);
     }
 
@@ -94,7 +94,7 @@ class FailureScenarioTest {
     void aRetryOfATransferThatDidNotFailIsRefused() throws Exception {
         Studies.Study study = Studies.ct(1, 1);
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
-        Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B");
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B");
 
         assertThat(a.retry(a.sentTransfer(study.uid()).orElseThrow().path("id").asString()).statusCode())
                 .as("seul un transfert en échec se relance").isEqualTo(409);
@@ -107,14 +107,14 @@ class FailureScenarioTest {
 
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
-        Bench.await(() -> "ANNOUNCED".equals(a.sentState(study.uid())), "examen déposé et annoncé");
-        Bench.never(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé d'une box éteinte",
+        Waits.await(() -> "ANNOUNCED".equals(a.sentState(study.uid())), "examen déposé et annoncé");
+        Waits.never(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé d'une box éteinte",
                 Duration.ofSeconds(3));
         assertThat(b.pacs.study(study.uid())).isEmpty();
 
         b.start();
 
-        Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé après le retour de B");
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé après le retour de B");
         assertThat(b.pacs.study(study.uid())).hasSize(6);
     }
 
@@ -125,12 +125,12 @@ class FailureScenarioTest {
 
         assertThat(a.cstore("IU_TO_B", study)).as("l'entrée DICOM reste ouverte sans relais").containsOnly(0);
 
-        Bench.await(() -> a.sentTransfer(study.uid()).isPresent(), "transfert créé par A");
-        Bench.never(() -> !b.pacs.study(study.uid()).isEmpty(), "examen arrivé sans relais", Duration.ofSeconds(3));
+        Waits.await(() -> a.sentTransfer(study.uid()).isPresent(), "transfert créé par A");
+        Waits.never(() -> !b.pacs.study(study.uid()).isEmpty(), "examen arrivé sans relais", Duration.ofSeconds(3));
 
         bench.startRelay();
 
-        Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé après le retour du relais",
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé après le retour du relais",
                 Duration.ofSeconds(120));
         assertThat(b.pacs.study(study.uid())).hasSize(2);
     }
@@ -140,13 +140,13 @@ class FailureScenarioTest {
         b.stop();
         Studies.Study study = Studies.ct(1, 2);
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
-        Bench.await(() -> "ANNOUNCED".equals(a.sentState(study.uid())), "examen annoncé");
+        Waits.await(() -> "ANNOUNCED".equals(a.sentState(study.uid())), "examen annoncé");
 
         a.stop(); // la box A redémarre (arrêt normal, comme pour une mise à jour) avant l'accusé
         a.start();
         b.start();
 
-        Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé reçu après le redémarrage de A");
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé reçu après le redémarrage de A");
         assertThat(b.pacs.study(study.uid())).hasSize(2);
         assertThat(a.sent(study.uid())).as("pas de doublon").hasSize(1);
     }
@@ -166,12 +166,12 @@ class FailureScenarioTest {
         b.stop();
         Studies.Study study = Studies.ct(1, 2);
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
-        Bench.await(() -> "ANNOUNCED".equals(a.sentState(study.uid())), "examen annoncé");
+        Waits.await(() -> "ANNOUNCED".equals(a.sentState(study.uid())), "examen annoncé");
 
         Attributes corrected = study.instances().getFirst();
         corrected.setString(Tag.PatientName, VR.PN, "CORRIGE^NOM");
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
-        Bench.never(() -> a.sent(study.uid()).size() > 1, "correction partie avant la fin du premier transfert",
+        Waits.never(() -> a.sent(study.uid()).size() > 1, "correction partie avant la fin du premier transfert",
                 Duration.ofSeconds(4));
 
         if (restartSender) {
@@ -180,7 +180,7 @@ class FailureScenarioTest {
         }
         b.start();
 
-        Bench.await(() -> a.sent(study.uid()).size() == 2 && a.sent(study.uid()).stream()
+        Waits.await(() -> a.sent(study.uid()).size() == 2 && a.sent(study.uid()).stream()
                 .allMatch(t -> "ACKNOWLEDGED".equals(t.get("state").asString())), "original puis correction confirmés");
         assertThat(b.pacs.study(study.uid())).hasSize(2);
         assertThat(b.pacs.instance(corrected.getString(Tag.SOPInstanceUID)).getString(Tag.PatientName))

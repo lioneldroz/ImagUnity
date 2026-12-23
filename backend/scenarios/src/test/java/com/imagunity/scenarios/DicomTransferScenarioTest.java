@@ -57,7 +57,7 @@ class DicomTransferScenarioTest {
 
         assertThat(a.cstore("IU_TO_B", study)).as("statuts C-STORE").containsOnly(0);
 
-        Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B reçu par A");
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B reçu par A");
         assertSameStudy(study);
         assertThat(b.receivedState(study.uid())).isEqualTo("RESTORED");
         assertThat(b.receivedTransfer(study.uid()).orElseThrow().path("restoredInstances").asInt()).isEqualTo(12);
@@ -71,7 +71,7 @@ class DicomTransferScenarioTest {
 
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
-        Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B reçu par A");
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B reçu par A");
         String transferId = a.sentTransfer(study.uid()).orElseThrow().path("id").asString();
         assertThat(a.parts(transferId)).as("examen découpé en plusieurs paquets").hasSizeGreaterThan(1)
                 .allSatisfy(p -> assertThat(p.path("uploaded").asBoolean()).isTrue());
@@ -87,7 +87,7 @@ class DicomTransferScenarioTest {
         }
 
         for (Studies.Study study : studies) {
-            Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de " + study.uid());
+            Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de " + study.uid());
             assertSameStudy(study);
         }
     }

@@ -46,7 +46,7 @@ class DicomWebScenarioTest {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type")).hasValue("application/dicom+json");
         study.sopInstanceUids().forEach(uid -> assertThat(response.body()).contains(uid));
-        Bench.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B reçu par A");
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B reçu par A");
         assertThat(b.pacs.study(study.uid())).hasSize(6);
         for (var original : study.instances()) {
             assertThat(Studies.pixels(b.pacs.instance(original.getString(Tag.SOPInstanceUID))))
@@ -64,7 +64,7 @@ class DicomWebScenarioTest {
                 Box.multipart(study), Bench.DICOMWEB_USER + ":" + Bench.DICOMWEB_PASSWORD);
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(409);
-        Bench.never(() -> a.sentTransfer(study.uid()).isPresent() || a.sentTransfer(otherStudy).isPresent(),
+        Waits.never(() -> a.sentTransfer(study.uid()).isPresent() || a.sentTransfer(otherStudy).isPresent(),
                 "transfert d'une étude refusée", Duration.ofSeconds(3));
     }
 
@@ -76,7 +76,7 @@ class DicomWebScenarioTest {
                 Box.multipart(study), Bench.DICOMWEB_USER + ":" + Bench.DICOMWEB_PASSWORD);
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        Bench.await(() -> b.pacs.study(study.uid()).size() == 2, "examen restitué dans le PACS de B");
+        Waits.await(() -> b.pacs.study(study.uid()).size() == 2, "examen restitué dans le PACS de B");
     }
 
     @Test
@@ -86,7 +86,7 @@ class DicomWebScenarioTest {
         assertThat(a.stow("IU_TO_B", study, Bench.DICOMWEB_USER + ":mauvais").statusCode()).isEqualTo(401);
         assertThat(a.stow("IU_TO_B", study, null).statusCode()).as("sans compte").isEqualTo(401);
 
-        Bench.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert d'un dépôt refusé",
+        Waits.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert d'un dépôt refusé",
                 Duration.ofSeconds(3));
     }
 
@@ -107,7 +107,7 @@ class DicomWebScenarioTest {
 
         assertThat(response.statusCode()).as("adresse erronée, refusée sans lire les instances").isEqualTo(404);
         assertThat(response.body()).contains("Destination DICOM inconnue : IU_INCONNU");
-        Bench.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert vers une destination inconnue",
+        Waits.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert vers une destination inconnue",
                 Duration.ofSeconds(3));
     }
 

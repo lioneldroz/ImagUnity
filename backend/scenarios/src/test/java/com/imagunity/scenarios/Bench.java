@@ -10,7 +10,6 @@ import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -19,16 +18,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Banc de scénarios : une organisation complète, dans la JVM des tests.
@@ -55,12 +50,6 @@ final class Bench implements AutoCloseable {
     static final String DICOMWEB_PASSWORD = "dicomweb-scenario";
     static final String CONSOLE_HEADER = "X-ImagUnity-Console";
     private static final String PUBLISHER = "responsable:depot-scenario";
-
-    /** Attente maximale d'une condition (transfert, synchronisation de l'annuaire…). */
-    static final Duration TIMEOUT = Duration.ofSeconds(60);
-
-    static final JsonMapper JSON = JsonMapper.builder().build();
-    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
     final Path dir;
     /** Clés du responsable : elles signent les entrées d'annuaire et la configuration centrale. */
@@ -161,7 +150,7 @@ final class Bench implements AutoCloseable {
     /** Attend que le relais ait lu dans l'annuaire que la box a cet état : il accepte ou refuse ses requêtes d'après lui. */
     void awaitRelayView(Box box, String status) {
         LocalDirectory view = relay.getBean(LocalDirectory.class);
-        await(() -> status.equals(view.status(box.boxId()).name()), "le relais voit " + box.spec.name() + " " + status);
+        Waits.await(() -> status.equals(view.status(box.boxId()).name()), "le relais voit " + box.spec.name() + " " + status);
     }
 
     // --- Box ---
@@ -181,7 +170,7 @@ final class Bench implements AutoCloseable {
 
     /** Comme {@link #enroll(Box)}, pour une entrée valable encore {@code remaining} à partir de maintenant. */
     void enroll(Box box, Duration remaining) {
-        SignedDocument request = awaitValue(() -> {
+        SignedDocument request = Waits.awaitValue(() -> {
             SignedDocument r = SignedDocument.fromJson(box.get("/api/v1/directory/enrollment-request?name="
                     + box.spec.name()).body());
             // La demande porte l'adresse de la file de réception de la box sur le relais : attendre qu'elle y soit.
@@ -225,7 +214,7 @@ final class Bench implements AutoCloseable {
             publish("/directory/v1/configurations", document.sign(organizationKeys));
             published.put(box, configurationSequence);
         }
-        published.forEach((box, sequence) -> await(() -> box.configurationSequence() == sequence,
+        published.forEach((box, sequence) -> Waits.await(() -> box.configurationSequence() == sequence,
                 box.spec.name() + " applique sa configuration centrale n° " + sequence));
     }
 
@@ -261,8 +250,8 @@ final class Bench implements AutoCloseable {
     }
 
     private void publish(String path, SignedDocument document) {
-        HttpResponse<String> response = send(HttpRequest.newBuilder(directoryUrl.resolve(path))
-                .header("Authorization", basic(PUBLISHER))
+        HttpResponse<String> response = Http.send(HttpRequest.newBuilder(directoryUrl.resolve(path))
+                .header("Authorization", Http.basic(PUBLISHER))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(document.toJson())));
         if (response.statusCode() / 100 != 2) {
@@ -276,7 +265,7 @@ final class Bench implements AutoCloseable {
      * poignée de main signée ait lié les deux box.
      */
     void pair(Box from, Box to, String name) {
-        await(() -> from.directoryView(to.boxId()).map(b -> b.path("reachable").asBoolean()
+        Waits.await(() -> from.directoryView(to.boxId()).map(b -> b.path("reachable").asBoolean()
                         && "ACTIVE".equals(b.path("status").asString())).orElse(false),
                 from.spec.name() + " voit " + to.spec.name() + " active dans l'annuaire");
         HttpResponse<String> response = from.post("/api/v1/directory/boxes/" + to.boxId() + "/pair",
@@ -284,88 +273,12 @@ final class Bench implements AutoCloseable {
         if (response.statusCode() != 202) {
             throw new IllegalStateException("Appairage refusé : " + response.statusCode() + " " + response.body());
         }
-        await(() -> from.peerBoundTo(to.boxId()) && to.peerBoundTo(from.boxId()),
+        Waits.await(() -> from.peerBoundTo(to.boxId()) && to.peerBoundTo(from.boxId()),
                 "poignée de main entre " + from.spec.name() + " et " + to.spec.name());
-    }
-
-    // --- Outils ---
-
-    static String basic(String account) {
-        return "Basic " + Base64.getEncoder().encodeToString(account.getBytes(StandardCharsets.UTF_8));
-    }
-
-    static HttpResponse<String> send(HttpRequest.Builder request) {
-        try {
-            return HTTP.send(request.timeout(Duration.ofSeconds(30)).build(), HttpResponse.BodyHandlers.ofString());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
-    }
-
-    static JsonNode json(String text) {
-        return JSON.readTree(text);
     }
 
     static URI url(ConfigurableApplicationContext context) {
         return URI.create("http://127.0.0.1:" + context.getEnvironment().getProperty("local.server.port"));
-    }
-
-    /** Attend que la condition soit vraie ({@link #TIMEOUT} au plus). */
-    static void await(BooleanSupplier condition, String what) {
-        await(condition, what, TIMEOUT);
-    }
-
-    static void await(BooleanSupplier condition, String what, Duration timeout) {
-        Instant deadline = Instant.now().plus(timeout);
-        RuntimeException last = null;
-        while (Instant.now().isBefore(deadline)) {
-            try {
-                if (condition.getAsBoolean()) {
-                    return;
-                }
-                last = null;
-            } catch (RuntimeException e) {
-                last = e; // service pas encore prêt : nouvel essai
-            }
-            sleep(Duration.ofMillis(200));
-        }
-        throw new AssertionError("Délai dépassé (" + timeout.toSeconds() + " s) : " + what, last);
-    }
-
-    /** Attend une valeur non nulle. */
-    static <T> T awaitValue(java.util.function.Supplier<T> value, String what) {
-        List<T> found = new ArrayList<>(1);
-        await(() -> {
-            T v = value.get();
-            if (v != null) {
-                found.add(v);
-            }
-            return v != null;
-        }, what);
-        return found.getFirst();
-    }
-
-    /** Vérifie qu'une condition reste fausse pendant {@code during} (ce qui ne doit pas arriver n'arrive pas). */
-    static void never(BooleanSupplier condition, String what, Duration during) {
-        Instant deadline = Instant.now().plus(during);
-        while (Instant.now().isBefore(deadline)) {
-            if (condition.getAsBoolean()) {
-                throw new AssertionError("Inattendu : " + what);
-            }
-            sleep(Duration.ofMillis(200));
-        }
-    }
-
-    static void sleep(Duration duration) {
-        try {
-            Thread.sleep(duration);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 
     @Override

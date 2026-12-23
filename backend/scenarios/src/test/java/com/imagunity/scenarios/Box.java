@@ -144,7 +144,7 @@ final class Box implements AutoCloseable {
                 "--spring.lifecycle.timeout-per-shutdown-phase=5s"));
         context = new SpringApplicationBuilder(BoxApplication.class).run(args.toArray(String[]::new));
         url = Bench.url(context);
-        boxId = UUID.fromString(Bench.json(get("/api/v1/directory").body()).path("boxId").asString());
+        boxId = UUID.fromString(Http.json(get("/api/v1/directory").body()).path("boxId").asString());
     }
 
     /** Arrête la box (coupure de l'établissement) ; son état reste sur disque. */
@@ -167,15 +167,15 @@ final class Box implements AutoCloseable {
 
     private HttpRequest.Builder request(String path) {
         return HttpRequest.newBuilder(url.resolve(path))
-                .header("Authorization", Bench.basic(Bench.CONSOLE_USER + ":" + Bench.CONSOLE_PASSWORD));
+                .header("Authorization", Http.basic(Bench.CONSOLE_USER + ":" + Bench.CONSOLE_PASSWORD));
     }
 
     HttpResponse<String> get(String path) {
-        return Bench.send(request(path).GET());
+        return Http.send(request(path).GET());
     }
 
     HttpResponse<String> post(String path, String json) {
-        return Bench.send(request(path).header(Bench.CONSOLE_HEADER, "1").header("Content-Type", "application/json")
+        return Http.send(request(path).header(Bench.CONSOLE_HEADER, "1").header("Content-Type", "application/json")
                 .POST(json == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json)));
     }
 
@@ -184,7 +184,7 @@ final class Box implements AutoCloseable {
         if (response.statusCode() != 200) {
             throw new IllegalStateException(path + " : " + response.statusCode() + " " + response.body());
         }
-        return Bench.json(response.body());
+        return Http.json(response.body());
     }
 
     /** Cette box vue par l'annuaire de la box courante. */
@@ -288,9 +288,9 @@ final class Box implements AutoCloseable {
                 .header("Accept", "application/dicom+json")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body));
         if (account != null) {
-            request.header("Authorization", Bench.basic(account));
+            request.header("Authorization", Http.basic(account));
         }
-        return Bench.send(request);
+        return Http.send(request);
     }
 
     @Override
