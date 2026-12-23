@@ -27,11 +27,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.http.HttpStatus;
 
 class TransferControllerTest {
 
@@ -134,8 +132,6 @@ class TransferControllerTest {
     void limitIsBounded() {
         assertThatThrownBy(() -> controller.transfers(0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> controller.inboundTransfers(501)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(controller.invalidRequest(new IllegalArgumentException("limit")).getStatus())
-                .isEqualTo(HttpStatus.BAD_REQUEST.value());
     }
 
     @Test
@@ -159,8 +155,6 @@ class TransferControllerTest {
     void unknownTransferIsNotFound() {
         assertThatThrownBy(() -> controller.transfer(UUID.randomUUID())).isInstanceOf(NoSuchElementException.class);
         assertThatThrownBy(() -> controller.retry(UUID.randomUUID())).isInstanceOf(NoSuchElementException.class);
-        assertThat(controller.notFound(new NoSuchElementException("x")).getStatus())
-                .isEqualTo(HttpStatus.NOT_FOUND.value());
     }
 
     @Test
@@ -197,10 +191,6 @@ class TransferControllerTest {
         Transfer t = transfer("2.25.1", TransferState.ANNOUNCED, now);
 
         assertThatThrownBy(() -> controller.retry(t.id())).isInstanceOf(RetryRefusedException.class);
-        assertThat(controller.retryRefused(new RetryRefusedException("non")).getStatus())
-                .isEqualTo(HttpStatus.CONFLICT.value());
-        assertThat(controller.busy(new TimeoutException()).getStatus())
-                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
     }
 
     @Test

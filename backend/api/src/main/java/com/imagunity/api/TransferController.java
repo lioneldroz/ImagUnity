@@ -5,7 +5,6 @@ import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferRepository;
 import com.imagunity.domain.transfer.TransferState;
-import com.imagunity.orchestration.RetryRefusedException;
 import com.imagunity.orchestration.SendOrchestrator;
 import java.time.Clock;
 import java.time.Duration;
@@ -17,10 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -124,26 +120,5 @@ public class TransferController {
             throw new IllegalArgumentException("limit doit être compris entre 1 et " + MAX_LIMIT);
         }
         return limit;
-    }
-
-    @ExceptionHandler(NoSuchElementException.class)
-    ProblemDetail notFound(NoSuchElementException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
-    }
-
-    @ExceptionHandler(RetryRefusedException.class)
-    ProblemDetail retryRefused(RetryRefusedException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    ProblemDetail invalidRequest(IllegalArgumentException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-    }
-
-    @ExceptionHandler(TimeoutException.class)
-    ProblemDetail busy(TimeoutException e) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-                "L'orchestrateur n'a pas répondu à temps ; la relance aura lieu dès qu'il sera libre");
     }
 }

@@ -25,7 +25,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 
 class DirectoryControllerTest {
 
@@ -139,8 +138,6 @@ class DirectoryControllerTest {
 
         assertThat(controller.directory().enabled()).isFalse();
         assertThatThrownBy(() -> controller.enrollmentRequest(null)).isInstanceOf(NoSuchElementException.class);
-        assertThat(controller.notFound(new NoSuchElementException("x")).getStatus())
-                .isEqualTo(HttpStatus.NOT_FOUND.value());
     }
 
     @Test
@@ -206,9 +203,6 @@ class DirectoryControllerTest {
         assertThatThrownBy(() -> controller.pair(partner.boxId(), new DirectoryController.PairRequest("../x")))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(controller.conflict(new IllegalStateException("x")).getStatus()).isEqualTo(409);
-        assertThat(controller.invalid(new IllegalArgumentException("x")).getStatus()).isEqualTo(400);
-        assertThat(controller.transportUnavailable(new com.imagunity.transport.TransportException("x")).getStatus())
-                .isEqualTo(502);
     }
 
     @Test
