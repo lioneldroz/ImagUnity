@@ -18,7 +18,7 @@ class PendingReceptionsTest {
     @Test
     void receptionsAreResumedWhileTheBoxRunsIncludingAfterARestart() throws InterruptedException {
         ReceiveOrchestrator receiver = new ReceiveOrchestrator(null, null, null, new PackageReader(1), null,
-                Path.of("inbox"), 1, task -> attempts.incrementAndGet(), Runnable::run,
+                Path.of("inbox"), 1, task -> attempts.incrementAndGet(), Runnable::run, Runnable::run,
                 Clock.systemUTC(), PeerSecurity.none());
         PendingReceptions pending = new PendingReceptions(receiver, Duration.ofMillis(10));
         pending.stop(); // jamais démarré : sans effet

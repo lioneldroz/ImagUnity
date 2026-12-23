@@ -32,9 +32,9 @@ import java.util.function.Consumer;
  * sans attendre les autres ; les séries prioritaires, dans les premiers paquets, arrivent ainsi les premières. Une fois
  * tous les paquets restitués, le nombre d'instances est contrôlé et l'accusé part.
  *
- * <p>La restitution elle-même se fait sur son propre fil : un PACS lent ou figé ne retient ni les envois, ni les autres
- * réceptions. Tout le reste (états, base) reste sur le fil de l'orchestrateur, qui reçoit le résultat. Un transfert n'a
- * qu'un paquet en restitution à la fois.
+ * <p>La restitution elle-même se fait sur ses propres fils : un PACS lent ou figé ne retient ni les envois, ni les
+ * autres réceptions. Tout le reste (états, base) reste sur le fil de l'orchestrateur, qui reçoit le résultat. Un
+ * transfert n'a qu'un paquet en restitution à la fois.
  *
  * <p>Un PACS injoignable ne met pas le transfert en échec : ses paquets sont gardés, et la restitution reprend au
  * retour du PACS, essayé à chaque {@link #retryWaiting}. L'échec n'est déclaré qu'au bout de {@link #PATIENCE},
@@ -85,7 +85,7 @@ final class Restorations {
         }
     }
 
-    /** Paquet confié au fil de restitution. */
+    /** Paquet confié à un fil de restitution. */
     private record Job(InboundTransfer transfer, TransferAnnouncement announcement, TransferAnnouncement.Part part,
                        InboundFile file, UUID origin) {
     }
@@ -97,6 +97,7 @@ final class Restorations {
     private final PacketRestorer restorer;
     private final Executor executor;
     private final Executor restoring;
+    private final Executor probes;
     private final Clock clock;
     private final Consumer<InboundTransfer> completed;
     private final BiConsumer<InboundTransfer, String> failure;
@@ -116,13 +117,14 @@ final class Restorations {
 
     /**
      * @param executor  fil de l'orchestrateur
-     * @param restoring fil des restitutions
+     * @param restoring fils des restitutions
+     * @param probes    fil des essais de PACS injoignables
      * @param completed transfert entièrement restitué, déjà enregistré
      * @param failure   met en échec un transfert, avec le motif
      */
     Restorations(InboundRepository inbound, PeerRepository peers, TransferMessages messages, InboundPackets packets,
-                 PacketRestorer restorer, Executor executor, Executor restoring, Clock clock,
-                 Consumer<InboundTransfer> completed, BiConsumer<InboundTransfer, String> failure) {
+                 PacketRestorer restorer, Executor executor, Executor restoring, Executor probes,
+                 Clock clock, Consumer<InboundTransfer> completed, BiConsumer<InboundTransfer, String> failure) {
         this.inbound = inbound;
         this.peers = peers;
         this.messages = messages;
@@ -130,6 +132,7 @@ final class Restorations {
         this.restorer = restorer;
         this.executor = executor;
         this.restoring = restoring;
+        this.probes = probes;
         this.clock = clock;
         this.completed = completed;
         this.failure = failure;
@@ -159,7 +162,7 @@ final class Restorations {
         for (String pacs : waiting.values().stream().map(Waiting::pacs).distinct().toList()) {
             if (probing.add(pacs)) {
                 try {
-                    restoring.execute(() -> {
+                    probes.execute(() -> {
                         boolean up = answers(pacs);
                         executor.execute(() -> probed(pacs, up));
                     });
@@ -171,7 +174,7 @@ final class Restorations {
         }
     }
 
-    /** Sur le fil des restitutions. */
+    /** Sur le fil des essais. */
     private boolean answers(String pacs) {
         try {
             return restorer.reachable(pacs);
@@ -309,7 +312,7 @@ final class Restorations {
         }
     }
 
-    /** Sur le fil des restitutions. */
+    /** Sur un fil des restitutions. */
     private void restore(Job job) {
         PacketRestorer.Restored restored = null;
         Throwable error = null;

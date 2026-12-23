@@ -75,7 +75,7 @@ class EncryptedEndToEndTest {
         sender.start();
         new ReceiveOrchestrator(inboundB, peersB, transportB, new PackageReader(1L << 30),
                 (origin, study, instances) -> pacsB.addAll(instances),
-                dir.resolve("b/inbox"), 1L << 30, Runnable::run, Runnable::run, clock,
+                dir.resolve("b/inbox"), 1L << 30, Runnable::run, Runnable::run, Runnable::run, clock,
                 new PeerSecurity(new DirectoryPeerAuthorization(directory, boxB.boxId()),
                         new MessageSigner(boxB, directory),
                         new DirectoryPacketEncryption(directory, keysUsedByB))).start();

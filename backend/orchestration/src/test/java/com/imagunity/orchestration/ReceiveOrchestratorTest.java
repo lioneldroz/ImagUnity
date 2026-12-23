@@ -115,7 +115,7 @@ class ReceiveOrchestratorTest {
             }
         };
         return new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(1L << 30), pacs,
-                dir.resolve("inbox"), maxFileSize, Runnable::run, restoring, clock, PeerSecurity.none());
+                dir.resolve("inbox"), maxFileSize, Runnable::run, restoring, restoring, clock, PeerSecurity.none());
     }
 
     /** Paquets produits par un vrai empaqueteur, comme chez l'émetteur. */
@@ -578,7 +578,8 @@ class ReceiveOrchestratorTest {
     void failingStepIsLoggedNotPropagated() {
         // Dépôt des partenaires absent : l'étape échoue, l'erreur est journalisée et rien n'est enregistré.
         ReceiveOrchestrator fragile = new ReceiveOrchestrator(inbound, null, transport, new PackageReader(1),
-                (origin, s, i) -> { }, dir, 10, Runnable::run, Runnable::run, clock, PeerSecurity.none());
+                (origin, s, i) -> { }, dir, 10, Runnable::run, Runnable::run, Runnable::run, clock,
+                PeerSecurity.none());
         fragile.start();
 
         transport.emit(new TransportEvent.FileOffered(SENDER, 1, "x", 1));
@@ -781,7 +782,8 @@ class ReceiveOrchestratorTest {
     /** Orchestrateur abonné au transport, avec cette autorisation des partenaires. */
     private void startWith(PeerAuthorization authorization) {
         orchestrator = new ReceiveOrchestrator(inbound, peers, transport, new PackageReader(1L << 30),
-                (origin, s, i) -> restored.add(i), dir.resolve("inbox"), 1L << 30, Runnable::run, Runnable::run, clock,
+                (origin, s, i) -> restored.add(i), dir.resolve("inbox"), 1L << 30, Runnable::run,
+                Runnable::run, Runnable::run, clock,
                 new PeerSecurity(authorization, null, PacketEncryption.none()));
         orchestrator.start();
     }

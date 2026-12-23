@@ -80,11 +80,13 @@ public final class ReceiveOrchestrator {
 
     /**
      * @param executor  fil des étapes, à un seul fil
-     * @param restoring fil des restitutions, à un seul fil : un PACS lent ou figé n'y retient que les restitutions
+     * @param restoring fils des restitutions : un PACS lent ou figé n'en retient qu'un
+     * @param probes    fil des essais de PACS injoignables, qui n'attendent pas une restitution
      */
     public ReceiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
                                PackageReader reader, StudyRestorer restorer, Path inboxDir, long maxFileSize,
-                               Executor executor, Executor restoring, Clock clock, PeerSecurity security) {
+                               Executor executor, Executor restoring, Executor probes, Clock clock,
+                               PeerSecurity security) {
         this.inbound = inbound;
         this.peers = peers;
         this.transport = transport;
@@ -95,8 +97,8 @@ public final class ReceiveOrchestrator {
         this.packets = new InboundPackets(inbound, transport, inboxDir, maxFileSize, clock, messages,
                 this::advance, this::fail);
         this.restorations = new Restorations(inbound, peers, messages, packets,
-                new PacketRestorer(reader, restorer, security.encryption(), inboxDir), executor, restoring, clock,
-                this::sendAck, this::fail);
+                new PacketRestorer(reader, restorer, security.encryption(), inboxDir), executor, restoring, probes,
+                clock, this::sendAck, this::fail);
     }
 
     /** S'abonne aux événements du transport, reprend les transferts annoncés et les accusés en attente. */

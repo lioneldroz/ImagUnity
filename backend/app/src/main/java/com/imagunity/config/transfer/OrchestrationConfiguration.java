@@ -52,6 +52,8 @@ class OrchestrationConfiguration {
     /** Intervalle entre deux regards sur l'heure de purge de l'historique, et répit entre deux lots. */
     private static final Duration PURGE_CHECK_EVERY = Duration.ofMinutes(1);
     private static final Duration PURGE_PAUSE = Duration.ofMillis(200);
+    /** Restitutions simultanées. */
+    private static final int RESTORATIONS = 4;
     private static final Logger LOG = LoggerFactory.getLogger(OrchestrationConfiguration.class);
 
     /** Dépôt SQL ; chaque changement est signalé aux consoles connectées. */
@@ -77,10 +79,20 @@ class OrchestrationConfiguration {
         return Executors.newSingleThreadExecutor(Thread.ofPlatform().name("orchestrateur").daemon().factory());
     }
 
-    /** Restitutions au PACS, une à la fois : un PACS lent ou figé ne retient pas les autres étapes des transferts. */
+    /**
+     * Restitutions aux PACS : un PACS lent ou figé, qui ne reçoit qu'une étude à la fois, n'en retient qu'une. Chacune
+     * occupe sur le disque son paquet déchiffré, puis dépaqueté.
+     */
     @Bean(destroyMethod = "shutdown")
     ExecutorService restoringExecutor() {
-        return Executors.newSingleThreadExecutor(Thread.ofPlatform().name("restitution").daemon().factory());
+        return Executors.newFixedThreadPool(RESTORATIONS, Thread.ofPlatform().name("restitution-", 1).daemon()
+                .factory());
+    }
+
+    /** Essais des PACS injoignables, à part : ils n'attendent pas la fin d'une restitution. */
+    @Bean(destroyMethod = "shutdown")
+    ExecutorService probeExecutor() {
+        return Executors.newSingleThreadExecutor(Thread.ofPlatform().name("essai-pacs").daemon().factory());
     }
 
     /**
@@ -128,13 +140,15 @@ class OrchestrationConfiguration {
     ReceiveOrchestrator receiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
                                             StudyRestorer restorer, RestoreProperties properties,
                                             ExecutorService orchestrationExecutor,
-                                            ExecutorService restoringExecutor, Clock clock,
+                                            ExecutorService restoringExecutor, ExecutorService probeExecutor,
+                                            Clock clock,
                                             ObjectProvider<PeerAuthorization> authorization,
                                             ObjectProvider<MessageSigner> signer,
                                             ObjectProvider<PacketEncryption> encryption) {
         return new ReceiveOrchestrator(inbound, peers, transport,
                 new PackageReader(properties.maxUnpackedSize().toBytes()), restorer, properties.inboxDir(),
-                properties.maxInboundFileSize().toBytes(), orchestrationExecutor, restoringExecutor, clock,
+                properties.maxInboundFileSize().toBytes(), orchestrationExecutor, restoringExecutor, probeExecutor,
+                clock,
                 new PeerSecurity(authorization.getObject(), signer.getObject(), encryption.getObject()));
     }
 

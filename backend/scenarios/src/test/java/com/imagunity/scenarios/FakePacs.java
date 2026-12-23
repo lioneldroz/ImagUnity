@@ -5,13 +5,14 @@ import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
-import org.dcm4che3.net.Association;
 import org.dcm4che3.net.ApplicationEntity;
+import org.dcm4che3.net.Association;
 import org.dcm4che3.net.Connection;
 import org.dcm4che3.net.Device;
 import org.dcm4che3.net.PDVInputStream;
@@ -34,6 +35,8 @@ final class FakePacs implements AutoCloseable {
     final int port;
     private final Map<String, Attributes> received = new ConcurrentHashMap<>();
     private volatile boolean refuse;
+    /** PACS figé : il ouvre la connexion et reçoit les images, mais ne répond plus à aucune. */
+    private volatile CountDownLatch frozen = new CountDownLatch(0);
     private Device device;
     private ExecutorService executor;
     private ScheduledExecutorService scheduler;
@@ -64,6 +67,11 @@ final class FakePacs implements AutoCloseable {
             protected void store(Association as, PresentationContext pc, Attributes rq, PDVInputStream data,
                                  Attributes rsp) throws IOException {
                 Attributes dataset = data.readDataset(pc.getTransferSyntax());
+                try {
+                    frozen.await();
+                } catch (InterruptedException e) {
+                    throw new DicomServiceException(Status.ProcessingFailure, "PACS simulé arrêté");
+                }
                 if (refuse) {
                     throw new DicomServiceException(Status.OutOfResources, "PACS simulé : refus demandé");
                 }
@@ -98,6 +106,15 @@ final class FakePacs implements AutoCloseable {
     /** Fait refuser (statut d'échec) les instances reçues, ou les accepter de nouveau. */
     void refuse(boolean refuse) {
         this.refuse = refuse;
+    }
+
+    /** Ne répond plus aux images reçues, jusqu'à {@link #thaw()}. */
+    void freeze() {
+        frozen = new CountDownLatch(1);
+    }
+
+    void thaw() {
+        frozen.countDown();
     }
 
     /** Instances reçues de cette étude. */
