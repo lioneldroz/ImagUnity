@@ -1,8 +1,13 @@
 package com.imagunity.configuration;
 
 import com.imagunity.directory.NodeCheck;
+import com.imagunity.rules.DicomCondition;
+import com.imagunity.rules.DicomRouting;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** État de la configuration centralisée appliquée par la box, montré par la console. */
 public interface CentralConfigurationStatus {
@@ -41,6 +46,27 @@ public interface CentralConfigurationStatus {
             nodes = List.copyOf(nodes);
             outgoing = List.copyOf(outgoing);
             incoming = List.copyOf(incoming);
+        }
+
+        /** Vue de la configuration DICOM compilée, avec ce que la box constate de chaque appareil. */
+        static Dicom of(DicomRouting routing, List<NodeCheck> checks) {
+            Map<String, NodeCheck> checkByNode = checks.stream().collect(Collectors.toMap(NodeCheck::node, c -> c,
+                    (a, b) -> a));
+            Map<String, String> nameByAet = routing.nodes().values().stream().collect(Collectors.toMap(
+                    DicomRouting.Node::aet, DicomRouting.Node::name, (a, b) -> a));
+            return new Dicom(routing.aet(),
+                    routing.nodes().values().stream().map(n -> new Node(n.name(), n.aet(), n.host(), n.port(),
+                            n.source(), n.destination(), checkByNode.get(n.name()))).toList(),
+                    routing.outgoing().stream().map(r -> new Route(r.name(), r.fromAets().stream()
+                            .map(nameByAet::get).sorted().toList(), r.calledAet(), filter(r.condition()),
+                            r.to().stream().map(UUID::toString).toList())).toList(),
+                    routing.incoming().stream().map(r -> new Route(r.name(), r.from().stream()
+                            .map(UUID::toString).sorted().toList(), null, filter(r.condition()), r.to())).toList(),
+                    NodeCheck.ECHO_EVERY.toMinutes());
+        }
+
+        private static String filter(DicomCondition condition) {
+            return condition.isAlways() ? null : condition.describe();
         }
     }
 

@@ -12,6 +12,7 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.rules.DicomRouting;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -410,9 +411,9 @@ class CentralRulesTest {
             assertThat(r.filter()).contains("Modality=MR");
             assertThat(r.to()).containsExactly("pacs-nord");
         });
-        assertThat(CentralRules.devices(com.imagunity.rules.DicomRouting.compile(null, List.of(), List.of(new com
-                .imagunity.rules.DicomRouting.RouteSpec("r", List.of(), null, Map.of(), Map.of(), List.of(UUID
-                .randomUUID().toString()))), List.of()), Map.of()).outgoing()).singleElement()
+        DicomRouting unfiltered = DicomRouting.compile(null, List.of(), List.of(new DicomRouting.RouteSpec("r",
+                List.of(), null, Map.of(), Map.of(), List.of(UUID.randomUUID().toString()))), List.of());
+        assertThat(CentralConfigurationStatus.Dicom.of(unfiltered, List.of()).outgoing()).singleElement()
                 .satisfies(r -> assertThat(r.filter()).as("sans filtre").isNull());
 
         // Filtre au mot-clé inconnu : refusé, la version en vigueur reste.

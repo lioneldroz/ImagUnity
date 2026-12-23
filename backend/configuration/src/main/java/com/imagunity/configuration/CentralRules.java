@@ -9,7 +9,6 @@ import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.domain.storage.DurableFiles;
-import com.imagunity.rules.DicomCondition;
 import com.imagunity.rules.DicomRouting;
 import com.imagunity.rules.PriorityRules;
 import com.imagunity.rules.PrioritySource;
@@ -357,29 +356,7 @@ public final class CentralRules implements CentralConfigurationStatus {
                 .map(r -> r.name() + " → " + String.join(", ", r.to())).toList();
         return new View(c.sequence(), c.issuedAt(), c.author(), c.comment(), a.appliedAt(), a.priority() != null,
                 c.routing() != null, formerRouting, refused, refusal, checkedAt, error, boxGroups,
-                a.dicom() == null ? null : devices(a.dicom(), checksByNode()));
-    }
-
-    private java.util.Map<String, NodeCheck> checksByNode() {
-        return nodeChecks.get().stream().collect(java.util.stream.Collectors.toMap(NodeCheck::node, c -> c,
-                (a, b) -> a));
-    }
-
-    /** Configuration DICOM centrale structurée pour la console : appareils (avec leur état), envois, réceptions. */
-    static CentralConfigurationStatus.Dicom devices(DicomRouting d, java.util.Map<String, NodeCheck> checks) {
-        java.util.Map<String, String> nameByAet = new java.util.HashMap<>();
-        d.nodes().values().forEach(n -> nameByAet.putIfAbsent(n.aet(), n.name()));
-        java.util.function.Function<DicomCondition, String> filter = c ->
-                c.isAlways() ? null : c.describe();
-        return new CentralConfigurationStatus.Dicom(d.aet(),
-                d.nodes().values().stream().map(n -> new CentralConfigurationStatus.Node(n.name(), n.aet(), n.host(),
-                        n.port(), n.source(), n.destination(), checks.get(n.name()))).toList(),
-                d.outgoing().stream().map(r -> new CentralConfigurationStatus.Route(r.name(), r.fromAets().stream()
-                        .map(aet -> nameByAet.getOrDefault(aet, aet)).sorted().toList(), r.calledAet(),
-                        filter.apply(r.condition()), r.to().stream().map(UUID::toString).toList())).toList(),
-                d.incoming().stream().map(r -> new CentralConfigurationStatus.Route(r.name(), r.from().stream()
-                        .map(UUID::toString).sorted().toList(), null, filter.apply(r.condition()), r.to())).toList(),
-                NodeCheck.ECHO_EVERY.toMinutes());
+                a.dicom() == null ? null : Dicom.of(a.dicom(), nodeChecks.get()));
     }
 
     /**
