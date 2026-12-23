@@ -11,8 +11,8 @@ import java.util.function.Supplier;
 
 /**
  * Règles de priorité en vigueur : celles de la configuration centralisée, relues avant chaque empaquetage (un
- * changement s'applique sans redémarrage). Sans bloc de priorité central, les règles de repli : aucune règle, toutes
- * les séries à la priorité par défaut.
+ * changement s'applique sans redémarrage). Sans bloc de priorité central, toutes les séries ont la priorité par
+ * défaut.
  */
 public final class ReloadablePriority implements SeriesPriority, PrioritySource {
 
@@ -20,37 +20,23 @@ public final class ReloadablePriority implements SeriesPriority, PrioritySource 
     /** Règles de la configuration centralisée, si elle en fixe. */
     private volatile Supplier<Optional<Snapshot>> central = Optional::empty;
 
-    private ReloadablePriority(PriorityRules rules, String source, Clock clock) {
-        this.fallback = new Snapshot(rules, source, clock.instant(), null);
+    /** Aucune règle, tant que la configuration centrale n'en fixe pas. */
+    public ReloadablePriority(Clock clock) {
+        this.fallback = new Snapshot(PriorityRules.NONE, "aucune règle centrale", clock.instant(), null);
     }
 
-    /** Sans règle : toutes les séries à la priorité par défaut, tant que la configuration centrale n'en fixe pas. */
-    public static ReloadablePriority none(Clock clock) {
-        return new ReloadablePriority(PriorityRules.NONE, "aucune règle centrale", clock);
-    }
-
-    /** Règles de repli fixées (tests). */
-    public static ReloadablePriority fixed(PriorityRules rules, Clock clock) {
-        return new ReloadablePriority(rules, rules.rules().isEmpty() ? "aucune règle" : "configuration", clock);
-    }
-
-    @Override
-    public Snapshot snapshot() {
-        return state();
-    }
-
-    /** Règles de la configuration centralisée (vide : règles de repli). */
+    /** Règles de la configuration centralisée (vide : elle n'en fixe pas). */
     public void central(Supplier<Optional<Snapshot>> central) {
         this.central = central;
     }
 
-    /** Règles en vigueur : celles de la configuration centralisée, sinon celles de repli. */
-    public Snapshot state() {
+    @Override
+    public Snapshot snapshot() {
         return central.get().orElse(fallback);
     }
 
     @Override
     public int of(List<ReceivedInstance> series) {
-        return state().rules().of(series);
+        return snapshot().rules().of(series);
     }
 }

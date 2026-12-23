@@ -109,7 +109,7 @@ class OrchestrationConfiguration {
             LOG.warn("Réglages locaux de priorité ignorés, à retirer : {}. Les règles de priorité viennent désormais de "
                     + "la configuration centrale (IMAGUNITY_PRIORITY_*)", leftovers);
         }
-        return ReloadablePriority.none(clock);
+        return new ReloadablePriority(clock);
     }
 
     @Bean

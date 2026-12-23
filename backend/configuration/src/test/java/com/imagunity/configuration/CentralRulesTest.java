@@ -12,7 +12,6 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
-import com.imagunity.rules.PriorityRules;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -223,10 +222,10 @@ class CentralRulesTest {
 
     @Test
     void centralPriorityRulesReplaceTheFallback() {
-        ReloadablePriority priority = ReloadablePriority.fixed(new PriorityRules(6, List.of()), clock);
+        ReloadablePriority priority = new ReloadablePriority(clock);
         CentralRules rules = rules();
         priority.central(rules::priority);
-        assertThat(priority.snapshot().source()).isEqualTo("aucune règle");
+        assertThat(priority.snapshot().source()).isEqualTo("aucune règle centrale");
         rules.synchronize(List.of(document(2, CentralConfiguration.Target.everyone(), "Modality", false)));
         assertThat(priority.snapshot().source()).isEqualTo("configuration centrale n° 2");
         assertThat(priority.snapshot().rules().defaultPriority()).isEqualTo(4);

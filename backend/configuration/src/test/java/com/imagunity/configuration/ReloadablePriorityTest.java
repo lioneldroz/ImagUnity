@@ -20,17 +20,17 @@ class ReloadablePriorityTest {
 
     @Test
     void withoutCentralRulesEverySeriesHasTheDefaultPriority() {
-        ReloadablePriority none = ReloadablePriority.none(clock);
+        ReloadablePriority none = new ReloadablePriority(clock);
 
-        assertThat(none.state().source()).isEqualTo("aucune règle centrale");
-        assertThat(none.state().rules().rules()).isEmpty();
-        assertThat(none.state().error()).isNull();
+        assertThat(none.snapshot().source()).isEqualTo("aucune règle centrale");
+        assertThat(none.snapshot().rules().rules()).isEmpty();
+        assertThat(none.snapshot().error()).isNull();
         assertThat(none.of(List.of())).isEqualTo(5);
     }
 
     @Test
     void centralRulesApplyWithoutRestart() {
-        ReloadablePriority priority = ReloadablePriority.none(clock);
+        ReloadablePriority priority = new ReloadablePriority(clock);
         PrioritySource.Snapshot central = new PrioritySource.Snapshot(new PriorityRules(6, List.of(
                 new PriorityRule("irm", 2, DicomCondition.of("Règle", Map.of("Modality", "MR"), null)))),
                 "configuration centrale n° 3", clock.instant(), null);
@@ -41,8 +41,7 @@ class ReloadablePriorityTest {
         assertThat(priority.of(List.of())).isEqualTo(6);
 
         current.set(Optional.empty());
-        assertThat(priority.state().source()).as("bloc de priorité retiré").isEqualTo("aucune règle centrale");
+        assertThat(priority.snapshot().source()).as("bloc de priorité retiré").isEqualTo("aucune règle centrale");
         assertThat(priority.of(List.of())).isEqualTo(5);
-        assertThat(ReloadablePriority.fixed(central.rules(), clock).state().source()).isEqualTo("configuration");
     }
 }

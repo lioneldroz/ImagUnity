@@ -43,7 +43,7 @@ class OrchestrationConfigurationTest {
         assertThat(OrchestrationConfiguration.leftoverPrioritySettings(environment)).containsExactly(
                 "IMAGUNITY_PRIORITY_DEFAULT", "imagunity.priority.file", "imagunity.priority.rules");
         assertThat(new OrchestrationConfiguration().seriesPriority(java.time.Clock.systemUTC(), environment)
-                .state().source()).as("ignorés : aucune règle tant que la configuration centrale n'en fixe pas")
+                .snapshot().source()).as("ignorés : aucune règle tant que la configuration centrale n'en fixe pas")
                 .isEqualTo("aucune règle centrale");
     }
 }
