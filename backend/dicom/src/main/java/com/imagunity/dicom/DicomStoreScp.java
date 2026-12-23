@@ -1,13 +1,8 @@
 package com.imagunity.dicom;
 
-import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.lang.System.Logger.Level;
-import java.net.InetAddress;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.time.Duration;
@@ -18,26 +13,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import org.dcm4che3.data.Attributes;
-import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.UID;
-import org.dcm4che3.io.DicomOutputStream;
 import org.dcm4che3.net.ApplicationEntity;
-import org.dcm4che3.net.Association;
-import org.dcm4che3.net.AssociationHandler;
 import org.dcm4che3.net.Connection;
 import org.dcm4che3.net.Device;
-import org.dcm4che3.net.PDVInputStream;
-import org.dcm4che3.net.Status;
 import org.dcm4che3.net.TransferCapability;
-import org.dcm4che3.net.pdu.AAssociateAC;
-import org.dcm4che3.net.pdu.AAssociateRJ;
-import org.dcm4che3.net.pdu.AAssociateRQ;
-import org.dcm4che3.net.pdu.PresentationContext;
-import org.dcm4che3.net.pdu.UserIdentityAC;
 import org.dcm4che3.net.service.BasicCEchoSCP;
-import org.dcm4che3.net.service.BasicCStoreSCP;
-import org.dcm4che3.net.service.DicomServiceException;
 import org.dcm4che3.net.service.DicomServiceRegistry;
 
 /**
@@ -56,8 +37,9 @@ import org.dcm4che3.net.service.DicomServiceRegistry;
  * Les instances sont écrites telles que reçues (aucune modification), puis confiées à {@link InstanceIntake}, qui les
  * contrôle, les range et les regroupe par étude. {@link DiskGuard} protège le disque pendant l'écriture.
  *
- * <p>Cette classe tient le port DICOM, son cycle de vie et la réception C-STORE. {@link Part10Intake} reçoit les dépôts
- * STOW-RS, {@link PendingInstances} reprend les instances restées sur le disque.
+ * <p>Cette classe tient le port DICOM et son cycle de vie. {@link AccessControl} contrôle les associations,
+ * {@link StoreService} reçoit par C-STORE, {@link Part10Intake} par STOW-RS, et {@link PendingInstances} reprend les
+ * instances restées sur le disque.
  *
  * <p>La configuration centralisée est lue une seule fois par association et par instance :
  * une instance est contrôlée et routée par une même version de la configuration, même si elle change entre-temps.
@@ -77,8 +59,6 @@ public final class DicomStoreScp implements AutoCloseable {
     private final Part10Intake part10;
 
     private volatile InputLimits limits = InputLimits.defaults();
-    /** Sources admises des limites, lues une fois : contrôlées à chaque association. */
-    private volatile SourceFilter sources = SourceFilter.ANY;
     /** Attente au plus, à l'arrêt, de la fin des réceptions et des signalements d'études en cours. */
     private volatile Duration stopTimeout = Duration.ofSeconds(10);
 
@@ -104,8 +84,7 @@ public final class DicomStoreScp implements AutoCloseable {
 
     /** Fixe les limites ; à appeler avant {@link #start()}. */
     public void limits(InputLimits limits) {
-        this.sources = SourceFilter.of(Objects.requireNonNull(limits).allowedSources());
-        this.limits = limits;
+        this.limits = Objects.requireNonNull(limits);
     }
 
     /**
@@ -157,9 +136,9 @@ public final class DicomStoreScp implements AutoCloseable {
 
         DicomServiceRegistry services = new DicomServiceRegistry();
         services.addDicomService(new BasicCEchoSCP());
-        services.addDicomService(new StoreService());
+        services.addDicomService(new StoreService(store, disk, intake, central, limits.maxInstanceSize()));
         device.setDimseRQHandler(services);
-        device.setAssociationHandler(new AccessControl());
+        device.setAssociationHandler(new AccessControl(SourceFilter.of(limits.allowedSources()), central));
 
         executor = Executors.newVirtualThreadPerTaskExecutor();
         scheduler = Executors.newSingleThreadScheduledExecutor(
@@ -259,89 +238,6 @@ public final class DicomStoreScp implements AutoCloseable {
     /** Délai d'inactivité configuré (pour les journaux et la console). */
     public Duration studyIdleTimeout() {
         return config.studyIdleTimeout();
-    }
-
-    // --- Réception DICOM (C-STORE) ---
-
-    /**
-     * Refuse dès l'association les sources hors des limites, et tout émetteur ou AET appelé que la configuration
-     * centralisée n'accepte pas (tout, sans elle).
-     */
-    private final class AccessControl extends AssociationHandler {
-
-        @Override
-        protected AAssociateAC makeAAssociateAC(Association as, AAssociateRQ rq, UserIdentityAC userIdentity)
-                throws IOException {
-            InetAddress from = as.getSocket().getInetAddress();
-            if (!sources.allows(from)) {
-                LOG.log(Level.WARNING, "Association refusée : adresse {0} hors des sources admises",
-                        from.getHostAddress());
-                throw new AAssociateRJ(AAssociateRJ.RESULT_REJECTED_PERMANENT, AAssociateRJ.SOURCE_SERVICE_USER,
-                        AAssociateRJ.REASON_NO_REASON_GIVEN);
-            }
-            Optional<CentralInput> c = central.current();
-            if (c.isEmpty()) {
-                LOG.log(Level.WARNING, "Association refusée : entrée DICOM pas encore décrite par la configuration "
-                        + "centrale (émetteur {0}, depuis {1})", LogText.printable(rq.getCallingAET()),
-                        from.getHostAddress());
-                throw new AAssociateRJ(AAssociateRJ.RESULT_REJECTED_TRANSIENT, AAssociateRJ.SOURCE_SERVICE_USER,
-                        AAssociateRJ.REASON_NO_REASON_GIVEN);
-            }
-            if (!CentralAccess.admits(c, rq.getCallingAET(), from)) {
-                LOG.log(Level.WARNING, "Association refusée : émetteur {0} non autorisé (depuis {1})",
-                        LogText.printable(rq.getCallingAET()), from.getHostAddress());
-                throw new AAssociateRJ(AAssociateRJ.RESULT_REJECTED_PERMANENT, AAssociateRJ.SOURCE_SERVICE_USER,
-                        AAssociateRJ.REASON_CALLING_AET_NOT_RECOGNIZED);
-            }
-            if (!CentralAccess.accepts(c, rq.getCalledAET())) {
-                LOG.log(Level.WARNING, "Association refusée : destination {0} inconnue (émetteur {1})",
-                        LogText.printable(rq.getCalledAET()), LogText.printable(rq.getCallingAET()));
-                throw new AAssociateRJ(AAssociateRJ.RESULT_REJECTED_PERMANENT, AAssociateRJ.SOURCE_SERVICE_USER,
-                        AAssociateRJ.REASON_CALLED_AET_NOT_RECOGNIZED);
-            }
-            return super.makeAAssociateAC(as, rq, userIdentity);
-        }
-    }
-
-    /** Réception C-STORE : écriture sur disque, puis traitement de l'instance. */
-    private final class StoreService extends BasicCStoreSCP {
-
-        StoreService() {
-            super("*");
-        }
-
-        @Override
-        protected void store(Association as, PresentationContext pc, Attributes rq, PDVInputStream data,
-                             Attributes rsp) throws IOException {
-            Optional<CentralInput> c = central.current();
-            String calledAet = as.getCalledAET().trim();
-            if (!CentralAccess.accepts(c, calledAet)) {
-                throw new DicomServiceException(Status.ProcessingFailure, "Destination inconnue");
-            }
-            SopIds ids = new SopIds(rq.getString(Tag.AffectedSOPClassUID), rq.getString(Tag.AffectedSOPInstanceUID),
-                    pc.getTransferSyntax());
-            if (!ids.valid()) {
-                throw new DicomServiceException(Status.CannotUnderstand, "UID de commande invalide");
-            }
-            disk.requireFreeSpace();
-            Path temp = store.newTempFile();
-            try {
-                try (OutputStream os = new BufferedOutputStream(Files.newOutputStream(temp));
-                     DicomOutputStream out = new DicomOutputStream(os, UID.ExplicitVRLittleEndian)) {
-                    out.writeFileMetaInformation(as.createFileMetaInformation(ids.sopInstanceUid(), ids.sopClassUid(),
-                            ids.transferSyntaxUid()));
-                    data.copyTo(disk.limit(out, limits.maxInstanceSize()));
-                }
-            } catch (IOException | RuntimeException e) {
-                Files.deleteIfExists(temp);
-                if (e instanceof DicomServiceException refused) {
-                    throw refused; // espace disque insuffisant en cours de réception : statut gardé
-                }
-                LOG.log(Level.ERROR, "Échec de la réception d'une instance", e);
-                throw new DicomServiceException(Status.ProcessingFailure, e);
-            }
-            intake.accept(new Deposit(c.orElseThrow(), as.getCallingAET(), calledAet, null), temp, ids);
-        }
     }
 
     // --- Réception DICOMweb (STOW-RS) ---
