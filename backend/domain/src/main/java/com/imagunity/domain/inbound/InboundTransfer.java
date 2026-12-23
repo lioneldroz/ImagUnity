@@ -1,5 +1,6 @@
 package com.imagunity.domain.inbound;
 
+import com.imagunity.domain.transfer.FailureReason;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -119,10 +120,8 @@ public record InboundTransfer(UUID transferId, String peerName, String packageGr
 
     public InboundTransfer failed(String reason, Instant now) {
         requireAnnounced();
-        // Colonne de 2000 caractères : un motif plus long (texte d'un relais) empêcherait d'enregistrer l'échec.
-        String bounded = reason == null || reason.length() <= 1000 ? reason : reason.substring(0, 1000) + "…";
         return new InboundTransfer(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement,
-                State.FAILED, bounded, createdAt, now, restoredInstances, false, restoredParts, expectedInstances);
+                State.FAILED, FailureReason.bounded(reason), createdAt, now, restoredInstances, false, restoredParts, expectedInstances);
     }
 
     /** L'accusé du transfert terminé est parti (il peut repartir, si l'émetteur ne l'a pas eu). */

@@ -113,4 +113,14 @@ class TransferTest {
         assertThatThrownBy(() -> received.failed("disque plein", t1).moveTo(TransferState.PACKAGED, t1))
                 .as("échec avant l'empaquetage : rien à relancer").isInstanceOf(IllegalStateException.class);
     }
+
+    /** La colonne de la base en admet 2000 ; un caractère sur deux unités UTF-16 n'est pas coupé en son milieu. */
+    @Test
+    void longFailureReasonsAreCut() {
+        Transfer received = Transfer.received("2.25.1", "IU_TO_B", "box-b", 500, t0);
+
+        assertThat(received.failed("x".repeat(3000), t1).errorMessage()).hasSize(1001).endsWith("x…");
+        assertThat(received.failed("x".repeat(999) + "\uD83C\uDFE5".repeat(9), t1).errorMessage())
+                .isEqualTo("x".repeat(999) + "…");
+    }
 }

@@ -72,7 +72,7 @@ public record Transfer(
     public Transfer failed(String reason, Instant now) {
         requireTransition(TransferState.FAILED);
         return new Transfer(id, studyInstanceUid, calledAet, destination, TransferState.FAILED, sizeBytes,
-                packageGroupId, partCount, Objects.requireNonNull(reason, "reason"), createdAt, now);
+                packageGroupId, partCount, FailureReason.bounded(Objects.requireNonNull(reason, "reason")), createdAt, now);
     }
 
     /** Enregistre le résultat de l'empaquetage et passe à {@link TransferState#PACKAGED}. */
