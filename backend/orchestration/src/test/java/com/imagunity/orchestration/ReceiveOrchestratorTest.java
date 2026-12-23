@@ -1124,7 +1124,7 @@ class ReceiveOrchestratorTest {
         for (int minute = 0; minute < 60; minute++) {
             after(Duration.ofMinutes(1));
         }
-        assertThat(attempts).as("à 0, 1, 3, 7, 15 et 31 minutes").isEqualTo(6);
+        assertThat(attempts).as("à 0, 1, 2, 4, 8, 16 et 32 minutes").isEqualTo(7);
         after(Duration.ofHours(23));
         assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.FAILED);
     }
@@ -1179,5 +1179,18 @@ class ReceiveOrchestratorTest {
         announce(announcement(parts));
         after(Duration.ofHours(1));
         assertThat(transport.downloads.get(fileId)).as("attend le PACS").exists();
+    }
+
+    @Test
+    void anExamThatMissedThePacsJustBeforeItsReturnLeavesAtTheNextAttempt() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        announce(announcement(parts));
+        stopPacs();
+        download(offer(parts.getFirst()), parts.getFirst());
+
+        startPacs();
+        after(Duration.ofSeconds(5));
+
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
     }
 }

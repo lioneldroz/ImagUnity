@@ -59,9 +59,9 @@ final class Restorations {
             return !now.isBefore(since.plus(PATIENCE));
         }
 
-        /** Vrai s'il est temps de réessayer : après 1, 2, 4… minutes, puis toutes les 30. */
+        /** Vrai s'il est temps de réessayer : aussitôt, puis après 1, 2, 4… minutes, puis toutes les 30. */
         boolean due(Instant now) {
-            Duration pause = Duration.ofMinutes(1L << Math.min(attempts - 1, 5));
+            Duration pause = attempts == 1 ? Duration.ZERO : Duration.ofMinutes(1L << Math.min(attempts - 2, 5));
             return !now.isBefore(last.plus(pause.compareTo(LONGEST_PAUSE) < 0 ? pause : LONGEST_PAUSE));
         }
     }
