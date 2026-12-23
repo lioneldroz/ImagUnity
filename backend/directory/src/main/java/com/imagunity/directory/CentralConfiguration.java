@@ -316,7 +316,9 @@ public record CentralConfiguration(String type, String suite, String organizatio
      *   <li>pas d'ancien bloc {@code routing} : les box à jour ne l'appliquent plus (routes du bloc {@code dicom}) ;</li>
      *   <li>un bloc {@code dicom} donne l'AET de la box : sans lui, elle ne restitue rien ;</li>
      *   <li>un document sans bloc {@code dicom} ne vise aucune box active dont le document en vigueur en a un : il le
-     *       remplacerait, et la box refuserait tout envoi et ne restituerait plus rien.</li>
+     *       remplacerait, et la box refuserait tout envoi et ne restituerait plus rien ;</li>
+     *   <li>de même pour un document sans bloc {@code history} : la box reviendrait à la durée par défaut, et pourrait
+     *       effacer un historique que le responsable voulait garder plus longtemps.</li>
      * </ul>
      *
      * @param published documents déjà publiés (vérifiés)

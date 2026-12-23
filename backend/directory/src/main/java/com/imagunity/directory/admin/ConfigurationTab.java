@@ -222,8 +222,8 @@ final class ConfigurationTab {
 
     /**
      * Signe et publie la configuration DICOM d'une box : un document qui la vise elle seule, de numéro suivant, qui
-     * garde les règles de priorité du document en vigueur pour elle (l'ancien bloc de routage n'est pas repris : les
-     * box ne l'appliquent plus).
+     * garde les règles de priorité et la conservation de l'historique du document en vigueur pour elle (l'ancien bloc
+     * de routage n'est pas repris : les box ne l'appliquent plus).
      */
     Map<String, Object> publishConfiguration(JsonNode body) throws IOException {
         BoxEntry box = activeBox(body);
@@ -235,7 +235,7 @@ final class ConfigurationTab {
         CentralConfiguration draft = CentralConfiguration.draft(session.publicKey().organization(),
                 CentralConfiguration.Target.of(List.of(box.boxId())), sequence, clock.instant(), "responsable",
                 comment.isEmpty() ? null : comment, current.map(CentralConfiguration::priority).orElse(null),
-                null, dicom);
+                null, dicom, current.map(CentralConfiguration::history).orElse(null));
         Organization organization = session.signer(body);
         HttpResponse<String> response = calls.post("/directory/v1/configurations", organization
                 .signConfiguration(draft));

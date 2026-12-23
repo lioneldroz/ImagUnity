@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /** Contrôles d'une {@link CentralConfiguration} : sa forme, et les garde-fous de sa publication. */
@@ -83,25 +84,40 @@ final class ConfigurationChecks {
         if (c.dicom() != null && c.dicom().aet() == null) {
             throw new DirectoryException("Configuration DICOM sans AET de la box : la box ne pourrait rien restituer");
         }
-        if (c.dicom() != null) {
-            return;
+        if (c.dicom() == null) {
+            List<String> cut = losing(CentralConfiguration::dicom, c, published, boxes, now);
+            if (!cut.isEmpty()) {
+                throw new DirectoryException("Document sans configuration DICOM : il remplacerait celle de "
+                        + String.join(", ", cut) + ", qui refuserai" + (cut.size() > 1 ? "ent" : "t")
+                        + " alors tout envoi. Viser seulement les autres box, ou publier pour chacune un document avec "
+                        + "sa configuration DICOM");
+            }
         }
-        List<String> cut = new ArrayList<>();
+        if (c.history() == null) {
+            List<String> reset = losing(CentralConfiguration::history, c, published, boxes, now);
+            if (!reset.isEmpty()) {
+                throw new DirectoryException("Document sans durée de conservation de l'historique : il remplacerait "
+                        + "celle de " + String.join(", ", reset) + ", et un historique à garder pourrait être effacé. "
+                        + "Reprendre le bloc « history » du document en vigueur, ou y fixer une autre durée");
+            }
+        }
+    }
+
+    /** Box actives visées par ce document, dont le document en vigueur a ce bloc : elles le perdraient. */
+    private static List<String> losing(Function<CentralConfiguration, ?> block, CentralConfiguration c,
+                                       Collection<CentralConfiguration> published, Collection<BoxEntry> boxes,
+                                       Instant now) {
+        List<String> losing = new ArrayList<>();
         for (BoxEntry box : boxes) {
             if (box.statusAt(now) != BoxEntry.Status.ACTIVE || !c.target().includes(box.boxId(), box.groups())) {
                 continue;
             }
             published.stream().filter(p -> p.target().includes(box.boxId(), box.groups()))
                     .max(Comparator.comparingLong(CentralConfiguration::sequence))
-                    .filter(p -> p.dicom() != null)
-                    .ifPresent(p -> cut.add("« " + box.displayName() + " »"));
+                    .filter(p -> block.apply(p) != null)
+                    .ifPresent(p -> losing.add("« " + box.displayName() + " »"));
         }
-        if (!cut.isEmpty()) {
-            throw new DirectoryException("Document sans configuration DICOM : il remplacerait celle de "
-                    + String.join(", ", cut) + ", qui refuserai" + (cut.size() > 1 ? "ent" : "t")
-                    + " alors tout envoi. Viser seulement les autres box, ou publier pour chacune un document avec "
-                    + "sa configuration DICOM");
-        }
+        return losing;
     }
 
     private static void requireAet(String aet, String what) {

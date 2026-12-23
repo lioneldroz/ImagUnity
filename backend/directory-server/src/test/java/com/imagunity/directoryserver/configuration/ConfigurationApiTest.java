@@ -202,6 +202,19 @@ class ConfigurationApiTest {
         assertThat(send("POST", "/directory/v1/configurations", signedCut.toJson(), ACCOUNT, false).statusCode())
                 .as("publication directe, même garde-fou").isEqualTo(422);
 
+        // De même pour la durée de conservation de l'historique, une fois fixée.
+        CentralConfiguration.Dicom same = new CentralConfiguration.Dicom("IU_SITE_B", List.of(), List.of(), List.of());
+        CentralConfiguration.Target thisBox = CentralConfiguration.Target.of(List.of(box));
+        SignedDocument tenYears = ORGANIZATION.signConfiguration(CentralConfiguration.draft("chu-exemple", thisBox,
+                next + 1, Instant.now(), null, null, null, null, same, new CentralConfiguration.History(3650, null)));
+        assertThat(send("POST", "/directory/v1/configurations", tenYears.toJson(), ACCOUNT, false).statusCode())
+                .isEqualTo(201);
+        SignedDocument forgotten = ORGANIZATION.signConfiguration(CentralConfiguration.draft("chu-exemple", thisBox,
+                next + 2, Instant.now(), null, null, null, null, same));
+        HttpResponse<String> reset = send("POST", "/directory/v1/configurations", forgotten.toJson(), ACCOUNT, false);
+        assertThat(reset.statusCode()).isEqualTo(422);
+        assertThat(reset.body()).contains("Site B").contains("durée de conservation");
+
         // Box révoquée : plus rien à protéger (et les autres essais de ce service partagé peuvent viser tout le monde).
         assertThat(send("POST", "/directory/v1/entries", ORGANIZATION.revoke(entry, Instant.now(), "essai")
                 .toJson(), ACCOUNT, false).statusCode()).isEqualTo(201);

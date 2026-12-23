@@ -99,7 +99,8 @@ class LocalInterfaceConfigurationTest {
         // Document pour le groupe « imagerie », avec des règles de priorité qu'un document par box doit garder.
         configurations.add(org.signConfiguration(CentralConfiguration.draft(org.id(),
                 CentralConfiguration.Target.groups(List.of("imagerie")), 4, NOW.minusSeconds(60), null, null,
-                new CentralConfiguration.Priority(3, List.of()), null)));
+                new CentralConfiguration.Priority(3, List.of()), null, null,
+                new CentralConfiguration.History(3650, "22:00"))));
         configurations.add(SignedDocument.sign("{}", HybridKeyPair.generate()));
         directory = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         directory.createContext("/", exchange -> {
@@ -225,6 +226,8 @@ class LocalInterfaceConfigurationTest {
         assertThat(c.sequence()).isEqualTo(5);
         assertThat(c.comment()).isEqualTo("PACS IRM");
         assertThat(c.priority().defaultPriority()).as("règles du document en vigueur gardées").isEqualTo(3);
+        assertThat(c.history()).as("durée de conservation gardée")
+                .isEqualTo(new CentralConfiguration.History(3650, "22:00"));
         assertThat(c.dicom().aet()).isEqualTo("IMAGUNITY_NORD");
         assertThat(c.dicom().incoming()).hasSize(1);
 
