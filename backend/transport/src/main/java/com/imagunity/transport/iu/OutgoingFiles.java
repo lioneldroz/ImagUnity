@@ -60,6 +60,7 @@ final class OutgoingFiles {
     private final IuOutbox outbox;
     private final Transfers transfers;
     private final Listeners listeners;
+    private final FileEvents events;
     private final Clock clock;
     private final IuLink link;
     /** Envoyeurs de morceaux de chaque relais. */
@@ -73,14 +74,15 @@ final class OutgoingFiles {
     private int fragmentSize = DescriptionFragment.SIZE;
 
     OutgoingFiles(IuTransport.Settings settings, IuStore store, MessageSealer sealer, IuOutbox outbox,
-                  Transfers transfers, Listeners listeners, UUID boxId, HybridKeyPair identity, HttpClient http,
-                  Clock clock, Retry retry) {
+                  Transfers transfers, Listeners listeners, FileEvents events, UUID boxId,
+                  HybridKeyPair identity, HttpClient http, Clock clock, Retry retry) {
         this.settings = settings;
         this.store = store;
         this.sealer = sealer;
         this.outbox = outbox;
         this.transfers = transfers;
         this.listeners = listeners;
+        this.events = events;
         this.clock = clock;
         this.link = new IuLink(settings.stateDir());
         for (URI relay : settings.relays()) {
@@ -105,7 +107,7 @@ final class OutgoingFiles {
     /** Signale de nouveau les fichiers envoyés ; rend leur nombre. */
     int catchUp() {
         List<IuStore.Outgoing> sent = store.outgoing().stream().filter(IuStore.Outgoing::announced).toList();
-        sent.forEach(outgoing -> listeners.emit(
+        sent.forEach(outgoing -> events.emit(outgoing.fileId(),
                 new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId())));
         return sent.size();
     }
@@ -174,7 +176,8 @@ final class OutgoingFiles {
                 outgoing = new CopiesUpload(file, outgoing, release).run();
                 if (!outgoing.described()) {
                     announceFile(outgoing, false);
-                    listeners.emit(new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
+                    events.emit(outgoing.fileId(),
+                            new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
                 }
                 store.save(outgoing.announcedNow());
             } finally {
@@ -190,7 +193,7 @@ final class OutgoingFiles {
             IuStore.Outgoing failed = store.outgoing(outgoing.fileId()).orElse(outgoing);
             failed.all().forEach(this::deleteCopy);
             store.deleteOutgoing(outgoing.fileId());
-            listeners.emit(new TransportEvent.FileFailed(outgoing.fileId(), Retry.reason(e)));
+            events.emit(outgoing.fileId(), new TransportEvent.FileFailed(outgoing.fileId(), Retry.reason(e)));
         }
     }
 
@@ -354,7 +357,8 @@ final class OutgoingFiles {
                 }
                 firstComplete.run();
                 if (first) {
-                    listeners.emit(new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
+                    events.emit(outgoing.fileId(),
+                            new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
                 }
             }
 

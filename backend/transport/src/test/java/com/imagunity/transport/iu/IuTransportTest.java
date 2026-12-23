@@ -716,4 +716,9 @@ class IuTransportTest {
         Thread.sleep(200);
         assertThat(signalled).hasValue(3);
     }
+
+    @Test
+    void theEndOfASendIsSignalledAgainUntilItIsHandled() throws Exception {
+        assertSignalledAgain(TransportEvent.FileSent.class, dir.resolve("recu/paquet"));
+    }
 }

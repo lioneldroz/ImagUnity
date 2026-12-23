@@ -151,8 +151,8 @@ public final class IuTransport implements TransportPort {
         this.outbox = new IuOutbox(store, messages, boxId, identity, this::addressesOf, clock,
                 settings.keepState(), id -> !directory.partnerRelays(id).isEmpty());
         this.fileEvents = new FileEvents(listeners, clock);
-        this.outgoing = new OutgoingFiles(settings, store, sealer, outbox, transfers, listeners, boxId, identity,
-                http, clock, retry);
+        this.outgoing = new OutgoingFiles(settings, store, sealer, outbox, transfers, listeners, fileEvents,
+                boxId, identity, http, clock, retry);
         this.incoming = new IncomingFiles(settings, store, directory, transfers, listeners, fileEvents,
                 http, clock, retry);
         this.inbox = new Inbox(boxId, store, directory, incoming, listeners, clock);
