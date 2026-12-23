@@ -186,7 +186,7 @@ class StudyAssemblerTest {
         ReceivedInstance late = version("1.1.1.1", 2, 200);
         assembler.add("IU_TO_B", "box-b", "ORTHANC_A", "1.1", late);
         ReceivedInstance resumed = version("1.1.1.1", 0, 50);
-        assembler.resume("IU_TO_B", "box-b", "1.1", resumed);
+        assembler.add("IU_TO_B", "box-b", null, "1.1", resumed);
         clock.advance(Duration.ofSeconds(30));
         assembler.flushIdle();
 

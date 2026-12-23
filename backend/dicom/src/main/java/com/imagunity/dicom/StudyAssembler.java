@@ -85,7 +85,8 @@ final class StudyAssembler {
     }
 
     /**
-     * Ajoute une instance à son étude.
+     * Ajoute une instance à son étude. D'une instance déjà reçue, seule la version la plus récente est gardée : une
+     * instance retrouvée sur le disque n'en remplace pas une reçue entre-temps.
      *
      * @param callingAet émetteur local, ou {@code null} pour une instance reprise après redémarrage
      */
@@ -98,18 +99,6 @@ final class StudyAssembler {
         if (callingAet != null) {
             study.callingAets.add(callingAet);
         }
-        study.last = now;
-    }
-
-    /**
-     * Ajoute une instance retrouvée sur le disque. Une version reçue entre-temps, plus récente, est gardée.
-     */
-    synchronized void resume(String calledAet, String destination, String studyInstanceUid,
-                             ReceivedInstance instance) {
-        Instant now = clock.instant();
-        Pending study = pending.computeIfAbsent(new Key(calledAet, destination, studyInstanceUid),
-                k -> new Pending(now));
-        study.keepLatest(instance);
         study.last = now;
     }
 

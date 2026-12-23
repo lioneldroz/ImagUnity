@@ -78,7 +78,7 @@ final class PendingInstances {
             if (!CentralAccess.accepts(c, r.calledAet())) {
                 refused.add(r);
             } else if (Files.exists(r.instance().file())) {
-                assembler.resume(r.calledAet(), r.destination(), r.studyInstanceUid(), r.instance());
+                assembler.add(r.calledAet(), r.destination(), null, r.studyInstanceUid(), r.instance());
                 resumed++;
             }
         }
