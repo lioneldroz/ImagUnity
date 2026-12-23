@@ -22,8 +22,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -116,6 +118,8 @@ public final class CentralRules implements CentralConfigurationStatus {
     private Instant storedAt;
     /** Documents vérifiés déjà vus, par numéro. */
     private final java.util.TreeMap<Long, Candidate> seen = new java.util.TreeMap<>();
+    /** Documents écartés déjà signalés au journal, parmi ceux de la dernière lecture. */
+    private final Set<SignedDocument> discarded = new HashSet<>();
     private volatile long refused;
     private volatile String refusal;
     private volatile Instant checkedAt;
@@ -228,6 +232,7 @@ public final class CentralRules implements CentralConfigurationStatus {
         // Document enregistré non revérifié au démarrage : son propre numéro reste admis (pas un plus ancien).
         long current = dropped ? 0 : unverifiedDocument != null ? floor - 1 : floor;
         List<Candidate> published = documents.stream().map(this::verified).flatMap(Optional::stream).toList();
+        discarded.retainAll(new HashSet<>(documents));
         boolean learned = false;
         for (Candidate candidate : published) {
             learned |= remember(candidate);
@@ -295,7 +300,9 @@ public final class CentralRules implements CentralConfigurationStatus {
             return Optional.of(new Candidate(document, CentralConfiguration.verify(document, organization,
                     organizationKey, clock)));
         } catch (DirectoryException e) {
-            LOG.warn("Document de configuration écarté : {}", e.getMessage());
+            if (discarded.add(document)) {
+                LOG.warn("Document de configuration écarté : {}", e.getMessage());
+            }
             return Optional.empty();
         }
     }

@@ -2,6 +2,9 @@ package com.imagunity.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.DirectoryClient;
@@ -30,6 +33,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 
 /** Configuration centralisée appliquée par la box (données synthétiques). */
 class CentralRulesTest {
@@ -511,5 +515,28 @@ class CentralRulesTest {
                 id -> Optional.of(ORG.publicKey()));
         assertThat(report.refused()).as("effacé aussi chez le responsable").isZero();
         assertThat(report.refusal()).isNull();
+    }
+
+    @Test
+    void aDiscardedDocumentIsLoggedOnceWhileItStaysPublished() {
+        SignedDocument forged = new Organization("chu-exemple", HybridKeyPair.generate()).signConfiguration(
+                CentralConfiguration.draft("chu-exemple", CentralConfiguration.Target.everyone(), 8, clock.instant(),
+                        null, null, new CentralConfiguration.Priority(null, List.of()), null));
+        Logger logger = (Logger) LoggerFactory.getLogger(CentralRules.class);
+        ListAppender<ILoggingEvent> log = new ListAppender<>();
+        log.start();
+        logger.addAppender(log);
+        try {
+            CentralRules rules = rules();
+            rules.synchronize(List.of(forged));
+            rules.synchronize(List.of(forged));
+            assertThat(log.list).as("signalé une fois").singleElement()
+                    .satisfies(e -> assertThat(e.getFormattedMessage()).contains("écarté"));
+            rules.synchronize(List.of());
+            rules.synchronize(List.of(forged));
+            assertThat(log.list).as("signalé de nouveau s'il revient").hasSize(2);
+        } finally {
+            logger.detachAppender(log);
+        }
     }
 }
