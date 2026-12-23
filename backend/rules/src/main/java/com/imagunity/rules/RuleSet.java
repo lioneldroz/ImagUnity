@@ -82,14 +82,8 @@ public record RuleSet(PriorityRules priority, List<RoutingRule> routing) {
         int value = 0;
         String priorityRule = null;
         if (priority != null) {
-            value = priority.defaultPriority();
-            for (PriorityRule rule : priority.rules()) {
-                if (rule.matches(dataset)) {
-                    value = rule.priority();
-                    priorityRule = rule.name();
-                    break;
-                }
-            }
+            value = priority.priorityOf(dataset);
+            priorityRule = priority.ruleFor(dataset).map(PriorityRule::name).orElse(null);
         }
         Optional<RoutingRule> routingRule = routing == null ? Optional.empty()
                 : routing.stream().filter(r -> r.matches(dataset)).findFirst();

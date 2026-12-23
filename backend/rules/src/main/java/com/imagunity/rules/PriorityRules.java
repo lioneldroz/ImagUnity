@@ -6,12 +6,13 @@ import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.VR;
 import org.dcm4che3.io.BulkDataDescriptor;
-import org.dcm4che3.io.DicomInputStream;
 import org.dcm4che3.io.DicomInputStream.IncludeBulkData;
+import org.dcm4che3.io.DicomInputStream;
 
 /**
  * Règles de priorité des séries, lues dans l'ordre : la première qui correspond donne la priorité ; aucune ne
@@ -54,12 +55,12 @@ public record PriorityRules(int defaultPriority, List<PriorityRule> rules) imple
 
     /** Priorité d'une instance d'après son en-tête. */
     public int priorityOf(Attributes dataset) {
-        for (PriorityRule rule : rules) {
-            if (rule.matches(dataset)) {
-                return rule.priority();
-            }
-        }
-        return defaultPriority;
+        return ruleFor(dataset).map(PriorityRule::priority).orElse(defaultPriority);
+    }
+
+    /** Première règle remplie par cet en-tête ; vide : la priorité par défaut s'applique. */
+    Optional<PriorityRule> ruleFor(Attributes dataset) {
+        return rules.stream().filter(rule -> rule.matches(dataset)).findFirst();
     }
 
     @Override
