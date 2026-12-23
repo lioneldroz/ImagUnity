@@ -35,4 +35,12 @@ class DurableFilesTest {
 
         assertThat(forced).containsExactly(dir.resolve("a/b"), dir.resolve("a"), dir);
     }
+
+    @Test
+    void aDirectoryOutsideTheTopIsRefused() {
+        List<Path> forced = new ArrayList<>();
+
+        assertThatThrownBy(() -> DurableFiles.forceDirectories(Path.of("a/b"), Path.of("a").toAbsolutePath(), forced::add))
+                .as("rien ne serait forcé, sans que rien ne le dise").isInstanceOf(IllegalArgumentException.class);
+    }
 }

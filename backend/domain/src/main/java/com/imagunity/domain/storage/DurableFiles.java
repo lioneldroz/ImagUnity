@@ -37,8 +37,16 @@ public final class DurableFiles {
         }
     }
 
-    /** Force les dossiers de {@code from} à son ancêtre {@code top}, compris. */
+    /**
+     * Force les dossiers de {@code from} à son ancêtre {@code top}, compris.
+     *
+     * @throws IllegalArgumentException si {@code from} n'est pas dans {@code top} : rien ne serait forcé (un chemin
+     *                                  relatif et un absolu, par exemple)
+     */
     public static void forceDirectories(Path from, Path top, Flusher flusher) throws IOException {
+        if (!from.startsWith(top)) {
+            throw new IllegalArgumentException("Dossier " + from + " hors de " + top);
+        }
         for (Path dir = from; dir != null && dir.startsWith(top); dir = dir.getParent()) {
             flusher.force(dir);
         }
