@@ -13,6 +13,7 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
@@ -196,10 +197,21 @@ public final class ReleaseTool {
                 new ReleaseManifest.Artifact(artifact.getFileName().toString(), Files.size(artifact), sha256),
                 clock.instant());
         Path output = Path.of(o.getOrDefault("sortie", artifact + ReleaseStore.MANIFEST_SUFFIX));
-        Files.writeString(output, manifest.sign(keys).toJson(), StandardCharsets.UTF_8);
+        // Le manifeste ne prend son nom qu'une fois le numéro inscrit : un registre non écrit laisserait sinon une
+        // version signée dont le numéro serait attribué de nouveau.
+        Path temporary = output.resolveSibling(output.getFileName() + ".nouveau");
+        try {
+            Files.writeString(temporary, manifest.sign(keys).toJson(), StandardCharsets.UTF_8);
+            if (registry != null) {
+                registry.with(new VersionRegistry.Entry(version, sequence, sha256, manifest.releasedAt()))
+                        .write(registryFile);
+            }
+            Files.move(temporary, output, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
         out.println("Version " + manifest.label() + " signée : " + output);
         if (registry != null) {
-            registry.with(new VersionRegistry.Entry(version, sequence, sha256, clock.instant())).write(registryFile);
             out.println("Registre mis à jour : " + registryFile + " (à commiter)");
         }
         return 0;

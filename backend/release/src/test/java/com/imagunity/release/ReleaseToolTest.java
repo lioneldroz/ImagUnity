@@ -437,4 +437,22 @@ class ReleaseToolTest {
         assertThat(run("telecharger")).as("la mise à jour de la nuit, elle, échoue et le signale").isEqualTo(1);
         assertThat(errors()).contains("IMAGUNITY_UPDATE_URL invalide");
     }
+
+    @Test
+    void nothingIsSignedWhenTheRegistryCannotBeWritten() throws IOException {
+        publisher();
+        Path registry = Files.writeString(dir.resolve("registre-versions.json"),
+                "{\"product\":\"imagunity-box\",\"firstSequence\":30}");
+        Files.createDirectories(dir.resolve("registre-versions.json.nouveau/occupe"));
+        Path jar = jarWithVersion(dir.resolve("v1/imagunity-box.jar"), "0.15.0");
+
+        assertThat(run("signer", "--cles", p("editeur.json"), "--artefact", jar.toString(), "--registre",
+                registry.toString())).isEqualTo(1);
+
+        assertThat(output()).doesNotContain("signée");
+        try (var files = Files.list(jar.getParent())) {
+            assertThat(files).as("aucun manifeste, même provisoire").containsExactly(jar);
+        }
+        assertThat(VersionRegistry.read(registry).versions()).isEmpty();
+    }
 }
