@@ -4,13 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.dcm4che3.data.Attributes;
-import org.dcm4che3.data.ElementDictionary;
-import org.dcm4che3.data.Tag;
-import org.dcm4che3.data.VR;
-import org.dcm4che3.util.TagUtils;
 
 /**
  * Condition sur les champs DICOM d'une instance, commune aux règles de routage et de priorité.
@@ -36,9 +31,6 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
     /** Toujours vraie. */
     public static final DicomCondition ALWAYS = new DicomCondition(Map.of(), Map.of());
 
-    /** Première étiquette d'un jeu de données ; avant : commandes réseau, en-tête de fichier, DICOMDIR. */
-    private static final int FIRST_DATASET_TAG = 0x00080000;
-
     public DicomCondition {
         and = copy(and);
         or = copy(or);
@@ -63,7 +55,7 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
     private void check(String context) {
         for (Map<String, String> fields : List.of(and, or)) {
             fields.forEach((keyword, pattern) -> {
-                tagOf(keyword, context);
+                DicomKeywords.tagOf(keyword, context);
                 if (pattern == null) {
                     throw new IllegalArgumentException(context + " : motif absent pour " + keyword);
                 }
@@ -73,15 +65,15 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
 
     /**
      * Refuse une condition admise mais qui ne ferait pas ce que son auteur attend : un champ inutilisable
-     * ({@link #requireUsable}), ou un {@code !} ailleurs qu'en tête d'un motif, où il serait pris comme du texte. À
-     * contrôler avant une publication seulement : une box continue d'appliquer un document déjà publié.
+     * ({@link DicomKeywords#requireUsable}), ou un {@code !} ailleurs qu'en tête d'un motif, où il serait pris comme
+     * du texte. À contrôler avant une publication seulement : une box continue d'appliquer un document déjà publié.
      *
      * @throws IllegalArgumentException au premier champ concerné
      */
     public void requireEffective(String context) {
         for (Map<String, String> fields : List.of(and, or)) {
             fields.forEach((keyword, pattern) -> {
-                requireUsable(tagOf(keyword, context), keyword, context);
+                DicomKeywords.requireUsable(DicomKeywords.tagOf(keyword, context), keyword, context);
                 String motif = pattern.strip();
                 for (String alternative : (motif.startsWith("!") ? motif.substring(1) : motif).split("\\|", -1)) {
                     if (alternative.strip().startsWith("!")) {
@@ -91,21 +83,6 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
                     }
                 }
             });
-        }
-    }
-
-    /**
-     * Refuse un champ que la box ne trouve pas, ou ne sait pas comparer, dans l'en-tête qu'elle évalue : en-tête de
-     * fichier et commandes réseau (groupes avant 0008, comme {@code TransferSyntaxUID}), séquences, et données
-     * binaires, dont les pixels.
-     */
-    static void requireUsable(int tag, String keyword, String context) {
-        VR vr = ElementDictionary.vrOf(tag, null);
-        String kind = Integer.compareUnsigned(tag, FIRST_DATASET_TAG) < 0 || TagUtils.isItem(tag)
-                ? "hors du jeu de données" : vr == VR.SQ ? "séquence" : vr.isInlineBinary() ? "données binaires" : null;
-        if (kind != null) {
-            throw new IllegalArgumentException(context + " : champ " + keyword + " inutilisable (" + kind
-                    + ") : la box ne sait pas l'évaluer");
         }
     }
 
@@ -134,7 +111,7 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
         for (String alternative : (negated ? rawPattern.substring(1) : rawPattern).split("\\|", -1)) {
             alternatives.add(new Wildcard(alternative));
         }
-        String[] values = dataset.getStrings(tagOf(keyword, "Condition DICOM"));
+        String[] values = dataset.getStrings(DicomKeywords.tagOf(keyword, "Condition DICOM"));
         boolean any = false;
         if (values == null || values.length == 0) {
             any = alternatives.stream().anyMatch(p -> p.matches(""));
@@ -151,32 +128,6 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
             }
         }
         return negated != any;
-    }
-
-    /** Mots-clés DICOM du dictionnaire, en minuscules → étiquette ; la casse est ignorée (variables d'environnement). */
-    private static final Map<String, Integer> KEYWORDS = keywords();
-
-    private static Map<String, Integer> keywords() {
-        Map<String, Integer> keywords = new java.util.HashMap<>();
-        for (java.lang.reflect.Field field : Tag.class.getFields()) {
-            if (field.getType() == int.class && java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-                try {
-                    keywords.putIfAbsent(field.getName().toLowerCase(Locale.ROOT), field.getInt(null));
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
-            }
-        }
-        return Map.copyOf(keywords);
-    }
-
-    static int tagOf(String keyword, String context) {
-        Integer tag = keyword == null ? null : KEYWORDS.get(keyword.strip().toLowerCase(Locale.ROOT));
-        if (tag == null) {
-            throw new IllegalArgumentException(context + " : mot-clé DICOM inconnu « " + keyword
-                    + " » (par exemple Modality, InstitutionName, SeriesDescription)");
-        }
-        return tag;
     }
 
     /**

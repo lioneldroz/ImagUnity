@@ -20,8 +20,8 @@ public final class SampleHeader {
     public static Attributes of(Map<String, String> fields) {
         Attributes dataset = new Attributes();
         fields.forEach((keyword, value) -> {
-            int tag = DicomCondition.tagOf(keyword, "En-tête d'essai");
-            DicomCondition.requireUsable(tag, keyword, "En-tête d'essai");
+            int tag = DicomKeywords.tagOf(keyword, "En-tête d'essai");
+            DicomKeywords.requireUsable(tag, keyword, "En-tête d'essai");
             VR vr = ElementDictionary.vrOf(tag, null);
             if (value == null || value.isEmpty()) {
                 dataset.setNull(tag, vr);
