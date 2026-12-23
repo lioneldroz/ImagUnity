@@ -100,7 +100,8 @@ public record RuleSet(PriorityRules priority, List<RoutingRule> routing) {
     /**
      * En-tête DICOM d'essai à partir de mots-clés : {@code Modality=CT} ; plusieurs valeurs séparées par {@code \}.
      *
-     * @throws IllegalArgumentException si un mot-clé est inconnu, ou désigne un champ inutilisable
+     * @throws IllegalArgumentException si un mot-clé est inconnu, ou désigne un champ inutilisable,
+     *                                  ou si une valeur n'est pas du type du champ (un nombre pour {@code Rows})
      */
     public static Attributes dataset(Map<String, String> fields) {
         Attributes dataset = new Attributes();
@@ -108,7 +109,16 @@ public record RuleSet(PriorityRules priority, List<RoutingRule> routing) {
             int tag = DicomCondition.tagOf(keyword, "En-tête d'essai");
             DicomCondition.requireUsable(tag, keyword, "En-tête d'essai");
             VR vr = ElementDictionary.vrOf(tag, null);
-            dataset.setString(tag, vr, value == null ? new String[0] : value.split("\\\\", -1));
+            if (value == null || value.isEmpty()) {
+                dataset.setNull(tag, vr);
+                return;
+            }
+            try {
+                dataset.setString(tag, vr, value.split("\\\\", -1));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("En-tête d'essai : valeur « " + value + " » invalide pour "
+                        + keyword, e);
+            }
         });
         return dataset;
     }

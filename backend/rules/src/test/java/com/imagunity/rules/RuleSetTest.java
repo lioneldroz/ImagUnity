@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
+import org.dcm4che3.data.Tag;
 import org.junit.jupiter.api.Test;
 
 /** Règles de la configuration centralisée : compilation et essai sur un en-tête synthétique. */
@@ -52,6 +53,16 @@ class RuleSetTest {
         assertThatThrownBy(() -> RuleSet.dataset(Map.of("TransferSyntaxUID", "1.2.840.10008.1.2")))
                 .as("l'essai annoncerait une règle qui n'agit jamais sur la box").hasMessageContaining("inutilisable");
         assertThat(RuleSet.dataset(java.util.Collections.singletonMap("PatientID", null)).getString(
-                org.dcm4che3.data.Tag.PatientID)).isNull();
+                Tag.PatientID)).isNull();
+    }
+
+    @Test
+    void aTrialValueOfTheWrongTypeIsRefusedWithTheFieldName() {
+        assertThatThrownBy(() -> RuleSet.dataset(Map.of("Rows", "abc"))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Rows").hasMessageContaining("« abc »");
+        assertThatThrownBy(() -> RuleSet.dataset(Map.of("DiffusionBValue", "1000\\x")))
+                .hasMessageContaining("DiffusionBValue");
+        assertThat(RuleSet.dataset(Map.of("Rows", "512")).getInt(Tag.Rows, 0)).isEqualTo(512);
+        assertThat(RuleSet.dataset(Map.of("Rows", "")).getString(Tag.Rows)).as("champ vide").isNull();
     }
 }
