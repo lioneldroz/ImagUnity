@@ -13,9 +13,12 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 class JdbcTransferRepositoryTest {
@@ -230,5 +233,32 @@ class JdbcTransferRepositoryTest {
             live.sync();
             assertThat(TestDatabase.countAfterStop(base, "-apres", "transfer")).isEqualTo(1);
         }
+    }
+
+    @Test
+    void aFailedReplacementKeepsThePreviousParts() {
+        Transfer transfer = received("2.25.1");
+        repository.create(transfer);
+        List<TransferPart> parts = List.of(part(transfer.id(), 1, 2), part(transfer.id(), 2, 2));
+        repository.saveParts(transfer.id(), parts);
+
+        List<TransferPart> twice = List.of(part(transfer.id(), 1, 1), part(transfer.id(), 1, 1));
+        assertThatThrownBy(() -> repository.saveParts(transfer.id(), twice))
+                .isInstanceOf(DuplicateKeyException.class);
+
+        assertThat(repository.parts(transfer.id())).isEqualTo(parts);
+    }
+
+    @Test
+    void aFailedReplacementKeepsThePreviousInstances() {
+        Transfer transfer = received("2.25.1");
+        repository.create(transfer);
+        Map<String, String> instances = Map.of("2.25.1.1.1", "a".repeat(64), "2.25.1.1.2", "b".repeat(64));
+        repository.saveInstances(transfer.id(), instances);
+
+        assertThatThrownBy(() -> repository.saveInstances(transfer.id(), Map.of("2.25.1.1.3", "c".repeat(65))))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(repository.instances(transfer.id())).isEqualTo(instances);
     }
 }

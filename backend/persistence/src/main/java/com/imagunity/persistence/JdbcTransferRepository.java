@@ -20,6 +20,8 @@ import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** {@link TransferRepository} en SQL (H2 dans la box). */
 public final class JdbcTransferRepository implements TransferRepository {
@@ -29,9 +31,11 @@ public final class JdbcTransferRepository implements TransferRepository {
             + "package_group_id, part_count, error_message, created_at, updated_at";
 
     private final JdbcClient jdbc;
+    private final TransactionTemplate tx;
 
     public JdbcTransferRepository(DataSource dataSource) {
         this.jdbc = JdbcClient.create(dataSource);
+        this.tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
     }
 
     @Override
@@ -109,14 +113,16 @@ public final class JdbcTransferRepository implements TransferRepository {
 
     @Override
     public void saveParts(UUID transferId, List<TransferPart> parts) {
-        jdbc.sql("DELETE FROM transfer_part WHERE transfer_id = ?").param(transferId).update();
-        for (TransferPart p : parts) {
-            jdbc.sql("INSERT INTO transfer_part (transfer_id, part_index, part_count, file_path, size_bytes, sha256, "
-                            + "transport_file_id, uploaded) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-                    .params(transferId, p.index(), p.count(), p.file().toString(), p.size(), p.sha256(),
-                            p.transportFileId(), p.uploaded())
-                    .update();
-        }
+        tx.executeWithoutResult(status -> {
+            jdbc.sql("DELETE FROM transfer_part WHERE transfer_id = ?").param(transferId).update();
+            for (TransferPart p : parts) {
+                jdbc.sql("INSERT INTO transfer_part (transfer_id, part_index, part_count, file_path, size_bytes, "
+                                + "sha256, transport_file_id, uploaded) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                        .params(transferId, p.index(), p.count(), p.file().toString(), p.size(), p.sha256(),
+                                p.transportFileId(), p.uploaded())
+                        .update();
+            }
+        });
     }
 
     @Override
@@ -145,10 +151,12 @@ public final class JdbcTransferRepository implements TransferRepository {
 
     @Override
     public void saveInstances(UUID transferId, Map<String, String> sha256ByInstance) {
-        jdbc.sql("DELETE FROM transfer_instance WHERE transfer_id = ?").param(transferId).update();
-        sha256ByInstance.forEach((uid, sha256) ->
-                jdbc.sql("INSERT INTO transfer_instance (transfer_id, sop_instance_uid, sha256) VALUES (?, ?, ?)")
-                        .params(Arrays.asList(transferId, uid, sha256)).update());
+        tx.executeWithoutResult(status -> {
+            jdbc.sql("DELETE FROM transfer_instance WHERE transfer_id = ?").param(transferId).update();
+            sha256ByInstance.forEach((uid, sha256) ->
+                    jdbc.sql("INSERT INTO transfer_instance (transfer_id, sop_instance_uid, sha256) VALUES (?, ?, ?)")
+                            .params(Arrays.asList(transferId, uid, sha256)).update());
+        });
     }
 
     @Override
