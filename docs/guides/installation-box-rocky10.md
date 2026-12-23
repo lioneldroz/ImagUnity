@@ -76,7 +76,7 @@ Restent à essayer sur une vraie machine Rocky Linux 10, avec systemd comme prem
 |---|---|---|
 | Système | Rocky Linux 10, x86_64, installation minimale | Machine dédiée |
 | Processeur, mémoire | 2 vCPU, 4 Go | La box utilise environ 450 Mo en marche |
-| Disque | 100 Go et plus pour `/var/lib/imagunity-box` | Au moins 3 fois le plus gros examen attendu : réception, paquets, restitution |
+| Disque | 100 Go et plus pour `/var/lib/imagunity-box` | Au moins 3 fois le plus gros examen attendu : réception, paquets, restitution. S'y ajoutent les examens de 24 heures (PACS arrêté) et environ 7 Go pour quatre restitutions simultanées |
 | Réseau | Adresse IP fixe sur le réseau de l'établissement ; HTTPS sortant (443) vers les deux noms du site central | Pas de port entrant depuis Internet |
 | TPM 2.0 | Recommandé | Protège les clés de la box au repos (§ 7) |
 | Heure | Synchronisée (chrony) | Requêtes signées refusées au-delà de 5 minutes d'écart |

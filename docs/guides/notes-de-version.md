@@ -20,6 +20,8 @@
   - Une réception interrompue par un disque plein est déclarée en échec ; elle restait en attente jusqu'au redémarrage de la box.
   - Un accusé qui n'a pas pu partir (annuaire pas à jour, disque plein) est renvoyé chaque minute, et non plus au redémarrage seulement.
   - Un PACS lent ou figé ne retient plus les envois ni les autres réceptions de la box : la restitution se fait à part.
+  - Il ne retient plus non plus les examens destinés aux autres PACS : la box en restitue jusqu'à quatre en même temps, un seul à la fois vers chaque PACS. Un examen destiné à plusieurs PACS attend toujours le plus lent d'entre eux.
+  - Prévoir sur la box destinataire la place de quatre paquets déchiffrés et dépaquetés, soit environ 7 Go avec la taille de paquet par défaut (900 Mo).
   - **PACS de restitution arrêté : les examens l'attendent.** La box garde les paquets reçus et réessaie chaque minute, pendant 24 heures ; l'examen part au retour du PACS, sans relance. Avant, un seul essai manqué mettait le transfert en échec, et l'émetteur devait tout renvoyer. Pendant l'attente, l'émetteur voit un accusé en retard ; il n'a rien à relancer. Une image refusée par le PACS, ou un AET qu'il ne connaît pas, reste un échec immédiat.
   - La console de la box destinataire affiche cette attente : le PACS en cause, depuis quand, et le délai avant l'échec.
   - Prévoir la place des examens de 24 heures sur le disque de la box destinataire.
