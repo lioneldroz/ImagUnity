@@ -8,6 +8,7 @@ import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -229,7 +230,11 @@ public final class ReleaseTool {
         if (store == null) {
             return 1;
         }
-        fetch(store, store.installed().map(ReleaseStore.Installed::sequence).orElse(0L), bundledSequence());
+        try {
+            fetch(store, store.installed().map(ReleaseStore.Installed::sequence).orElse(0L), bundledSequence());
+        } catch (InvalidUpdateUrlException e) {
+            err.println("[mises à jour] " + e.getMessage()); // la box démarre sur ce qu'elle a
+        }
         ReleaseStore.Choice choice = store.choose(bundled);
         out.println(choice.jar() + "\t" + choice.manifest().version() + "\t" + choice.manifest().sequence());
         return 0;
@@ -282,7 +287,15 @@ public final class ReleaseTool {
     private void fetch(ReleaseStore store, long running, long bundledSequence) {
         String url = environment.get("IMAGUNITY_UPDATE_URL");
         if (url != null && !url.isBlank()) {
-            store.fetch(URI.create(url), http, running, bundledSequence);
+            store.fetch(updateServer(url), http, running, bundledSequence);
+        }
+    }
+
+    private static URI updateServer(String url) {
+        try {
+            return new URI(url);
+        } catch (URISyntaxException e) {
+            throw new InvalidUpdateUrlException("IMAGUNITY_UPDATE_URL invalide : " + e.getMessage());
         }
     }
 
@@ -354,6 +367,14 @@ public final class ReleaseTool {
                   choisir    (box : configuration par IMAGUNITY_RELEASE_*)
                   telecharger (box en marche : installe une version plus récente, sans la démarrer)""");
         return 2;
+    }
+
+    /** Adresse du serveur de mises à jour mal écrite. */
+    private static final class InvalidUpdateUrlException extends ReleaseException {
+
+        InvalidUpdateUrlException(String message) {
+            super(message);
+        }
     }
 
     /** Option obligatoire absente. */

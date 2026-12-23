@@ -423,4 +423,18 @@ class ReleaseToolTest {
         assertThat(third + ReleaseStore.MANIFEST_SUFFIX).as("refus : rien de signé").satisfies(
                 f -> assertThat(Path.of(f)).doesNotExist());
     }
+
+    @Test
+    void anInvalidUpdateAddressDoesNotPreventStarting() throws IOException {
+        publisher();
+        bundled("0.1.0", 1);
+        environment.put("IMAGUNITY_UPDATE_URL", "https://maj.exemple.org/ box");
+
+        assertThat(run("choisir")).isZero();
+        assertThat(output()).endsWith("\t0.1.0\t1\n");
+        assertThat(errors()).contains("IMAGUNITY_UPDATE_URL invalide");
+
+        assertThat(run("telecharger")).as("la mise à jour de la nuit, elle, échoue et le signale").isEqualTo(1);
+        assertThat(errors()).contains("IMAGUNITY_UPDATE_URL invalide");
+    }
 }
