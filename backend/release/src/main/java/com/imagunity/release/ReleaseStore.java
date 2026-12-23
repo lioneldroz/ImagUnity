@@ -46,6 +46,7 @@ public final class ReleaseStore {
     private final Clock clock;
     private final Consumer<String> log;
     private final DurableFiles.Flusher flusher;
+    private final InstalledVersions versions;
 
     /**
      * @param log messages pour l'exploitant
@@ -61,6 +62,7 @@ public final class ReleaseStore {
         this.clock = clock;
         this.log = log;
         this.flusher = flusher;
+        this.versions = new InstalledVersions(dir, verifier, flusher);
     }
 
     /**
@@ -94,6 +96,11 @@ public final class ReleaseStore {
                 "État des mises à jour"));
     }
 
+    /** Plus haut numéro parmi les versions installées (chacune vérifiée avant son installation), ou 0. */
+    public long highestInstalled() throws IOException {
+        return versions.highest();
+    }
+
     // --- Arrivée de nouvelles versions ---
 
     /** Installe les versions déposées à la main dans {@code depot/} ; les pièces refusées sont mises de côté. */
@@ -123,7 +130,7 @@ public final class ReleaseStore {
                             + " octets sur " + manifest.artifact().size());
                     continue;
                 }
-                install(document, artifact);
+                versions.install(document, artifact);
                 Files.delete(manifestFile);
                 Files.delete(artifact);
                 log.accept("Version " + manifest.label() + " déposée : installée");
@@ -181,7 +188,7 @@ public final class ReleaseStore {
                     .resolve(manifest.artifact().name());
             try {
                 server.download(manifest.artifact(), download);
-                install(document, download);
+                versions.install(document, download);
             } finally {
                 Files.deleteIfExists(download);
             }
@@ -194,44 +201,12 @@ public final class ReleaseStore {
         }
     }
 
-    /** Vérifie, puis installe d'un coup une version et son artefact (copié). */
-    private void install(SignedDocument document, Path artifact) throws IOException {
-        ReleaseManifest manifest = verifier.verify(document, artifact);
-        Path versions = Files.createDirectories(dir.resolve("versions"));
-        Path target = versions.resolve(Long.toString(manifest.sequence()));
-        if (Files.exists(target)) {
-            throw new ReleaseException("Version n° " + manifest.sequence() + " déjà installée");
-        }
-        // Dossier de préparation propre à cette installation : deux installations simultanées de la même version
-        // (choix au démarrage et mise à jour de la nuit) ne se mélangent pas ; la première arrivée l'emporte.
-        Path staging = Files.createTempDirectory(versions, ".installation-" + manifest.sequence() + "-");
-        try {
-            Files.copy(artifact, staging.resolve(manifest.artifact().name()));
-            Files.writeString(staging.resolve("manifeste.json"), document.toJson(), StandardCharsets.UTF_8);
-            // Revérifie la copie : c'est elle qui sera exécutée.
-            verifier.verify(document, staging.resolve(manifest.artifact().name()));
-            // Sur le disque avant d'être installée, et avant que la pièce déposée soit supprimée : une coupure de
-            // courant ne laisse pas une version vide sous son numéro.
-            flusher.force(staging.resolve(manifest.artifact().name()));
-            flusher.force(staging.resolve("manifeste.json"));
-            flusher.force(staging);
-            try {
-                Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.FileAlreadyExistsException | java.nio.file.DirectoryNotEmptyException e) {
-                throw new ReleaseException("Version n° " + manifest.sequence() + " déjà installée");
-            }
-            DurableFiles.forceDirectories(versions, dir, flusher);
-        } finally {
-            deleteRecursively(staging);
-        }
-    }
-
     /**
      * Supprime ce que des installations ou téléchargements interrompus (coupure, arrêt) ont laissé depuis plus d'un
      * jour ; plus récent, un autre lanceur peut être en train de s'en servir. Un échec n'est que signalé.
      */
     public void removeLeftovers() {
-        removeLeftovers(dir.resolve("versions"), ".installation-");
+        removeLeftovers(dir.resolve("versions"), InstalledVersions.STAGING);
         removeLeftovers(dir.resolve("telechargement"), "");
     }
 
@@ -243,7 +218,7 @@ public final class ReleaseStore {
         try (Stream<Path> paths = Files.list(parent)) {
             for (Path path : paths.filter(p -> p.getFileName().toString().startsWith(prefix)).toList()) {
                 if (Files.getLastModifiedTime(path).compareTo(limit) < 0) {
-                    deleteRecursively(path);
+                    InstalledVersions.delete(path);
                     log.accept("Reste d'une installation interrompue supprimé : " + path.getFileName());
                 }
             }
@@ -269,14 +244,14 @@ public final class ReleaseStore {
         } else {
             log.accept("Version livrée avec l'image non signée (" + bundledManifest.getFileName() + " absent)");
         }
-        for (Path version : installedDirs()) {
+        for (Path version : versions.all()) {
             Optional<Candidate> c = readInstalled(version);
             if (c.isPresent()) {
                 candidates.add(c.get());
             } else {
                 // Version invalide (incomplète ou altérée) : supprimée, sinon elle bloquerait à jamais son
                 // téléchargement (déjà « installée ») ; elle sera téléchargée de nouveau.
-                deleteRecursively(version);
+                InstalledVersions.delete(version);
             }
         }
         Candidate best = candidates.stream().max(Comparator.comparingLong(c -> c.manifest().sequence()))
@@ -299,9 +274,9 @@ public final class ReleaseStore {
             flusher.force(dir);
             log.accept("Passage à la version " + best.manifest().label());
         }
-        for (Path version : installedDirs()) {
-            if (Long.parseLong(version.getFileName().toString()) < best.manifest().sequence()) {
-                deleteRecursively(version);
+        for (Path version : versions.all()) {
+            if (InstalledVersions.sequence(version) < best.manifest().sequence()) {
+                InstalledVersions.delete(version);
             }
         }
         log.accept("Démarrage sur la version " + best.manifest().label() + ", " + best.origin() + ", signature vérifiée");
@@ -309,11 +284,11 @@ public final class ReleaseStore {
     }
 
     private Optional<Candidate> readInstalled(Path version) {
-        Path manifestFile = version.resolve("manifeste.json");
+        Path manifestFile = version.resolve(InstalledVersions.MANIFEST);
         try {
             ReleaseManifest manifest = ReleaseManifest.parse(SignedDocument.fromJson(Files.readString(manifestFile,
                     StandardCharsets.UTF_8)));
-            if (manifest.sequence() != Long.parseLong(version.getFileName().toString())) {
+            if (manifest.sequence() != InstalledVersions.sequence(version)) {
                 throw new ReleaseException("Numéro différent de celui du dossier");
             }
             return candidate(manifestFile, version.resolve(manifest.artifact().name()), "installée");
@@ -330,33 +305,6 @@ public final class ReleaseStore {
         } catch (IOException | RuntimeException e) {
             log.accept("Version " + origin + " écartée : " + e.getMessage());
             return Optional.empty();
-        }
-    }
-
-    /** Plus haut numéro parmi les versions installées (chacune vérifiée avant son installation), ou 0. */
-    public long highestInstalled() throws IOException {
-        return installedDirs().stream().mapToLong(p -> Long.parseLong(p.getFileName().toString())).max().orElse(0);
-    }
-
-    private List<Path> installedDirs() throws IOException {
-        Path versions = dir.resolve("versions");
-        if (!Files.isDirectory(versions)) {
-            return List.of();
-        }
-        try (Stream<Path> dirs = Files.list(versions)) {
-            return dirs.filter(Files::isDirectory).filter(p -> p.getFileName().toString().matches("[1-9][0-9]{0,17}"))
-                    .sorted().toList();
-        }
-    }
-
-    private static void deleteRecursively(Path path) throws IOException {
-        if (!Files.exists(path)) {
-            return;
-        }
-        try (Stream<Path> paths = Files.walk(path)) {
-            for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) {
-                Files.delete(p);
-            }
         }
     }
 }
