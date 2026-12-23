@@ -22,7 +22,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** {@link TransferRepository} en SQL (H2 dans la box). */
 public final class JdbcTransferRepository implements TransferRepository {
 
-    private static final Set<TransferState> TERMINAL = Set.of(TransferState.ACKNOWLEDGED, TransferState.FAILED);
     private static final String COLUMNS = "id, study_uid, called_aet, destination, state, size_bytes, "
             + "package_group_id, part_count, error_message, created_at, updated_at";
 
@@ -67,12 +66,8 @@ public final class JdbcTransferRepository implements TransferRepository {
 
     @Override
     public List<Transfer> findActive(String studyInstanceUid, String calledAet, String destination) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM transfer WHERE study_uid = ? AND called_aet = ? "
-                        + "AND destination = ? AND state NOT IN (" + placeholders(TERMINAL.size())
-                        + ") ORDER BY created_at DESC")
-                .params(studyInstanceUid, calledAet, destination)
-                .params(TERMINAL.stream().map(Enum::name).toList())
-                .query(JdbcTransferRepository::transfer).list();
+        return findByStudy(studyInstanceUid, calledAet, destination).stream()
+                .filter(t -> !t.state().isTerminal()).toList();
     }
 
     @Override
@@ -80,9 +75,8 @@ public final class JdbcTransferRepository implements TransferRepository {
         if (states.isEmpty()) {
             return List.of();
         }
-        return jdbc.sql("SELECT " + COLUMNS + " FROM transfer WHERE state IN (" + placeholders(states.size())
-                        + ") ORDER BY created_at")
-                .params(states.stream().map(Enum::name).toList())
+        return jdbc.sql("SELECT " + COLUMNS + " FROM transfer WHERE state IN (:states) ORDER BY created_at")
+                .param("states", states.stream().map(Enum::name).toList())
                 .query(JdbcTransferRepository::transfer).list();
     }
 
@@ -174,9 +168,5 @@ public final class JdbcTransferRepository implements TransferRepository {
         return new TransferPart(rs.getObject("transfer_id", UUID.class), rs.getInt("part_index"),
                 rs.getInt("part_count"), Path.of(rs.getString("file_path")), rs.getLong("size_bytes"),
                 rs.getString("sha256"), rs.getObject("transport_file_id", Long.class), rs.getBoolean("uploaded"));
-    }
-
-    private static String placeholders(int n) {
-        return String.join(", ", java.util.Collections.nCopies(n, "?"));
     }
 }
