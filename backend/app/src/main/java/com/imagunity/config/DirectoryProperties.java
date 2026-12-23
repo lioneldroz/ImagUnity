@@ -57,10 +57,18 @@ public record DirectoryProperties(
                 identityPassphraseFile, false, null, null);
     }
 
-    /** Phrase de passe de l'identité ({@code null} : aucune). */
+    /**
+     * Phrase de passe de l'identité ({@code null} : aucune).
+     *
+     * @throws IllegalStateException si son fichier est vide : la clé de la box serait écrite en clair
+     */
     char[] passphrase() throws java.io.IOException {
         if (identityPassphraseFile != null && !identityPassphraseFile.isBlank()) {
             String content = java.nio.file.Files.readString(Path.of(identityPassphraseFile)).strip();
+            if (content.isEmpty() && !identityTpm) {
+                throw new IllegalStateException("Fichier de phrase de passe vide : " + identityPassphraseFile
+                        + " (IMAGUNITY_DIRECTORY_IDENTITY_PASSPHRASE_FILE)");
+            }
             return content.isEmpty() ? null : content.toCharArray();
         }
         return identityPassphrase == null || identityPassphrase.isEmpty() ? null : identityPassphrase.toCharArray();

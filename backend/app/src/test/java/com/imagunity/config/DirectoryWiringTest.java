@@ -199,8 +199,13 @@ class DirectoryWiringTest {
         assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), "", null)
                 .passphrase()).isNull();
         Path emptyFile = Files.writeString(dir.resolve("vide.txt"), "\n");
+        DirectoryProperties empty = new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), null,
+                emptyFile.toString());
+        assertThatThrownBy(empty::passphrase).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("vide.txt");
+        // Clés protégées par le TPM : la phrase ne sert plus, son fichier peut avoir été vidé.
         assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), null,
-                emptyFile.toString()).passphrase()).isNull();
+                emptyFile.toString(), true, null, null).passphrase()).isNull();
     }
 
     @Test
