@@ -1,12 +1,14 @@
 package com.imagunity.rules;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
@@ -117,5 +119,33 @@ class DicomConditionTest {
             assertThat(condition.matches(series("CT", value))).isFalse();
             assertThat(condition.matches(series("CT", value + "pelvis"))).isTrue();
         });
+    }
+
+    @Test
+    void aConditionWithoutTheExpectedEffectIsReported() {
+        for (String misplaced : List.of("!MR|!CT", "MR| !CT", "!!CT")) {
+            DicomCondition condition = DicomCondition.of("Règle", fields("Modality", misplaced), null);
+            assertThatThrownBy(() -> condition.requireEffective("Règle r")).as(misplaced)
+                    .hasMessageContaining("Règle r").hasMessageContaining("Modality").hasMessageContaining(misplaced);
+        }
+        for (String unusable : List.of("TransferSyntaxUID", "RequestAttributesSequence", "PixelData", "Item")) {
+            DicomCondition condition = DicomCondition.of("Règle", null, fields(unusable, "!"));
+            assertThatThrownBy(() -> condition.requireEffective("Règle r")).as(unusable)
+                    .hasMessageContaining(unusable).hasMessageContaining("inutilisable");
+        }
+        assertThatCode(() -> DicomCondition.of("Règle", fields("Modality", " !MR|CT", "SeriesDescription", "*URGENT!*"),
+                fields("Rows", "512")).requireEffective("Règle r")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void theFieldsAreGivenBackAsWritten() {
+        DicomCondition condition = DicomCondition.of("Règle", fields("modality", " !SR|KO "),
+                fields("ImageType", "*AXIAL*", "SeriesDescription", ""));
+        assertThat(condition.and()).containsExactly(Map.entry("modality", " !SR|KO "));
+        assertThat(condition.or()).containsExactly(Map.entry("ImageType", "*AXIAL*"),
+                Map.entry("SeriesDescription", ""));
+        assertThat(condition.isAlways()).isFalse();
+        assertThat(DicomCondition.of("Règle", null, fields("Modality", "CT")).isAlways()).isFalse();
+        assertThat(DicomCondition.of("Règle", Map.of(), null).isAlways()).isTrue();
     }
 }
