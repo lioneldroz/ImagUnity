@@ -6,7 +6,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/** Fait renvoyer de temps en temps les accusés qui n'ont pas pu partir ({@link ReceiveOrchestrator#sendPendingAcks}). */
+/** Fait renvoyer régulièrement les accusés qui n'ont pas pu partir ({@link ReceiveOrchestrator#sendPendingAcks}). */
 final class PendingAcks {
 
     private final ReceiveOrchestrator receiver;

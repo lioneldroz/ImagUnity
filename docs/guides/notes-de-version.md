@@ -4,6 +4,11 @@
 
 ## Version suivante (en préparation)
 
+- **Transferts : reprise après une panne passagère**. À déployer : la box seule.
+  - Un examen reçu, ou une réception en échec, que la box n'a pas pu traiter (base indisponible un instant) est repris au bout d'une minute ; il restait en attente jusqu'au redémarrage de la box, ou pour toujours pour un échec.
+  - Côté émetteur, la fin ou l'échec d'un envoi est repris de la même façon.
+  - Un accusé qui n'a pas pu partir (annuaire pas à jour, disque plein) est renvoyé toutes les cinq minutes, et non plus au redémarrage seulement.
+
 - **Démarrage et arrêt de la box : anomalies corrigées**. À déployer : la box seule.
   - L'appairage automatique demande toutes les box désignées par les routes. Quand deux box ne répondaient pas, les suivantes n'étaient jamais demandées.
   - Une box nommée « Attente 3 » dans l'annuaire est appairée automatiquement ; son nom de contact, réservé, était refusé à chaque essai.
