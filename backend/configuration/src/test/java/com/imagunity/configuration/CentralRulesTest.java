@@ -68,7 +68,7 @@ class CentralRulesTest {
 
     private CentralRules rules() {
         return new CentralRules(BOX, "chu-exemple", ORG.publicKey(), dir.resolve("configuration-centrale.json"),
-                clock);
+                clock, () -> Optional.of(List.of()));
     }
 
     private SignedDocument document(long sequence, CentralConfiguration.Target target, String modality,
@@ -207,14 +207,14 @@ class CentralRulesTest {
                 Duration.ofSeconds(5));
         CentralRules rules = rules();
         try {
-            rules.synchronizeWith(client, boxKeys);
+            rules.synchronizeWith(client, boxKeys, () -> { });
             assertThat(rules.status().sequence()).isEqualTo(6);
             assertThat(reports).hasSize(1);
-            rules.synchronizeWith(client, boxKeys);
+            rules.synchronizeWith(client, boxKeys, () -> { });
             assertThat(reports).as("rien de neuf : pas de nouveau compte rendu").hasSize(1);
             clock.now.set(clock.instant().plus(Duration.ofHours(2)));
             reportStatus[0] = 503;
-            rules.synchronizeWith(client, boxKeys);
+            rules.synchronizeWith(client, boxKeys, () -> { });
             assertThat(reports).hasSize(2);
         } finally {
             server.stop(0);

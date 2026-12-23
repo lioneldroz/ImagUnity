@@ -276,7 +276,7 @@ class CentralDicomTest {
     void aTestRequestFromTheResponsibleIsAnsweredInTheNextReport() throws Exception {
         java.nio.file.Path file = java.nio.file.Files.createTempDirectory("box").resolve("configuration-centrale.json");
         com.imagunity.configuration.CentralRules rules = new com.imagunity.configuration.CentralRules(SELF,
-                ORG.id(), ORG_KEYS.publicKey(), file, clock);
+                ORG.id(), ORG_KEYS.publicKey(), file, clock, Optional::empty);
         com.imagunity.directory.CentralConfiguration.Dicom d = new com.imagunity.directory.CentralConfiguration.Dicom(
                 "IMAGUNITY_NORD", List.of(new com.imagunity.directory.CentralConfiguration.Node("pacs", "PACS",
                 "10.2.0.15", 104, false, true)), List.of(), List.of());

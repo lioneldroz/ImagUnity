@@ -23,7 +23,7 @@ class DirectorySyncTest {
     void anUnexpectedErrorDoesNotEndThePeriodicSynchronization() {
         DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:1"), Duration.ofSeconds(1));
         CentralRules rules = new CentralRules(UUID.randomUUID(), "chu-exemple", HybridKeyPair.generate().publicKey(),
-                dir.resolve("configuration-centrale.json"), Clock.systemUTC());
+                dir.resolve("configuration-centrale.json"), Clock.systemUTC(), java.util.Optional::empty);
 
         // Erreur imprévue dans chacune des deux lectures (ici, des dépendances absentes) : journalisée, jamais
         // propagée, sinon le planificateur annulerait toutes les lectures suivantes.
