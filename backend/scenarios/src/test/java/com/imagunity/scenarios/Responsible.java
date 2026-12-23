@@ -57,7 +57,7 @@ final class Responsible {
     /** Comme {@link #enroll(Box)}, pour une entrée valable encore {@code remaining} à partir de maintenant. */
     void enroll(Box box, Duration remaining) {
         SignedDocument request = Waits.awaitValue(() -> {
-            SignedDocument r = SignedDocument.fromJson(box.get("/api/v1/directory/enrollment-request?name="
+            SignedDocument r = SignedDocument.fromJson(box.console.get("/api/v1/directory/enrollment-request?name="
                     + box.spec.name()).body());
             // La demande porte l'adresse de la file de réception de la box sur le relais : attendre qu'elle y soit.
             return EnrollmentRequest.verify(r).transport().isEmpty() ? null : r;

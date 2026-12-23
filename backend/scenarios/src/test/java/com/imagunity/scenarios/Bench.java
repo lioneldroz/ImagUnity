@@ -32,11 +32,6 @@ import java.util.UUID;
  */
 final class Bench implements AutoCloseable {
 
-    static final String CONSOLE_USER = "operateur";
-    static final String CONSOLE_PASSWORD = "console-scenario";
-    static final String DICOMWEB_USER = "pacs";
-    static final String DICOMWEB_PASSWORD = "dicomweb-scenario";
-    static final String CONSOLE_HEADER = "X-ImagUnity-Console";
 
     final Path dir;
     final Path organizationKey;
@@ -81,7 +76,7 @@ final class Bench implements AutoCloseable {
         for (Box box : boxes.values()) {
             published.put(box, responsible.configure(box, dicom(box)));
         }
-        published.forEach((box, sequence) -> Waits.await(() -> box.configurationSequence() == sequence,
+        published.forEach((box, sequence) -> Waits.await(() -> box.console.configurationSequence() == sequence,
                 box.spec.name() + " applique sa configuration centrale n° " + sequence));
     }
 
@@ -117,15 +112,15 @@ final class Bench implements AutoCloseable {
      * poignée de main signée ait lié les deux box.
      */
     void pair(Box from, Box to, String name) {
-        Waits.await(() -> from.directoryView(to.boxId()).map(b -> b.path("reachable").asBoolean()
+        Waits.await(() -> from.console.directoryView(to.boxId()).map(b -> b.path("reachable").asBoolean()
                         && "ACTIVE".equals(b.path("status").asString())).orElse(false),
                 from.spec.name() + " voit " + to.spec.name() + " active dans l'annuaire");
-        HttpResponse<String> response = from.post("/api/v1/directory/boxes/" + to.boxId() + "/pair",
+        HttpResponse<String> response = from.console.post("/api/v1/directory/boxes/" + to.boxId() + "/pair",
                 "{\"name\":\"" + name + "\"}");
         if (response.statusCode() != 202) {
             throw new IllegalStateException("Appairage refusé : " + response.statusCode() + " " + response.body());
         }
-        Waits.await(() -> from.peerBoundTo(to.boxId()) && to.peerBoundTo(from.boxId()),
+        Waits.await(() -> from.console.peerBoundTo(to.boxId()) && to.console.peerBoundTo(from.boxId()),
                 "poignée de main entre " + from.spec.name() + " et " + to.spec.name());
     }
 

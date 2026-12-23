@@ -57,10 +57,10 @@ class DicomTransferScenarioTest {
 
         assertThat(a.cstore("IU_TO_B", study)).as("statuts C-STORE").containsOnly(0);
 
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B reçu par A");
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé de B reçu par A");
         assertSameStudy(study);
-        assertThat(b.receivedState(study.uid())).isEqualTo("RESTORED");
-        assertThat(b.receivedTransfer(study.uid()).orElseThrow().path("restoredInstances").asInt()).isEqualTo(12);
+        assertThat(b.console.receivedState(study.uid())).isEqualTo("RESTORED");
+        assertThat(b.console.receivedTransfer(study.uid()).orElseThrow().path("restoredInstances").asInt()).isEqualTo(12);
         assertThat(a.pacs.study(study.uid())).as("rien ne revient au PACS émetteur").isEmpty();
     }
 
@@ -71,9 +71,9 @@ class DicomTransferScenarioTest {
 
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de B reçu par A");
-        String transferId = a.sentTransfer(study.uid()).orElseThrow().path("id").asString();
-        assertThat(a.parts(transferId)).as("examen découpé en plusieurs paquets").hasSizeGreaterThan(1)
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé de B reçu par A");
+        String transferId = a.console.sentTransfer(study.uid()).orElseThrow().path("id").asString();
+        assertThat(a.console.parts(transferId)).as("examen découpé en plusieurs paquets").hasSizeGreaterThan(1)
                 .allSatisfy(p -> assertThat(p.path("uploaded").asBoolean()).isTrue());
         assertSameStudy(study);
     }
@@ -87,7 +87,7 @@ class DicomTransferScenarioTest {
         }
 
         for (Studies.Study study : studies) {
-            Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de " + study.uid());
+            Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé de " + study.uid());
             assertSameStudy(study);
         }
     }

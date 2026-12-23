@@ -1,24 +1,18 @@
 package com.imagunity.scenarios;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.StreamSupport;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
-import tools.jackson.databind.JsonNode;
 
 /**
  * Une vraie box ImagUnity, démarrée dans la JVM des tests avec sa propre configuration : base H2 et dossiers sur
@@ -47,7 +41,7 @@ final class Box implements AutoCloseable {
         }
 
         Spec route(String calledAet, String destination) {
-            Map<String, String> all = new java.util.LinkedHashMap<>(routes);
+            Map<String, String> all = new LinkedHashMap<>(routes);
             all.put(calledAet, destination);
             return new Spec(name, Map.copyOf(all), routingAet, rules, maxPartSize);
         }
@@ -70,8 +64,11 @@ final class Box implements AutoCloseable {
     final Path dataDir;
     final int dicomPort = Ports.free();
     private final int httpPort = Ports.free();
-    private final URI url = URI.create("http://127.0.0.1:" + httpPort);
     final FakePacs pacs;
+    /** API de la console, avec le compte de l'opérateur. */
+    final BoxConsole console;
+    /** Dépôt DICOMweb. */
+    final StowClient dicomWeb;
     private ConfigurableApplicationContext context;
     private UUID boxId;
 
@@ -79,6 +76,9 @@ final class Box implements AutoCloseable {
         this.bench = bench;
         this.spec = spec;
         this.dataDir = bench.dir.resolve("box/" + spec.name());
+        URI url = URI.create("http://127.0.0.1:" + httpPort);
+        this.console = new BoxConsole(url);
+        this.dicomWeb = new StowClient(url);
         this.pacs = new FakePacs(pacsAet()).start();
     }
 
@@ -119,15 +119,15 @@ final class Box implements AutoCloseable {
                 "--imagunity.dicom.storage-dir=" + dataDir.resolve("incoming"),
                 "--imagunity.dicom.study-idle-timeout=1s",
                 "--imagunity.dicom.min-free-space=1MB",
-                "--imagunity.dicomweb.user=" + Bench.DICOMWEB_USER,
-                "--imagunity.dicomweb.password=" + Bench.DICOMWEB_PASSWORD,
+                "--imagunity.dicomweb.user=" + StowClient.USER,
+                "--imagunity.dicomweb.password=" + StowClient.PASSWORD,
                 // Envoi et restitution
                 "--imagunity.orchestration.outbox-dir=" + dataDir.resolve("outbox"),
                 "--imagunity.orchestration.max-part-size=" + spec.maxPartSize(),
                 "--imagunity.restore.inbox-dir=" + dataDir.resolve("inbox"),
                 // Console
-                "--imagunity.console.user=" + Bench.CONSOLE_USER,
-                "--imagunity.console.password=" + Bench.CONSOLE_PASSWORD,
+                "--imagunity.console.user=" + BoxConsole.USER,
+                "--imagunity.console.password=" + BoxConsole.PASSWORD,
                 "--imagunity.console.generated-password-file=" + dataDir.resolve("mot-de-passe-console.txt"),
                 // Annuaire et configuration centralisée
                 "--imagunity.directory.url=" + bench.directory.url(),
@@ -143,7 +143,7 @@ final class Box implements AutoCloseable {
                 "--imagunity.transport.iu.chunk-size=256KB",
                 "--spring.lifecycle.timeout-per-shutdown-phase=5s"));
         context = new SpringApplicationBuilder(BoxApplication.class).run(args.toArray(String[]::new));
-        boxId = UUID.fromString(Http.json(get("/api/v1/directory").body()).path("boxId").asString());
+        boxId = console.boxId();
     }
 
     /** Arrête la box (coupure de l'établissement) ; son état reste sur disque. */
@@ -154,92 +154,8 @@ final class Box implements AutoCloseable {
         }
     }
 
-    boolean running() {
-        return context != null;
-    }
-
     UUID boxId() {
         return boxId;
-    }
-
-    // --- API de la console ---
-
-    private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(url.resolve(path))
-                .header("Authorization", Http.basic(Bench.CONSOLE_USER + ":" + Bench.CONSOLE_PASSWORD));
-    }
-
-    HttpResponse<String> get(String path) {
-        return Http.send(request(path).GET());
-    }
-
-    HttpResponse<String> post(String path, String json) {
-        return Http.send(request(path).header(Bench.CONSOLE_HEADER, "1").header("Content-Type", "application/json")
-                .POST(json == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json)));
-    }
-
-    private JsonNode getJson(String path) {
-        HttpResponse<String> response = get(path);
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException(path + " : " + response.statusCode() + " " + response.body());
-        }
-        return Http.json(response.body());
-    }
-
-    /** Cette box vue par l'annuaire de la box courante. */
-    Optional<JsonNode> directoryView(UUID other) {
-        return stream(getJson("/api/v1/directory").path("boxes"))
-                .filter(b -> other.toString().equals(b.path("boxId").asString())).findFirst();
-    }
-
-    /** Numéro de la configuration centrale que la box applique (0 : aucune). */
-    long configurationSequence() {
-        return getJson("/api/v1/configuration").path("sequence").asLong();
-    }
-
-    /** Vrai si un partenaire de cette box est lié (poignée de main signée) à la box {@code other}. */
-    boolean peerBoundTo(UUID other) {
-        return stream(getJson("/api/v1/peers")).anyMatch(p -> other.toString().equals(p.path("boxId").asString()));
-    }
-
-    /** Transferts envoyés de cette étude, du plus récent au plus ancien. */
-    List<JsonNode> sent(String studyUid) {
-        return stream(getJson("/api/v1/transfers?limit=500"))
-                .filter(t -> studyUid.equals(t.path("studyInstanceUid").asString())).toList();
-    }
-
-    /** Transfert envoyé de cette étude, s'il existe (le plus récent). */
-    Optional<JsonNode> sentTransfer(String studyUid) {
-        return sent(studyUid).stream().findFirst();
-    }
-
-    /** État du transfert envoyé de cette étude, ou {@code null}. */
-    String sentState(String studyUid) {
-        return sentTransfer(studyUid).map(t -> t.path("state").asString()).orElse(null);
-    }
-
-    /** Transfert reçu de cette étude, s'il existe. */
-    Optional<JsonNode> receivedTransfer(String studyUid) {
-        return stream(getJson("/api/v1/inbound-transfers?limit=500"))
-                .filter(t -> studyUid.equals(t.path("studyInstanceUid").asString())).findFirst();
-    }
-
-    String receivedState(String studyUid) {
-        return receivedTransfer(studyUid).map(t -> t.path("state").asString()).orElse(null);
-    }
-
-    /** Paquets d'un transfert envoyé. */
-    List<JsonNode> parts(String transferId) {
-        return stream(getJson("/api/v1/transfers/" + transferId).path("parts")).toList();
-    }
-
-    /** Relance un transfert en échec depuis la console. */
-    HttpResponse<String> retry(String transferId) {
-        return post("/api/v1/transfers/" + transferId + "/retry", null);
-    }
-
-    private static java.util.stream.Stream<JsonNode> stream(JsonNode array) {
-        return StreamSupport.stream(array.spliterator(), false);
     }
 
     // --- Entrées DICOM ---
@@ -254,42 +170,6 @@ final class Box implements AutoCloseable {
         try (PacsClient client = new PacsClient(callingAet, dicomPort)) {
             return client.store(calledAet, study.instances());
         }
-    }
-
-    /** Le PACS dépose l'étude en DICOMweb STOW-RS ({@code POST /dicomweb/<aet>/studies}). */
-    HttpResponse<String> stow(String aet, Studies.Study study) {
-        return stow(aet, study, Bench.DICOMWEB_USER + ":" + Bench.DICOMWEB_PASSWORD);
-    }
-
-    HttpResponse<String> stow(String aet, Studies.Study study, String account) {
-        return stowRaw("/dicomweb/" + aet + "/studies", MULTIPART, multipart(study), account);
-    }
-
-    static final String MULTIPART = "multipart/related; type=\"application/dicom\"; boundary=limite-scenario";
-
-    /** Corps STOW-RS : une partie {@code application/dicom} par instance. */
-    static byte[] multipart(Studies.Study study) {
-        ByteArrayOutputStream body = new ByteArrayOutputStream();
-        for (var instance : study.instances()) {
-            body.writeBytes("--limite-scenario\r\nContent-Type: application/dicom\r\n\r\n"
-                    .getBytes(StandardCharsets.US_ASCII));
-            body.writeBytes(Studies.part10(instance));
-            body.writeBytes("\r\n".getBytes(StandardCharsets.US_ASCII));
-        }
-        body.writeBytes("--limite-scenario--\r\n".getBytes(StandardCharsets.US_ASCII));
-        return body.toByteArray();
-    }
-
-    /** Requête STOW-RS quelconque (chemin, type de contenu et corps choisis par le scénario). */
-    HttpResponse<String> stowRaw(String path, String contentType, byte[] body, String account) {
-        HttpRequest.Builder request = HttpRequest.newBuilder(url.resolve(path))
-                .header("Content-Type", contentType)
-                .header("Accept", "application/dicom+json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body));
-        if (account != null) {
-            request.header("Authorization", Http.basic(account));
-        }
-        return Http.send(request);
     }
 
     @Override

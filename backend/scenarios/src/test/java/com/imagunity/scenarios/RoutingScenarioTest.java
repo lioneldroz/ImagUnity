@@ -61,7 +61,7 @@ class RoutingScenarioTest {
         assertThat(a.cstore("IU_TO_C", study)).containsOnly(0);
 
         Waits.await(() -> c.pacs.study(study.uid()).size() == 2, "examen restitué chez C");
-        Waits.await(() -> "ACKNOWLEDGED".equals(a.sentState(study.uid())), "accusé de C");
+        Waits.await(() -> "ACKNOWLEDGED".equals(a.console.sentState(study.uid())), "accusé de C");
         assertThat(b.pacs.study(study.uid())).as("rien chez B").isEmpty();
     }
 
@@ -72,7 +72,7 @@ class RoutingScenarioTest {
         assertThat(a.cstore("IU_AUTO", study)).containsOnly(0);
 
         Waits.await(() -> b.pacs.study(study.uid()).size() == 3, "scanner du CHU restitué chez B");
-        assertThat(a.sent(study.uid())).singleElement()
+        assertThat(a.console.sent(study.uid())).singleElement()
                 .satisfies(t -> assertThat(t.path("destination").asString()).isEqualTo("box-b"));
         Waits.never(() -> !c.pacs.study(study.uid()).isEmpty(), "scanner reçu par C", Duration.ofSeconds(2));
     }
@@ -85,9 +85,9 @@ class RoutingScenarioTest {
 
         Waits.await(() -> b.pacs.study(study.uid()).size() == 4 && c.pacs.study(study.uid()).size() == 4,
                 "IRM restituée chez B et chez C");
-        Waits.await(() -> a.sent(study.uid()).size() == 2 && a.sent(study.uid()).stream()
+        Waits.await(() -> a.console.sent(study.uid()).size() == 2 && a.console.sent(study.uid()).stream()
                 .allMatch(t -> "ACKNOWLEDGED".equals(t.path("state").asString())), "deux transferts accusés");
-        assertThat(a.sent(study.uid())).extracting(t -> t.path("destination").asString())
+        assertThat(a.console.sent(study.uid())).extracting(t -> t.path("destination").asString())
                 .containsExactlyInAnyOrder("box-b", "box-c");
     }
 
@@ -99,7 +99,7 @@ class RoutingScenarioTest {
         List<Integer> statuses = a.cstore("IU_AUTO", study);
 
         assertThat(statuses).as("C-STORE refusé, instance par instance").doesNotContain(0);
-        Waits.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert d'un examen sans règle",
+        Waits.never(() -> a.console.sentTransfer(study.uid()).isPresent(), "transfert d'un examen sans règle",
                 Duration.ofSeconds(3));
     }
 
@@ -111,7 +111,7 @@ class RoutingScenarioTest {
                 .as("association refusée : émetteur non autorisé")
                 .isInstanceOfSatisfying(AAssociateRJ.class, refusal -> assertThat(refusal.getReason())
                         .isEqualTo(AAssociateRJ.REASON_CALLING_AET_NOT_RECOGNIZED));
-        Waits.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert d'un émetteur non déclaré",
+        Waits.never(() -> a.console.sentTransfer(study.uid()).isPresent(), "transfert d'un émetteur non déclaré",
                 Duration.ofSeconds(2));
     }
 
@@ -123,7 +123,7 @@ class RoutingScenarioTest {
                 .as("association refusée : destination inconnue")
                 .isInstanceOfSatisfying(AAssociateRJ.class, refusal -> assertThat(refusal.getReason())
                         .isEqualTo(AAssociateRJ.REASON_CALLED_AET_NOT_RECOGNIZED));
-        Waits.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert vers une destination inconnue",
+        Waits.never(() -> a.console.sentTransfer(study.uid()).isPresent(), "transfert vers une destination inconnue",
                 Duration.ofSeconds(2));
     }
 
@@ -134,7 +134,7 @@ class RoutingScenarioTest {
         // IU_TO_D désigne une box qui n'existe pas : jamais appairée, l'instance est refusée et rien ne part.
         assertThat(a.cstore("IU_TO_D", study)).as("C-STORE refusé").doesNotContain(0);
 
-        Waits.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert vers une box jamais appairée",
+        Waits.never(() -> a.console.sentTransfer(study.uid()).isPresent(), "transfert vers une box jamais appairée",
                 Duration.ofSeconds(2));
     }
 }
