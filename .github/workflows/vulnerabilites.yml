@@ -43,6 +43,11 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+          cache-read-only: true      # Enregistré par la tâche « backend » de ci.yml seule
+          cache-dependency-path: |         # Même clé dans toutes les tâches ; ci.yml : changer les commandes la renouvelle
+            **/pom.xml
+            **/maven-wrapper.properties
+            .github/workflows/ci.yml
 
       - name: Nomenclature du backend (CycloneDX)
         working-directory: backend

@@ -30,7 +30,14 @@ jobs:
         with:
           distribution: temurin     # JDK Eclipse Temurin (build OpenJDK)
           java-version: '25'
-          cache: maven               # Met en cache ~/.m2 pour accélérer les builds suivants
+          # Met en cache ~/.m2 pour accélérer les builds suivants. Cette tâche est la seule à l'enregistrer : un cache
+          # n'est jamais réécrit sous la même clé, et une tâche plus courte y laisserait trop peu (téléchargements à
+          # chaque passage, refusés parfois par Maven Central : erreur 429). Les autres ne font que le lire.
+          cache: maven
+          cache-dependency-path: |         # Même clé dans toutes les tâches ; ci.yml : changer les commandes la renouvelle
+            **/pom.xml
+            **/maven-wrapper.properties
+            .github/workflows/ci.yml
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0  — La console React est construite et embarquée dans le jar de la box
         with:
           node-version: '24'
@@ -113,6 +120,11 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+          cache-read-only: true      # Enregistré par la tâche « backend » seule
+          cache-dependency-path: |         # Même clé dans toutes les tâches ; ci.yml : changer les commandes la renouvelle
+            **/pom.xml
+            **/maven-wrapper.properties
+            .github/workflows/ci.yml
       - name: Nomenclature du backend (CycloneDX)
         working-directory: backend
         run: >
@@ -223,6 +235,11 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+          cache-read-only: true      # Enregistré par la tâche « backend » seule
+          cache-dependency-path: |         # Même clé dans toutes les tâches ; ci.yml : changer les commandes la renouvelle
+            **/pom.xml
+            **/maven-wrapper.properties
+            .github/workflows/ci.yml
 
       - name: Scripts shell (shellcheck)
         run: >
