@@ -86,7 +86,7 @@ Toutes les primitives viennent du **JDK 25** (aucune bibliothèque cryptographiq
 | Protection des clés au repos | PBKDF2-HMAC-SHA256 600 000 itérations, sel 16 octets ; AES-256-GCM nonce aléatoire 12 octets ; ou secret scellé par le TPM 2.0 (lié aux PCR en option) | `directory/KeyFiles`, `KeyProtection`, `SealedFiles`, `TpmSeal` |
 | Mises à jour | Manifeste signé par la clé de l'éditeur (Ed25519 + ML-DSA-65), numéro de version croissant, empreinte de l'artefact | `release` |
 | Anti-rejeu des requêtes au relais | horodatage ± 5 min, identifiant de requête unique dans la fenêtre, en base partagée par les instances | `protocol/ReplayGuard`, `relay/ReplayStore` |
-| Anti-retour en arrière | numéros d'émission des entrées, numéros de version des configurations (plancher gardé par la box), numéros de version du logiciel | `directory/EntryVerifier`, `configuration/CentralRules`, `configuration/KnownDocuments`, `release` |
+| Anti-retour en arrière | numéros d'émission des entrées, numéros de version des configurations (plancher gardé par la box), numéros de version du logiciel | `directory/EntryVerifier`, `configuration/CentralRules`, `release` |
 | Transport | TLS 1.3 vers le relais et l'annuaire (terminaison au proxy en production) ; la confidentialité de bout en bout n'en dépend pas | déploiement |
 
 Points sur lesquels l'avis de l'auditeur est particulièrement attendu :
