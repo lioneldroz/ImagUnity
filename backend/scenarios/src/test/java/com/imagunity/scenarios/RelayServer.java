@@ -76,7 +76,7 @@ final class RelayServer implements AutoCloseable {
         }
     }
 
-    /** Attend que le relais ait lu cet état de la box dans l'annuaire : il accepte ou refuse ses requêtes d'après lui. */
+    /** Attend que le relais lise cet état de la box dans l'annuaire : il admet ou refuse ses requêtes d'après lui. */
     void awaitView(Box box, String status) {
         LocalDirectory view = context.getBean(LocalDirectory.class);
         Waits.await(() -> status.equals(view.status(box.boxId()).name()),
