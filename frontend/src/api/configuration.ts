@@ -23,9 +23,7 @@ export interface CentralConfigurationView {
   error: string | null
   /** Groupes de la box, d'après son entrée d'annuaire (fixés par le responsable). */
   groups: string[]
-  /** Nœuds et routes DICOM centraux, une ligne chacun (vide : entrée DICOM fermée). */
-  dicom?: string[]
-  /** Les mêmes, structurés (null : entrée DICOM fermée). */
+  /** Nœuds et routes DICOM centraux (null : entrée DICOM fermée). */
   devices?: DicomDevices | null
 }
 

@@ -11,34 +11,19 @@ public interface CentralConfigurationStatus {
      * @param sequence     version appliquée, ou 0 (aucune)
      * @param routingRules ancien bloc de routage (noms et partenaires), signalé mais plus appliqué
      * @param groups       groupes de la box, d'après son entrée d'annuaire
-     * @param dicom        nœuds et routes DICOM centraux (une ligne chacun), vide si le document n'en porte
-     *                     pas
-     * @param devices      les mêmes, structurés pour la console (appareils avec ce que la box en constate, routes),
+     * @param devices      nœuds et routes DICOM centraux (appareils avec ce que la box en constate, routes),
      *                     ou {@code null} si le document n'en porte pas
      */
     record View(boolean enabled, long sequence, Instant issuedAt, String author, String comment,
                 Instant appliedAt, boolean priority, boolean routing, List<String> routingRules, long refused,
-                String refusal, Instant checkedAt, String error, List<String> groups, List<String> dicom,
-                Dicom devices) {
-
-        public View {
-            dicom = dicom == null ? List.of() : List.copyOf(dicom);
-        }
-
-        /** Sans vue structurée des appareils. */
-        public View(boolean enabled, long sequence, Instant issuedAt, String author, String comment,
-                    Instant appliedAt, boolean priority, boolean routing, List<String> routingRules, long refused,
-                    String refusal, Instant checkedAt, String error, List<String> groups, List<String> dicom) {
-            this(enabled, sequence, issuedAt, author, comment, appliedAt, priority, routing, routingRules, refused,
-                    refusal, checkedAt, error, groups, dicom, null);
-        }
+                String refusal, Instant checkedAt, String error, List<String> groups, Dicom devices) {
 
         /** État sans configuration DICOM centrale. */
         public View(boolean enabled, long sequence, Instant issuedAt, String author, String comment,
                     Instant appliedAt, boolean priority, boolean routing, List<String> routingRules, long refused,
                     String refusal, Instant checkedAt, String error, List<String> groups) {
             this(enabled, sequence, issuedAt, author, comment, appliedAt, priority, routing, routingRules, refused,
-                    refusal, checkedAt, error, groups, List.of());
+                    refusal, checkedAt, error, groups, null);
         }
 
         /** Configuration centralisée désactivée. */

@@ -220,12 +220,6 @@ class CentralRulesTest {
         rules.synchronizeWith(new com.imagunity.directory.DirectoryClient(java.net.URI.create("http://127.0.0.1:9"),
                 java.time.Duration.ofMillis(200)), box, () -> order.add("essais"));
         assertThat(order).as("annuaire injoignable : pas d'essais").isEmpty();
-        assertThat(CentralRules.seen(null)).isEmpty();
-        assertThat(CentralRules.seen(new com.imagunity.directory.NodeCheck("pacs", null, null, clock.instant(),
-                clock.instant(), "10.9.9.9"))).contains("envoi reçu le").contains("connexion refusée depuis 10.9.9.9");
-        assertThat(CentralRules.seen(checks.get().getFirst())).contains("C-ECHO en échec");
-        assertThat(CentralRules.seen(new com.imagunity.directory.NodeCheck("pacs", clock.instant(), null, null,
-                null, null))).contains("C-ECHO réussi");
     }
 
     @Test
@@ -396,10 +390,6 @@ class CentralRulesTest {
         });
         assertThat(rules.priority()).as("bloc absent : aucune règle").isEmpty();
         assertThat(rules.status().routingRules()).isEmpty();
-        assertThat(rules.status().dicom()).containsExactly("AET de la box : IMAGUNITY_NORD",
-                "Nœud ct-urg (CT_URG) : source", "Nœud pacs-nord (PACS_NORD, 10.2.0.15:104) : source et destination",
-                "Route sortante ct-vers-b : CT_URG vers IU_TO_B [Modality=CT] → 1 box",
-                "Route entrante tout : 1 box [ou (Modality=MR)] → pacs-nord");
         rules.nodeChecks(() -> List.of(new NodeCheck("pacs-nord", clock.instant(), "connexion refusée", null, null,
                 null, null)));
         CentralConfigurationStatus.Dicom devices = rules.status().devices();
@@ -437,12 +427,6 @@ class CentralRulesTest {
         reloaded.load();
         assertThat(reloaded.dicom()).isPresent();
         assertThat(ConfigurationCompiler.dicom(null)).isNull();
-        assertThat(CentralRules.describe(com.imagunity.rules.DicomRouting.compile(null, List.of(new com.imagunity
-                .rules.DicomRouting.Node("pacs", "PACS", "h", null, false, true)), List.of(new com.imagunity
-                .rules.DicomRouting.RouteSpec("r", List.of(), null, Map.of(), Map.of(), List.of(UUID.randomUUID()
-                .toString()))), List.of(new com.imagunity.rules.DicomRouting.RouteSpec("e", List.of(), null, Map.of(),
-                Map.of(), List.of("pacs")))))).containsExactly("Nœud pacs (PACS, h) : destination",
-                "Route sortante r : toute source → 1 box", "Route entrante e : toute box → pacs");
     }
 
     @Test

@@ -364,56 +364,6 @@ public final class CentralRules implements CentralConfigurationStatus {
         return a == null ? Optional.empty() : Optional.ofNullable(a.dicom());
     }
 
-    /** Lignes lisibles de la configuration DICOM centrale (console). */
-    static List<String> describe(DicomRouting d) {
-        return describe(d, java.util.Map.of());
-    }
-
-    private static final java.time.format.DateTimeFormatter SEEN = java.time.format.DateTimeFormatter
-            .ofPattern("dd/MM HH:mm").withZone(java.time.ZoneId.systemDefault());
-
-    /** Ce que la box a constaté d'un nœud : essai de connexion, envoi reçu, connexion refusée. */
-    static String seen(NodeCheck c) {
-        if (c == null) {
-            return "";
-        }
-        StringBuilder text = new StringBuilder();
-        if (c.echoAt() != null) {
-            text.append(c.echoError() == null ? " — C-ECHO réussi le " + SEEN.format(c.echoAt())
-                    : " — C-ECHO en échec le " + SEEN.format(c.echoAt()) + " : " + c.echoError());
-        }
-        if (c.receivedAt() != null) {
-            text.append(" — envoi reçu le ").append(SEEN.format(c.receivedAt()));
-        }
-        if (c.refusedAt() != null) {
-            text.append(" — connexion refusée depuis ").append(c.refusedFrom()).append(" le ")
-                    .append(SEEN.format(c.refusedAt()));
-        }
-        return text.toString();
-    }
-
-    static List<String> describe(DicomRouting d, java.util.Map<String, NodeCheck> checks) {
-        List<String> lines = new java.util.ArrayList<>();
-        if (d.aet() != null) {
-            lines.add("AET de la box : " + d.aet());
-        }
-        d.nodes().values().stream().sorted(Comparator.comparing(DicomRouting.Node::name)).forEach(n -> lines.add(
-                "Nœud " + n.name() + " (" + n.aet() + (n.host() == null ? "" : ", " + n.host()
-                        + (n.port() == null ? "" : ":" + n.port())) + ") : " + (n.source() && n.destination()
-                        ? "source et destination" : n.source() ? "source" : "destination") + seen(checks.get(n.name()))));
-        d.outgoing().forEach(r -> lines.add("Route sortante " + r.name() + " : " + (r.fromAets().isEmpty()
-                ? "toute source" : String.join(", ", r.fromAets())) + (r.calledAet() == null ? ""
-                : " vers " + r.calledAet()) + filter(r.condition()) + " → " + r.to().size() + " box"));
-        d.incoming().forEach(r -> lines.add("Route entrante " + r.name() + " : " + (r.from().isEmpty()
-                ? "toute box" : r.from().size() + " box") + filter(r.condition()) + " → "
-                + String.join(", ", r.to())));
-        return lines;
-    }
-
-    private static String filter(DicomCondition condition) {
-        return condition.isAlways() ? "" : " [" + condition.describe() + "]";
-    }
-
     public Snapshot snapshot() {
         Applied a = applied;
         CentralConfiguration c = a == null ? null : a.configuration();
@@ -432,8 +382,7 @@ public final class CentralRules implements CentralConfigurationStatus {
                 + String.join(", ", r.to())).toList();
         return new View(true, s.sequence(), s.issuedAt(), s.author(), s.comment(), s.appliedAt(), s.priority(),
                 s.routing(), routingRules, s.refused(), s.refusal(), s.checkedAt(), s.error(),
-                groups.get().orElse(List.of()), dicom().map(d -> describe(d, checksByNode())).orElse(List.of()),
-                dicom().map(d -> devices(d, checksByNode())).orElse(null));
+                groups.get().orElse(List.of()), dicom().map(d -> devices(d, checksByNode())).orElse(null));
     }
 
     private java.util.Map<String, NodeCheck> checksByNode() {

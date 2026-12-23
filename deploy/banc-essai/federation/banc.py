@@ -434,7 +434,7 @@ def central_dicom(work, box_ids, received):
                       "to": ["pacs-crane"]},
                      {"name": "reste", "to": ["pacs-b"]}]})
     wait_applied(sequences)
-    lines = console("B", "GET", "/api/v1/configuration")["dicom"]
+    devices = console("B", "GET", "/api/v1/configuration")["devices"]
 
     study_uid, datasets = make_study(3, "routes", ["THORAX", "CRANE"])
     thorax = {ds.SOPInstanceUID: hashlib.sha256(ds.PixelData).hexdigest() for ds in datasets
@@ -452,7 +452,8 @@ def central_dicom(work, box_ids, received):
            transfer["state"] == "ACKNOWLEDGED" and at_b == thorax and at_crane == crane and not misrouted,
            f"{transfer['state']} ; série THORAX au PACS B ({sum(1 for v in at_b.values() if v)}/3), série CRANE au "
            f"PACS CRANE ({sum(1 for v in at_crane.values() if v)}/3), {len(misrouted)} mal routée(s) ; "
-           f"console de B : {len(lines)} ligne(s), dont « {next((l for l in lines if 'crane' in l), '')} »")
+           f"console de B : {len(devices['nodes'])} appareil(s), réceptions "
+           f"{', '.join(r['name'] + ' → ' + ', '.join(r['to']) for r in devices['incoming'])}")
 
     # Une source qui n'est pas un nœud déclaré : association refusée par la box A.
     ae = AE(ae_title="INCONNU")

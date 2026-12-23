@@ -146,7 +146,7 @@ def ensure_paired():
 def ensure_configured():
     """Vérifie que chaque box applique une configuration centrale avec un bloc DICOM (publiée par configurer.py)."""
     for name, base in (("A", BOX_A), ("B", BOX_B)):
-        if not http("GET", f"{base}/api/v1/configuration").get("dicom"):
+        if not http("GET", f"{base}/api/v1/configuration").get("devices"):
             raise SystemExit(f"La box {name} n'a pas de configuration DICOM centrale : elle refuserait tout envoi. "
                              "La publier d'abord : python3 deploy/banc-essai/configurer.py --cles organisation.json")
 

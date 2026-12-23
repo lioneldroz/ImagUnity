@@ -48,7 +48,6 @@ const verif = { node: 'pacs-nord', echoAt: minutes(-3), echoError: null, echoOkA
 const CONFIGURATION = { enabled: true, sequence: 5, issuedAt: minutes(-2000), author: 'Dr Martin', comment: 'nouveau PACS IRM',
   appliedAt: minutes(-1990), priority: true, routing: true, routingRules: ['irm → pacs-irm'], refused: 6,
   refusal: 'nœud « pacs-urg » sans port', checkedAt: minutes(-3), error: null, groups: ['imagerie-nord'],
-  dicom: ['nœud pacs-nord PACS_NORD 10.2.0.15:104 (source, destination)'],
   devices: { aet: 'IU_NORD', echoEveryMinutes: 30,
     nodes: [
       { name: 'pacs-nord', aet: 'PACS_NORD', host: '10.2.0.15', port: 104, source: true, destination: true,
