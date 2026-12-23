@@ -7,9 +7,6 @@ import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferState;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.Statement;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
@@ -20,7 +17,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 class JdbcTransferRepositoryTest {
 
@@ -211,29 +207,13 @@ class JdbcTransferRepositoryTest {
         assertThat(repository.findRecent(5)).isEmpty();
     }
 
-    /**
-     * Copie de la base en service, comme la laisserait un arrêt brutal : l'enregistrement n'y est qu'une fois forcé.
-     * L'écriture différée est réglée très longue, pour que le test ne dépende pas du moment. Fichiers en mémoire
-     * ({@code nioMemFS} de H2) : Windows interdit de copier le fichier d'une base ouverte.
-     */
     @Test
     void syncedRecordsSurviveABrutalStop() throws Exception {
-        String base = "nioMemFS:base-" + UUID.randomUUID();
-        try (Connection connection = DriverManager.getConnection("jdbc:h2:" + base + ";WRITE_DELAY=600000")) {
-            JdbcTransferRepository live = new JdbcTransferRepository(new SingleConnectionDataSource(connection, true));
-            try (Statement statement = connection.createStatement()) {
-                statement.execute("CREATE TABLE transfer (id UUID PRIMARY KEY, study_uid VARCHAR, called_aet VARCHAR, "
-                        + "destination VARCHAR, state VARCHAR, size_bytes BIGINT, package_group_id VARCHAR, "
-                        + "part_count INT, error_message VARCHAR, created_at TIMESTAMP WITH TIME ZONE, "
-                        + "updated_at TIMESTAMP WITH TIME ZONE)");
-            }
-            live.sync();
+        TestDatabase.writtenOnceForced("transfer", database -> {
+            JdbcTransferRepository live = new JdbcTransferRepository(database);
             live.create(received("2.25.1"));
-            assertThat(TestDatabase.countAfterStop(base, "-avant", "transfer")).as("validé, mais pas encore écrit").isZero();
-
-            live.sync();
-            assertThat(TestDatabase.countAfterStop(base, "-apres", "transfer")).isEqualTo(1);
-        }
+            return live::sync;
+        });
     }
 
     @Test
