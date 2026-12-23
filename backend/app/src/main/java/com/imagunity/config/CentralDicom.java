@@ -339,7 +339,7 @@ public final class CentralDicom {
         }
         base = base.length() > 56 ? base.substring(0, 56) : base;
         String name = base;
-        for (int i = 2; taken.contains(name); i++) {
+        for (int i = 2; taken.contains(name) || PairingService.reserved(name); i++) {
             name = base + "-" + i;
         }
         return name;

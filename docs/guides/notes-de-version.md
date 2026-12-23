@@ -6,6 +6,7 @@
 
 - **Démarrage et arrêt de la box : anomalies corrigées**. À déployer : la box seule.
   - L'appairage automatique demande toutes les box désignées par les routes. Quand deux box ne répondaient pas, les suivantes n'étaient jamais demandées.
+  - Une box nommée « Attente 3 » dans l'annuaire est appairée automatiquement ; son nom de contact, réservé, était refusé à chaque essai.
 
 - **Filtres DICOM (priorité et routes) : anomalies corrigées**. À déployer : service d'annuaire, box et poste du responsable.
   - Un fichier fabriqué exprès, avec un très long champ, ne peut plus occuper la box pendant l'évaluation d'un filtre à plusieurs `*` (`*THORAX*PELVIS*`).

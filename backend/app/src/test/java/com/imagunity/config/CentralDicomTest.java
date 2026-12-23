@@ -440,6 +440,8 @@ class CentralDicomTest {
     void contactNamesComeFromTheBoxName() {
         assertThat(CentralDicom.uniqueName("Hôpital Sud — Imagerie", Set.of())).isEqualTo("hopital-sud-imagerie");
         assertThat(CentralDicom.uniqueName("Box", Set.of("box", "box-2"))).isEqualTo("box-3");
+        assertThat(CentralDicom.uniqueName("Attente 3", Set.of())).as("réservé aux connexions pas encore vérifiées")
+                .isEqualTo("attente-3-2");
         assertThat(CentralDicom.uniqueName("—", Set.of())).isEqualTo("box");
         assertThat(CentralDicom.uniqueName(null, Set.of())).isEqualTo("box");
         assertThat(CentralDicom.uniqueName("x".repeat(80), Set.of())).hasSize(56);

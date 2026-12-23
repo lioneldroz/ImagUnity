@@ -71,7 +71,7 @@ public final class PairingService {
      */
     public synchronized void join(String name, String address, UUID expectedBox) {
         Peer.requireValidName(name);
-        if (RESERVED.matcher(name).matches()) {
+        if (reserved(name)) {
             throw new IllegalArgumentException(
                     "Nom de partenaire réservé aux connexions pas encore vérifiées : " + name);
         }
@@ -85,6 +85,11 @@ public final class PairingService {
             throw e;
         }
         LOG.log(Level.INFO, "Connexion demandée pour le partenaire {0}", name);
+    }
+
+    /** Vrai pour un nom réservé aux connexions pas encore vérifiées ({@code attente-<n>}). */
+    public static boolean reserved(String name) {
+        return RESERVED.matcher(name).matches();
     }
 
     /** Un partenaire enregistré sous un nom déjà pris remplacerait l'autre, qui serait perdu. */
