@@ -110,11 +110,6 @@ public final class DicomRestorer implements StudyRestorer {
     }
 
     @Override
-    public void restore(String studyInstanceUid, List<Instance> instances) throws IOException {
-        restore(null, studyInstanceUid, instances);
-    }
-
-    @Override
     public void restore(UUID origin, String studyInstanceUid, List<Instance> instances) throws IOException {
         if (instances.isEmpty()) {
             throw new DicomValidationException("Étude sans instance");

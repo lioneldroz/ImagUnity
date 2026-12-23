@@ -62,7 +62,8 @@ class SignedEndToEndTest {
                         new MessageSigner(boxA, directory), PacketEncryption.none()));
         sender.start();
         new ReceiveOrchestrator(inboundB, peersB, transportB, new PackageReader(1L << 30),
-                (study, instances) -> pacsB.addAll(instances), dir.resolve("b/inbox"), 1L << 30, Runnable::run, clock,
+                (origin, study, instances) -> pacsB.addAll(instances),
+                dir.resolve("b/inbox"), 1L << 30, Runnable::run, clock,
                 new PeerSecurity(new DirectoryPeerAuthorization(directory, boxB.boxId()),
                         new MessageSigner(boxB, directory), PacketEncryption.none())).start();
     }

@@ -200,7 +200,7 @@ class CentralInputTest {
         // Émetteur sans route : rien n'est restitué, avec la raison.
         assertThatThrownBy(() -> restorer.restore(UUID.randomUUID(), study, instances))
                 .isInstanceOf(DicomValidationException.class).hasMessageContaining("Aucune route entrante");
-        assertThatThrownBy(() -> restorer.restore(study, instances)).as("émetteur inconnu")
+        assertThatThrownBy(() -> restorer.restore(null, study, instances)).as("émetteur inconnu")
                 .isInstanceOf(DicomValidationException.class);
         router.set(Optional.of((origin, ds) -> List.of()));
         assertThatThrownBy(() -> restorer.restore(boxB, study, instances))

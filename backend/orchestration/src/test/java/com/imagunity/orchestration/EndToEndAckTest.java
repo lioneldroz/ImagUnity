@@ -57,7 +57,7 @@ class EndToEndAckTest {
         peersA.save(new Peer("box-b", B_SEEN_BY_A.value(), "box-b", clock.instant()));
         InMemoryRepositories.Peers peersB = new InMemoryRepositories.Peers();
         peersB.save(new Peer("box-a", A_SEEN_BY_B.value(), "box-a", clock.instant()));
-        StudyRestorer restorer = (study, instances) -> {
+        StudyRestorer restorer = (origin, study, instances) -> {
             if (pacsFailure != null) {
                 throw pacsFailure;
             }

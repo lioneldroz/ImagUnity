@@ -67,7 +67,7 @@ class DicomRestorerTest {
     void withoutAnIncomingRouteNothingIsRestored() throws Exception {
         StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
 
-        assertThatThrownBy(() -> new DicomRestorer().restore(STUDY, List.of(instance)))
+        assertThatThrownBy(() -> new DicomRestorer().restore(null, STUDY, List.of(instance)))
                 .isInstanceOf(DicomValidationException.class).hasMessageContaining("Restitution non configurée");
         assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
     }
@@ -101,7 +101,7 @@ class DicomRestorerTest {
                 instance(STUDY + ".1", STUDY + ".1.1"), instance(STUDY + ".1", STUDY + ".1.2"),
                 instance(STUDY + ".2", STUDY + ".2.1"));
 
-        restorer.restore(STUDY, instances);
+        restorer.restore(null, STUDY, instances);
 
         ReceivedStudy study = received.poll(5, TimeUnit.SECONDS);
         assertThat(study).isNotNull();
@@ -121,7 +121,7 @@ class DicomRestorerTest {
         StudyRestorer.Instance good = instance(STUDY + ".1", STUDY + ".1.2");
         instances.add(new StudyRestorer.Instance(good.seriesInstanceUid(), "2.25.999", good.file()));
 
-        assertThatThrownBy(() -> restorer.restore(STUDY, instances))
+        assertThatThrownBy(() -> restorer.restore(null, STUDY, instances))
                 .isInstanceOf(DicomValidationException.class)
                 .hasMessageContaining("SOP Instance UID différent du manifeste");
         assertThat(received.poll(1, TimeUnit.SECONDS)).as("rien n'est envoyé").isNull();
@@ -131,9 +131,9 @@ class DicomRestorerTest {
     void rejectsWrongStudyOrSeries() throws Exception {
         StudyRestorer.Instance ok = instance(STUDY + ".1", STUDY + ".1.1");
 
-        assertThatThrownBy(() -> restorer.restore("2.25.1", List.of(ok)))
+        assertThatThrownBy(() -> restorer.restore(null, "2.25.1", List.of(ok)))
                 .hasMessageContaining("Study Instance UID");
-        assertThatThrownBy(() -> restorer.restore(STUDY,
+        assertThatThrownBy(() -> restorer.restore(null, STUDY,
                 List.of(new StudyRestorer.Instance("2.25.1.9", ok.sopInstanceUid(), ok.file()))))
                 .hasMessageContaining("Series Instance UID");
     }
@@ -155,10 +155,10 @@ class DicomRestorerTest {
             out.writeDataset(fmi, ds);
         }
 
-        assertThatThrownBy(() -> restorer.restore(STUDY,
+        assertThatThrownBy(() -> restorer.restore(null, STUDY,
                 List.of(new StudyRestorer.Instance(STUDY + ".1", STUDY + ".1.9", otherSop))))
                 .hasMessageContaining("incohérent dans le fichier");
-        assertThatThrownBy(() -> restorer.restore(STUDY,
+        assertThatThrownBy(() -> restorer.restore(null, STUDY,
                 List.of(new StudyRestorer.Instance(STUDY + ".1", STUDY + ".1.1", otherClass))))
                 .hasMessageContaining("SOP Class UID incohérent");
     }
@@ -174,21 +174,21 @@ class DicomRestorerTest {
             out.writeDataset(null, TestDatasets.ct(STUDY, STUDY + ".1", STUDY + ".1.3"));
         }
 
-        assertThatThrownBy(() -> restorer.restore(STUDY,
+        assertThatThrownBy(() -> restorer.restore(null, STUDY,
                 List.of(new StudyRestorer.Instance(STUDY + ".1", STUDY + ".1.1", garbage))))
                 .isInstanceOf(DicomValidationException.class);
-        assertThatThrownBy(() -> restorer.restore(STUDY,
+        assertThatThrownBy(() -> restorer.restore(null, STUDY,
                 List.of(new StudyRestorer.Instance(STUDY + ".1", STUDY + ".1.1", truncated))))
                 .isInstanceOf(DicomValidationException.class)
                 .hasMessageContaining("illisible");
-        assertThatThrownBy(() -> restorer.restore(STUDY,
+        assertThatThrownBy(() -> restorer.restore(null, STUDY,
                 List.of(new StudyRestorer.Instance(STUDY + ".1", STUDY + ".1.3", noMeta))))
                 .isInstanceOf(DicomValidationException.class);
     }
 
     @Test
     void rejectsEmptyStudy() {
-        assertThatThrownBy(() -> restorer.restore(STUDY, List.of())).isInstanceOf(DicomValidationException.class);
+        assertThatThrownBy(() -> restorer.restore(null, STUDY, List.of())).isInstanceOf(DicomValidationException.class);
     }
 
     @Test
@@ -196,7 +196,7 @@ class DicomRestorerTest {
         StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
         DicomRestorer wrongAet = restorerTo(new RestoreConfig("127.0.0.1", port, "INCONNU", "IMAGUNITY_B"));
 
-        assertThatThrownBy(() -> wrongAet.restore(STUDY, List.of(instance)))
+        assertThatThrownBy(() -> wrongAet.restore(null, STUDY, List.of(instance)))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("association refusée");
     }
@@ -206,7 +206,7 @@ class DicomRestorerTest {
         StudyRestorer.Instance instance = instance(STUDY + ".1", STUDY + ".1.1");
         DicomRestorer nobody = restorerTo(new RestoreConfig("127.0.0.1", freePort(), "ORTHANC_B", "IMAGUNITY_B"));
 
-        assertThatThrownBy(() -> nobody.restore(STUDY, List.of(instance)))
+        assertThatThrownBy(() -> nobody.restore(null, STUDY, List.of(instance)))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("injoignable");
     }
@@ -228,7 +228,7 @@ class DicomRestorerTest {
                     "ORTHANC_B", "IMAGUNITY_B"), new DicomScu.Timeouts(shortWait, shortWait, shortWait, shortWait));
 
             org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(20), () ->
-                    assertThatThrownBy(() -> frozen.restore(STUDY, List.of(instance)))
+                    assertThatThrownBy(() -> frozen.restore(null, STUDY, List.of(instance)))
                             .isInstanceOf(IOException.class).hasMessageContaining("injoignable"));
             accepting.interrupt();
         }
@@ -242,7 +242,7 @@ class DicomRestorerTest {
         List<StudyRestorer.Instance> instances = List.of(instance(STUDY + ".1", STUDY + ".1.1"),
                 instance(STUDY + ".1", STUDY + ".1.2"));
 
-        assertThatThrownBy(() -> restorer.restore(STUDY, instances))
+        assertThatThrownBy(() -> restorer.restore(null, STUDY, instances))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("2 instance(s) refusée(s)")
                 .hasMessageContaining("instance " + STUDY + ".1.1 : statut A700")
@@ -263,7 +263,7 @@ class DicomRestorerTest {
             instances.add(new StudyRestorer.Instance(STUDY + ".1", sop, file));
         }
 
-        assertThatThrownBy(() -> restorer.restore(STUDY, instances))
+        assertThatThrownBy(() -> restorer.restore(null, STUDY, instances))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("Trop de combinaisons");
     }
@@ -277,7 +277,7 @@ class DicomRestorerTest {
         Thread.currentThread().interrupt();
         boolean stillInterrupted;
         try {
-            assertThatThrownBy(() -> restorer.restore(STUDY, List.of(instance)))
+            assertThatThrownBy(() -> restorer.restore(null, STUDY, List.of(instance)))
                     .isInstanceOf(java.io.InterruptedIOException.class)
                     .hasMessageContaining("interrompue");
         } finally {
@@ -299,7 +299,7 @@ class DicomRestorerTest {
             java.util.concurrent.atomic.AtomicReference<Throwable> outcome = new java.util.concurrent.atomic.AtomicReference<>();
             Thread restore = Thread.ofPlatform().start(() -> {
                 try {
-                    waiting.restore(STUDY, List.of(instance));
+                    waiting.restore(null, STUDY, List.of(instance));
                 } catch (Throwable e) {
                     outcome.set(e);
                 }
@@ -356,7 +356,7 @@ class DicomRestorerTest {
         Path file = HostileFiles.write(dir.resolve("imbrique.dcm"), dataset, UID.ExplicitVRLittleEndian,
                 HostileFiles.nested(20_000));
 
-        assertThatThrownBy(() -> restorer.restore(STUDY,
+        assertThatThrownBy(() -> restorer.restore(null, STUDY,
                 List.of(new StudyRestorer.Instance(STUDY + ".1", STUDY + ".1.9", file))))
                 .isInstanceOf(DicomValidationException.class);
     }

@@ -3,6 +3,7 @@ package com.imagunity.domain.exam;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Restitution d'une étude reçue au PACS local (port ; implémenté par le module dicom).
@@ -25,18 +26,10 @@ public interface StudyRestorer {
     /**
      * Valide puis transmet toutes les instances de l'étude au PACS local.
      *
+     * @param origin box émettrice, dont peuvent dépendre les routes entrantes de la configuration centralisée ;
+     *               {@code null} si elle n'est pas connue
      * @throws IOException si une instance est invalide ou si le PACS refuse ou est injoignable ;
      *                     aucune instance n'est envoyée si la validation échoue
      */
-    void restore(String studyInstanceUid, List<Instance> instances) throws IOException;
-
-    /**
-     * Restitue une étude venue de la box {@code origin} : les routes entrantes de la configuration centralisée peuvent
-     * en dépendre (plusieurs PACS selon l'émetteur ou le contenu).
-     *
-     * @param origin box émettrice, ou {@code null} si elle n'est pas connue
-     */
-    default void restore(java.util.UUID origin, String studyInstanceUid, List<Instance> instances) throws IOException {
-        restore(studyInstanceUid, instances);
-    }
+    void restore(UUID origin, String studyInstanceUid, List<Instance> instances) throws IOException;
 }
