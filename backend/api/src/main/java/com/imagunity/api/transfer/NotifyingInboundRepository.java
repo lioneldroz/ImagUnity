@@ -24,7 +24,7 @@ public final class NotifyingInboundRepository implements InboundRepository {
     @Override
     public void saveTransfer(InboundTransfer transfer) {
         delegate.saveTransfer(transfer);
-        events.publish("inbound", TransferViews.Inbound.of(transfer));
+        events.publish("inbound", TransferViews.Inbound.of(transfer, null));
     }
 
     @Override

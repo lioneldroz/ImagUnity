@@ -1078,6 +1078,9 @@ class ReceiveOrchestratorTest {
         download(offer(parts.get(1)), parts.get(1));
         after(Duration.ofHours(10));
 
+        Instant stopped = now.minus(Duration.ofHours(10));
+        assertThat(orchestrator.pacsWait(onlyTransfer()))
+                .contains(new PacsWait("PACS_B", stopped, stopped.plus(Duration.ofHours(24))));
         assertThat(onlyTransfer().state()).as("ni échec, ni accusé").isEqualTo(InboundTransfer.State.ANNOUNCED);
         assertThat(transport.messages).isEmpty();
         assertThat(transport.downloads.get(first)).as("paquet gardé").exists();
@@ -1087,6 +1090,7 @@ class ReceiveOrchestratorTest {
         after(Duration.ofMinutes(1));
 
         assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(orchestrator.pacsWait(onlyTransfer())).isEmpty();
         assertThat(sentAck().result()).isEqualTo(TransferAck.Result.RESTORED);
         assertThat(transport.downloads.get(first)).doesNotExist();
     }

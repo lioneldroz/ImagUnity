@@ -4,6 +4,7 @@ import com.imagunity.domain.inbound.InboundTransfer;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferState;
+import com.imagunity.orchestration.PacsWait;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -53,15 +54,16 @@ public final class TransferViews {
      * Transfert reçu d'un partenaire.
      *
      * @param restoredParts paquets déjà restitués au PACS (restitution au fil de l'eau)
+     * @param pacsWait      attente d'un PACS injoignable, ou {@code null} ; toujours absente des événements
      */
     public record Inbound(UUID transferId, String peerName, String studyInstanceUid, int partCount,
                           InboundTransfer.State state, String errorMessage, int restoredInstances, boolean ackSent,
-                          Instant createdAt, Instant updatedAt, int restoredParts) {
+                          Instant createdAt, Instant updatedAt, int restoredParts, PacsWait pacsWait) {
 
-        static Inbound of(InboundTransfer t) {
+        static Inbound of(InboundTransfer t, PacsWait pacsWait) {
             return new Inbound(t.transferId(), t.peerName(), t.studyInstanceUid(), t.partCount(), t.state(),
                     t.errorMessage(), t.restoredInstances(), t.ackSent(), t.createdAt(), t.updatedAt(),
-                    t.restoredParts().size());
+                    t.restoredParts().size(), pacsWait);
         }
     }
 

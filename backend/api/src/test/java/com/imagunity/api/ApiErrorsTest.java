@@ -30,7 +30,7 @@ class ApiErrorsTest {
     private final MockMvc api = MockMvcBuilders.standaloneSetup(new TransferController(
                     new MemoryRepositories.Transfers(), new MemoryRepositories.Inbound(),
                     new MemoryRepositories.Peers(),
-                    sender, new ConsoleEvents(), new ConsoleProperties(null), Clock.systemUTC()))
+                    sender, mock(), new ConsoleEvents(), new ConsoleProperties(null), Clock.systemUTC()))
             .setControllerAdvice(new ApiErrors()).build();
 
     private void retryFailsWith(Exception cause, int status, String detail) throws Exception {

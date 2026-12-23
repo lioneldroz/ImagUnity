@@ -55,7 +55,8 @@ class FailureScenarioTest {
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
 
         // B garde l'examen : ni échec, ni accusé.
-        Waits.await(() -> "ANNOUNCED".equals(b.console.receivedState(study.uid())), "examen annoncé à B");
+        Waits.await(() -> b.console.awaitedPacs(study.uid()).startsWith("PACS_BOX_B@"),
+                "attente du PACS affichée par B");
         Waits.never(() -> !"ANNOUNCED".equals(b.console.receivedState(study.uid())), "examen abandonné par B",
                 Duration.ofSeconds(5));
         assertThat(a.console.sentState(study.uid())).isEqualTo("ANNOUNCED");
@@ -65,6 +66,7 @@ class FailureScenarioTest {
         a.console.awaitSent(study.uid(), "ACKNOWLEDGED", 1, Duration.ofSeconds(150));
         assertThat(b.pacs.study(study.uid())).hasSize(4);
         assertThat(b.console.receivedState(study.uid())).isEqualTo("RESTORED");
+        assertThat(b.console.awaitedPacs(study.uid())).isEmpty();
     }
 
     @Test

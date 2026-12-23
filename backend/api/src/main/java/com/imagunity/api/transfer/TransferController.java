@@ -5,6 +5,7 @@ import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferRepository;
 import com.imagunity.domain.transfer.TransferState;
+import com.imagunity.orchestration.ReceiveOrchestrator;
 import com.imagunity.orchestration.SendOrchestrator;
 import java.time.Clock;
 import java.time.Duration;
@@ -33,7 +34,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * GET  /api/v1/transfers?limit=50               transferts envoyés, du plus récent au plus ancien
  * GET  /api/v1/transfers/{id}                   transfert envoyé et ses paquets
  * POST /api/v1/transfers/{id}/retry             relance d'un transfert en échec (404, 409)
- * GET  /api/v1/inbound-transfers?limit=50       transferts reçus
+ * GET  /api/v1/inbound-transfers?limit=50       transferts reçus, avec l'attente du PACS s'il est injoignable
  * GET  /api/v1/events                           flux SSE : événements « transfer » et « inbound »
  * </pre>
  */
@@ -48,17 +49,19 @@ public class TransferController {
     private final InboundRepository inbound;
     private final PeerRepository peers;
     private final SendOrchestrator sender;
+    private final ReceiveOrchestrator receiver;
     private final ConsoleEvents events;
     private final ConsoleProperties properties;
     private final Clock clock;
 
     public TransferController(TransferRepository transfers, InboundRepository inbound, PeerRepository peers,
-                              SendOrchestrator sender, ConsoleEvents events, ConsoleProperties properties,
-                              Clock clock) {
+                              SendOrchestrator sender, ReceiveOrchestrator receiver, ConsoleEvents events,
+                              ConsoleProperties properties, Clock clock) {
         this.transfers = transfers;
         this.inbound = inbound;
         this.peers = peers;
         this.sender = sender;
+        this.receiver = receiver;
         this.events = events;
         this.properties = properties;
         this.clock = clock;
@@ -104,7 +107,8 @@ public class TransferController {
 
     @GetMapping("/inbound-transfers")
     public List<TransferViews.Inbound> inboundTransfers(@RequestParam(defaultValue = "50") int limit) {
-        return inbound.findRecentTransfers(checkLimit(limit)).stream().map(TransferViews.Inbound::of).toList();
+        return inbound.findRecentTransfers(checkLimit(limit)).stream()
+                .map(t -> TransferViews.Inbound.of(t, receiver.pacsWait(t).orElse(null))).toList();
     }
 
     @GetMapping(path = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

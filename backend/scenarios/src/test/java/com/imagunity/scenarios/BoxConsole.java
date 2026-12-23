@@ -93,6 +93,11 @@ final class BoxConsole {
         return receivedTransfer(studyUid).map(t -> t.path("state").asString()).orElse(null);
     }
 
+    /** PACS que cette étude reçue attend, vide si aucun. */
+    String awaitedPacs(String studyUid) {
+        return receivedTransfer(studyUid).map(t -> t.path("pacsWait").path("pacs").asString("")).orElse("");
+    }
+
     /** Paquets d'un transfert envoyé. */
     List<JsonNode> parts(String transferId) {
         return stream(getJson("/api/v1/transfers/" + transferId).path("parts")).toList();

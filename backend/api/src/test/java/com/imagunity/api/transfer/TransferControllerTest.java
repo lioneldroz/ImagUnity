@@ -2,6 +2,9 @@ package com.imagunity.api.transfer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.imagunity.api.MemoryRepositories;
 import com.imagunity.domain.inbound.InboundTransfer;
@@ -9,7 +12,9 @@ import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferState;
+import com.imagunity.orchestration.PacsWait;
 import com.imagunity.orchestration.PeerSecurity;
+import com.imagunity.orchestration.ReceiveOrchestrator;
 import com.imagunity.orchestration.RetryRefusedException;
 import com.imagunity.orchestration.SendOrchestrator;
 import com.imagunity.packaging.PackagingConfig;
@@ -27,6 +32,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -80,10 +86,11 @@ class TransferControllerTest {
     private final MemoryRepositories.Peers peers = new MemoryRepositories.Peers();
     private final Transport transport = new Transport();
     private final ConsoleEvents events = new ConsoleEvents(() -> Runnable::run);
+    private final ReceiveOrchestrator receiver = mock();
     private final TransferController controller = new TransferController(transfers, inbound, peers,
             new SendOrchestrator(transfers, peers, new StudyPackager(PackagingConfig.defaults()), transport,
                     Path.of("outbox"), Runnable::run, clock, PeerSecurity.none()),
-            events, new ConsoleProperties(Duration.ofMinutes(30)), clock);
+            receiver, events, new ConsoleProperties(Duration.ofMinutes(30)), clock);
 
     private Transfer transfer(String study, TransferState state, Instant updatedAt) {
         Transfer t = Transfer.received(study, "IU_TO_B", "box-b", 100, updatedAt);
@@ -212,5 +219,19 @@ class TransferControllerTest {
     @Test
     void eventsOpenAStream() throws IOException {
         assertThat(controller.events()).isNotNull();
+    }
+
+    @Test
+    void aReceivedTransferTellsWhichPacsItWaitsFor() {
+        InboundTransfer waits = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.9", 1, "{}", now, now);
+        InboundTransfer other = InboundTransfer.announced(UUID.randomUUID(), "box-a", "h", "2.25.8", 1, "{}", now, now);
+        inbound.saveTransfer(waits);
+        inbound.saveTransfer(other);
+        PacsWait wait = new PacsWait("PACS_B@10.2.0.16:104/IU_B", now, now.plus(Duration.ofHours(24)));
+        when(receiver.pacsWait(waits)).thenReturn(Optional.of(wait));
+
+        assertThat(controller.inboundTransfers(50)).extracting(TransferViews.Inbound::studyInstanceUid,
+                TransferViews.Inbound::pacsWait)
+                .containsExactlyInAnyOrder(tuple("2.25.9", wait), tuple("2.25.8", null));
     }
 }

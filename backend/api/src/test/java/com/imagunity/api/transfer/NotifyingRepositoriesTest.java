@@ -103,7 +103,7 @@ class NotifyingRepositoriesTest {
 
         assertThat(events.published).singleElement().satisfies(e -> {
             assertThat(e.name()).isEqualTo("inbound");
-            assertThat(e.data()).isEqualTo(TransferViews.Inbound.of(transfer));
+            assertThat(e.data()).isEqualTo(TransferViews.Inbound.of(transfer, null));
         });
         assertThat(notifying.findFile(3)).contains(file);
         assertThat(notifying.findFiles("box-a", "g-1-of-1.tar.zst")).containsExactly(file);

@@ -120,6 +120,11 @@ public final class ReceiveOrchestrator {
         });
     }
 
+    /** Attente du PACS par ce transfert, s'il est injoignable ; appelable depuis n'importe quel fil. */
+    public Optional<PacsWait> pacsWait(InboundTransfer transfer) {
+        return restorations.pacsWait(transfer);
+    }
+
     /** Une fois par heure : rien n'y presse. */
     private void cleanUp() {
         Instant now = clock.instant();

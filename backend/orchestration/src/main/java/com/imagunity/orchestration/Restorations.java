@@ -12,12 +12,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
@@ -56,7 +56,11 @@ final class Restorations {
     private record Waiting(String pacs, Instant since, Instant last, int attempts) {
 
         boolean expired(Instant now) {
-            return !now.isBefore(since.plus(PATIENCE));
+            return !now.isBefore(until());
+        }
+
+        Instant until() {
+            return since.plus(PATIENCE);
         }
 
         /** Vrai s'il est temps de réessayer : aussitôt, puis après 1, 2, 4… minutes, puis toutes les 30. */
@@ -91,8 +95,8 @@ final class Restorations {
     private final BiConsumer<InboundTransfer, String> failure;
     /** Transferts dont un paquet est en restitution ; lu et modifié sur le fil de l'orchestrateur seulement. */
     private final Set<Key> running = new HashSet<>();
-    /** Transferts qui attendent leur PACS ; même fil. */
-    private final Map<Key, Waiting> waiting = new LinkedHashMap<>();
+    /** Transferts qui attendent leur PACS ; modifié sur ce même fil, lu aussi par la console. */
+    private final Map<Key, Waiting> waiting = new ConcurrentHashMap<>();
     /** PACS dont l'essai est en cours ; même fil. */
     private final Set<String> probing = new HashSet<>();
 
@@ -126,6 +130,13 @@ final class Restorations {
                 .filter(t -> t.state() == InboundTransfer.State.ANNOUNCED)
                 .filter(t -> !running.contains(Key.of(t)) && !waiting.containsKey(Key.of(t)))
                 .ifPresent(this::advance);
+    }
+
+    /** Attente en cours de ce transfert ; appelable depuis n'importe quel fil. */
+    Optional<PacsWait> pacsWait(InboundTransfer transfer) {
+        return Optional.ofNullable(waiting.get(Key.of(transfer)))
+                .filter(w -> transfer.state() == InboundTransfer.State.ANNOUNCED)
+                .map(w -> new PacsWait(w.pacs(), w.since(), w.until()));
     }
 
     /** Essaie de nouveau, à part, chaque PACS attendu ; les transferts reprennent s'il répond. */
