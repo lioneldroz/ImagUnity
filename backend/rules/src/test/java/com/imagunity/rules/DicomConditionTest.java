@@ -2,7 +2,9 @@ package com.imagunity.rules;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -98,5 +100,17 @@ class DicomConditionTest {
         assertThat(new RoutingRule("r", DicomCondition.of("r", null, fields("Modality", "CT|MR")), List.of("box-b"))
                 .describe()).isEqualTo("r (ou (Modality=CT|MR)) → box-b");
         assertThat(new RoutingRule("r", (DicomCondition) null, List.of("box-b")).matches(series("SR", null))).isTrue();
+    }
+
+    @Test
+    void aLongValueCannotStallAPatternWithSeveralWildcards() {
+        // Valeur fabriquée exprès par un émetteur : toutes les répartitions possibles étaient essayées.
+        String value = "THORAX ABDO ".repeat(5_000);
+        DicomCondition condition = DicomCondition.of("r", fields("SeriesDescription", "*THORAX*ABDO*PELVIS*"), null);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertThat(condition.matches(series("CT", value))).isFalse();
+            assertThat(condition.matches(series("CT", value + "pelvis"))).isTrue();
+        });
     }
 }

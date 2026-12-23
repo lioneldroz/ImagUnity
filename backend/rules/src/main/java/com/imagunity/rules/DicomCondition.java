@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Pattern;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 
@@ -87,20 +86,20 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
     private static boolean holds(Attributes dataset, String keyword, String rawPattern) {
         rawPattern = rawPattern.strip(); // « !SR|KO » (variable d'environnement, YAML) : inversion, pas « !SR »
         boolean negated = rawPattern.startsWith("!");
-        List<Pattern> alternatives = new ArrayList<>();
+        List<Wildcard> alternatives = new ArrayList<>();
         for (String alternative : (negated ? rawPattern.substring(1) : rawPattern).split("\\|", -1)) {
-            alternatives.add(glob(alternative));
+            alternatives.add(new Wildcard(alternative));
         }
         String[] values = dataset.getStrings(tagOf(keyword, "Condition DICOM"));
         boolean any = false;
         if (values == null || values.length == 0) {
-            any = alternatives.stream().anyMatch(p -> p.matcher("").matches());
+            any = alternatives.stream().anyMatch(p -> p.matches(""));
         } else {
             outer:
             for (String value : values) {
                 String clean = value == null ? "" : value.strip();
-                for (Pattern alternative : alternatives) {
-                    if (alternative.matcher(clean).matches()) {
+                for (Wildcard alternative : alternatives) {
+                    if (alternative.matches(clean)) {
                         any = true;
                         break outer;
                     }
@@ -108,19 +107,6 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
             }
         }
         return negated != any;
-    }
-
-    /** Motif {@code *} / {@code ?}, sans tenir compte de la casse. */
-    static Pattern glob(String pattern) {
-        StringBuilder regex = new StringBuilder();
-        for (char c : pattern.strip().toCharArray()) {
-            switch (c) {
-                case '*' -> regex.append(".*");
-                case '?' -> regex.append('.');
-                default -> regex.append(Pattern.quote(String.valueOf(c)));
-            }
-        }
-        return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL);
     }
 
     /** Mots-clés DICOM du dictionnaire, en minuscules → étiquette ; la casse est ignorée (variables d'environnement). */
