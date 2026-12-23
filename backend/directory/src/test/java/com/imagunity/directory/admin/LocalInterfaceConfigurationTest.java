@@ -368,4 +368,23 @@ class LocalInterfaceConfigurationTest {
         }
         throw new AssertionError("Box Nord absente");
     }
+
+    @Test
+    void theHistoryDurationIsShownAndChanged() throws Exception {
+        JsonNode box = json(call("GET", "/api/configurations", null)).path("box").get(0);
+        assertThat(box.path("nom").asString()).isEqualTo("Box Nord");
+        assertThat(box.path("historique").path("keepDays").asInt()).isEqualTo(3650);
+
+        String body = dicomBody(nord, "Modality", PHRASE);
+        String prefix = body.substring(0, body.length() - 1) + ",\"history\":";
+        assertThat(call("POST", "/api/configuration", prefix + "{\"keepDays\":90,\"purgeAt\":\"01:15\"}}")
+                .statusCode()).isEqualTo(200);
+        assertThat(CentralConfiguration.verify(configurations.getLast(), org.id(), orgKeys.publicKey(), clock).history())
+                .isEqualTo(new CentralConfiguration.History(90, "01:15"));
+
+        assertThat(call("POST", "/api/configuration", prefix + "{\"keepDays\":3}}").body())
+                .contains("de 30 à 7300 jours");
+        assertThat(call("POST", "/api/configuration", prefix + "\"dix ans\"}").body())
+                .contains("Conservation de l'historique illisible");
+    }
 }

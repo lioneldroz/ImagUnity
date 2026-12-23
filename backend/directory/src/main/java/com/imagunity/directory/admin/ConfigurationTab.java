@@ -91,6 +91,7 @@ final class ConfigurationTab {
                     .contains(e.boxId()) ? "cette box" : "groupes " + String.join(", ", x.target().groups()))
                     .orElse(null));
             box.put("dicom", c.map(CentralConfiguration::dicom).orElse(null));
+            box.put("historique", c.map(CentralConfiguration::history).orElse(null));
             box.put("priorite", c.map(x -> x.priority() != null).orElse(false));
             box.put("routage", c.map(x -> x.routing() != null).orElse(false));
             JsonNode r = reports.get(e.boxId().toString());
@@ -222,8 +223,8 @@ final class ConfigurationTab {
 
     /**
      * Signe et publie la configuration DICOM d'une box : un document qui la vise elle seule, de numéro suivant, qui
-     * garde les règles de priorité et la conservation de l'historique du document en vigueur pour elle (l'ancien bloc
-     * de routage n'est pas repris : les box ne l'appliquent plus).
+     * garde les règles de priorité du document en vigueur pour elle, et la conservation de l'historique si l'appel n'en
+     * fixe pas une autre (l'ancien bloc de routage n'est pas repris : les box ne l'appliquent plus).
      */
     Map<String, Object> publishConfiguration(JsonNode body) throws IOException {
         BoxEntry box = activeBox(body);
@@ -235,7 +236,7 @@ final class ConfigurationTab {
         CentralConfiguration draft = CentralConfiguration.draft(session.publicKey().organization(),
                 CentralConfiguration.Target.of(List.of(box.boxId())), sequence, clock.instant(), "responsable",
                 comment.isEmpty() ? null : comment, current.map(CentralConfiguration::priority).orElse(null),
-                null, dicom, current.map(CentralConfiguration::history).orElse(null));
+                null, dicom, history(body).or(() -> current.map(CentralConfiguration::history)).orElse(null));
         Organization organization = session.signer(body);
         HttpResponse<String> response = calls.post("/directory/v1/configurations", organization
                 .signConfiguration(draft));
@@ -263,6 +264,16 @@ final class ConfigurationTab {
             throw new Refusal(404, "Box " + boxId + " absente de l'annuaire ou inactive");
         }
         return p.content();
+    }
+
+    /** Conservation de l'historique demandée ; vide si l'appel n'en dit rien. */
+    private static Optional<CentralConfiguration.History> history(JsonNode body) {
+        try {
+            return Optional.ofNullable(Json.MAPPER.treeToValue(body.path("history"),
+                    CentralConfiguration.History.class));
+        } catch (RuntimeException e) {
+            throw new Refusal(422, "Conservation de l'historique illisible : " + e.getMessage());
+        }
     }
 
     private static CentralConfiguration.Dicom dicom(JsonNode body) {

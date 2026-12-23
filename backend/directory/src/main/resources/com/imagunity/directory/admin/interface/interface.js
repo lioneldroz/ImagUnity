@@ -921,14 +921,29 @@ function afficherEtatBox() {
   ].filter(Boolean).join(" ");
 }
 
+/** Conservation de l'historique en vigueur pour cette box ; ce qu'elle applique par défaut si rien ne la fixe. */
+function historiqueDe(b) {
+  return Object.assign({ keepDays: 365, purgeAt: "03:00" }, b.historique);
+}
+
+/** Configuration à l'écran, avec les champs qui ne sont pas des listes. */
+function editionSaisie() {
+  return Object.assign({}, edition, { aet: $("config-aet").value.trim(),
+    history: { keepDays: Number($("config-historique").value), purgeAt: $("config-purge").value } });
+}
+
 function chargerEdition(depuis) {
   const b = boxChoisie();
   if (!b) return;
   const source = depuis ? configs.box.find((x) => x.boxId === depuis) : b;
   edition = copieDicom(source && source.dicom);
   editionOrigine = copieDicom(b.dicom);
+  // La durée est celle de cette box, même si le reste vient d'une autre : la raccourcir efface de l'historique.
+  editionOrigine.history = historiqueDe(b);
   editionModifiee = !!depuis;
   $("config-aet").value = edition.aet;
+  $("config-historique").value = editionOrigine.history.keepDays;
+  $("config-purge").value = editionOrigine.history.purgeAt;
   rendreNoeuds();
   rendreRoutes();
   afficherChangements();
@@ -938,6 +953,8 @@ function chargerEdition(depuis) {
 function differences(avant, apres) {
   const liste = [];
   if ((avant.aet || "") !== (apres.aet || "")) liste.push(["~", "modif", "AET de la box : " + (avant.aet || "local") + " → " + (apres.aet || "local")]);
+  if (avant.history.keepDays !== apres.history.keepDays) liste.push(["~", "modif", "Conservation de l'historique : " + avant.history.keepDays + " → " + apres.history.keepDays + " jours"]);
+  if (avant.history.purgeAt !== apres.history.purgeAt) liste.push(["~", "modif", "Heure de purge de l'historique : " + avant.history.purgeAt + " → " + apres.history.purgeAt]);
   const comparer = (a, b, quoi, decrire) => {
     const parNom = (l) => new Map(l.map((x) => [x.name, x]));
     const ma = parNom(a);
@@ -972,8 +989,7 @@ function differences(avant, apres) {
 
 function afficherChangements() {
   if (!edition || !editionOrigine) return;
-  const edite = Object.assign({}, edition, { aet: $("config-aet").value.trim() });
-  const n = differences(editionOrigine, edite).length;
+  const n = differences(editionOrigine, editionSaisie()).length;
   const zone = $("config-changements");
   zone.replaceChildren();
   if (!n) {
@@ -1417,9 +1433,12 @@ function majEssai() {
 async function essayer() {
   const zone = $("essai-resultat");
   zone.className = "essai-resultat";
+  const historique = editionSaisie().history;
   let dicom;
   try {
     dicom = dicomAPublier();
+    if (!$("config-historique").checkValidity()) throw new Error("Conservation de l'historique : un nombre de jours, de 30 à 7300");
+    if (!$("config-purge").checkValidity()) throw new Error("Heure de purge de l'historique obligatoire");
   } catch (e) {
     zone.classList.add("refus");
     annoncer(zone, e.message);
@@ -1471,9 +1490,12 @@ function dicomAPublier() {
 
 function publierConfiguration() {
   const b = boxChoisie();
+  const historique = editionSaisie().history;
   let dicom;
   try {
     dicom = dicomAPublier();
+    if (!$("config-historique").checkValidity()) throw new Error("Conservation de l'historique : un nombre de jours, de 30 à 7300");
+    if (!$("config-purge").checkValidity()) throw new Error("Heure de purge de l'historique obligatoire");
     if (!dicom.aet) throw new Error("AET de la box obligatoire : la box ne pourrait rien restituer sans lui");
   } catch (e) {
     message(e.message, "erreur");
@@ -1483,7 +1505,7 @@ function publierConfiguration() {
     + dicom.incoming.length + " route(s) entrante(s)";
   const extra = element("div", "signature-config");
   const liste = element("ul", "differences");
-  differences(editionOrigine, Object.assign({}, edition, { aet: $("config-aet").value.trim() })).forEach(([signe, genre, texte]) => {
+  differences(editionOrigine, editionSaisie()).forEach(([signe, genre, texte]) => {
     const li = element("li");
     li.append(element("span", "signe " + genre, signe), element("span", null, texte));
     liste.append(li);
@@ -1504,6 +1526,10 @@ function publierConfiguration() {
     extra.append(element("p", "remarque refus", "Ne répond toujours pas : " + enEchec.map(([nom, e]) => nom + " (" + e + ")").join(" ; ")
       + ". Vérifiez son adresse, son port, son AET, et que la box y est autorisée."));
   }
+  if (historique.keepDays < editionOrigine.history.keepDays) {
+    extra.append(element("p", "remarque refus", "La box effacera définitivement l'historique des transferts de plus de " + historique.keepDays
+      + " jours, à sa prochaine purge (" + historique.purgeAt + "). Les examens dans les PACS ne sont pas touchés."));
+  }
   extra.append(lrelu);
   signer({
     titre: "Signer la configuration de « " + b.nom + " »",
@@ -1512,7 +1538,7 @@ function publierConfiguration() {
     libelle: "Signer et publier",
     extra,
     action: async (phrase, garder) => {
-      const r = await api("POST", "/api/configuration", { boxId: b.boxId, dicom, motif: $("config-motif").value, phrase, garder });
+      const r = await api("POST", "/api/configuration", { boxId: b.boxId, dicom, history: historique, motif: $("config-motif").value, phrase, garder });
       editionModifiee = false;
       $("config-motif").value = "";
       return r;
@@ -1715,7 +1741,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("formulaire-compte").addEventListener("submit", seConnecter);
   $("deleguer").addEventListener("click", deleguer);
   $("telecharger-cle").addEventListener("click", telechargerCle);
-  $("config-aet").addEventListener("input", modifie);
+  ["config-aet", "config-historique", "config-purge"].forEach((id) => $(id).addEventListener("input", modifie));
   $("tableau-recherche").addEventListener("input", rendreTableauBox);
   $("essai-de").addEventListener("change", majEssai);
   $("sauvegarder").addEventListener("click", sauvegarder);

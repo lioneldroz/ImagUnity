@@ -504,6 +504,12 @@
 
       <p class="discret bloc" id="config-regles"></p>
       <div class="formulaire-config bloc">
+        <label>Conserver l'historique des transferts <span class="indication">en jours, de 30 à 7300 (20 ans) ; au-delà, il est effacé</span>
+          <input type="number" id="config-historique" min="30" max="7300" step="1" required>
+        </label>
+        <label>Heure de purge <span class="indication">chaque jour, heure de la box</span>
+          <input type="time" id="config-purge" required>
+        </label>
         <label>Motif du changement (journal de la box)
           <input type="text" id="config-motif" maxlength="200" placeholder="Nouveau PACS IRM">
         </label>
