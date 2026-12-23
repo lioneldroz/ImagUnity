@@ -43,7 +43,7 @@ class ConfigurationReportsTest {
 
     private static CentralConfigurationStatus.View applied(long sequence, long refused, String refusal) {
         return new CentralConfigurationStatus.View(sequence, null, null, null, null, false, false, List.of(), refused,
-                refusal, null, null, List.of(), null);
+                refusal, null, null, List.of(), null, null);
     }
 
     private NodeCheck echo(String error) {

@@ -11,6 +11,7 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.domain.transfer.HistoryPolicy;
 import com.imagunity.rules.DicomRouting;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -21,6 +22,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -493,5 +495,37 @@ class CentralRulesTest {
         assertThat(rules.synchronize(List.of(old, nord, document(6, CentralConfiguration.Target.everyone(),
                 "Modality", false)))).isTrue();
         assertThat(rules.status().sequence()).isEqualTo(6);
+    }
+
+    @Test
+    void theHistoryIsKeptAsTheResponsibleDecided() {
+        CentralRules rules = rules();
+        assertThat(rules.history()).as("sans configuration, rien ne dit quoi effacer").isEmpty();
+        assertThat(rules.status().history()).isNull();
+
+        rules.synchronize(List.of(document(1, CentralConfiguration.Target.everyone(), "Modality", false)));
+        assertThat(rules.history()).contains(new HistoryPolicy(365, LocalTime.of(3, 0)));
+        assertThat(rules.status().history()).isEqualTo(new CentralConfigurationStatus.History(365, "03:00", false));
+
+        rules.synchronize(List.of(history(2, new CentralConfiguration.History(3650, "22:30"))));
+        assertThat(rules.history()).contains(new HistoryPolicy(3650, LocalTime.of(22, 30)));
+        assertThat(rules.status().history()).isEqualTo(new CentralConfigurationStatus.History(3650, "22:30", true));
+        CentralRules restarted = rules();
+        restarted.load();
+        assertThat(restarted.history()).as("une autre durée a pu être publiée pendant l'arrêt").isEmpty();
+        assertThat(restarted.status().history().keepDays()).isEqualTo(3650);
+        restarted.synchronize(List.of());
+        assertThat(restarted.history()).isEqualTo(rules.history());
+        restarted.failed("annuaire injoignable");
+        assertThat(restarted.history()).isEmpty();
+
+        rules.synchronize(List.of(history(3, new CentralConfiguration.History(90, null))));
+        assertThat(rules.history()).contains(new HistoryPolicy(90, LocalTime.of(3, 0)));
+    }
+
+    private SignedDocument history(long sequence, CentralConfiguration.History history) {
+        return ORGANIZATION.signConfiguration(CentralConfiguration.draft("chu-exemple",
+                CentralConfiguration.Target.everyone(), sequence, clock.instant(), null, null, null, null, null,
+                history));
     }
 }

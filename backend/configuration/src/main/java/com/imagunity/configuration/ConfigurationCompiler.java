@@ -2,10 +2,12 @@ package com.imagunity.configuration;
 
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.domain.exam.SeriesPriority;
+import com.imagunity.domain.transfer.HistoryPolicy;
 import com.imagunity.rules.DicomCondition;
 import com.imagunity.rules.DicomRouting;
 import com.imagunity.rules.PriorityRule;
 import com.imagunity.rules.PriorityRules;
+import java.time.LocalTime;
 import java.util.List;
 
 /**
@@ -21,8 +23,9 @@ public final class ConfigurationCompiler {
      *
      * @param priority {@code null} si le document n'en porte pas
      * @param dicom    {@code null} si le document n'en porte pas
+     * @param history  celle par défaut si le document n'en fixe pas
      */
-    public record Compiled(PriorityRules priority, DicomRouting dicom) {
+    public record Compiled(PriorityRules priority, DicomRouting dicom, HistoryPolicy history) {
     }
 
     private ConfigurationCompiler() {
@@ -34,7 +37,16 @@ public final class ConfigurationCompiler {
      * @throws IllegalArgumentException au premier élément invalide
      */
     public static Compiled compile(CentralConfiguration configuration) {
-        return new Compiled(priority(configuration.priority()), dicom(configuration.dicom()));
+        return new Compiled(priority(configuration.priority()), dicom(configuration.dicom()),
+                history(configuration.history()));
+    }
+
+    private static HistoryPolicy history(CentralConfiguration.History history) {
+        if (history == null) {
+            return HistoryPolicy.DEFAULT;
+        }
+        return new HistoryPolicy(history.keepDays(), history.purgeAt() == null ? HistoryPolicy.DEFAULT.purgeAt()
+                : LocalTime.parse(history.purgeAt()));
     }
 
     private static PriorityRules priority(CentralConfiguration.Priority priority) {

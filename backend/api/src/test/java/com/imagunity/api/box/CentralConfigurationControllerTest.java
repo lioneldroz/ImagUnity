@@ -15,7 +15,7 @@ class CentralConfigurationControllerTest {
         Instant at = Instant.parse("2026-11-13T10:00:00Z");
         CentralConfigurationStatus.View applied = new CentralConfigurationStatus.View(7, at, "responsable",
                 "thorax d'abord", at, true, true, List.of("chu → box-b"), 8, "mot-clé inconnu", at, null,
-                List.of("imagerie-nord"), null);
+                List.of("imagerie-nord"), null, null);
         assertThat(new CentralConfigurationController(() -> applied).configuration()).isEqualTo(applied);
     }
 }

@@ -9,6 +9,7 @@ import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.domain.storage.DurableFiles;
+import com.imagunity.domain.transfer.HistoryPolicy;
 import com.imagunity.rules.DicomRouting;
 import com.imagunity.rules.PrioritySource;
 import java.io.IOException;
@@ -253,20 +254,33 @@ public final class CentralRules implements CentralConfigurationStatus {
         return a == null ? Optional.empty() : Optional.ofNullable(a.rules().dicom());
     }
 
+    /**
+     * Conservation de l'historique fixée par la version appliquée, ou par défaut si elle n'en dit rien. Vide tant que
+     * la box n'est pas sûre de connaître la dernière décision du responsable : aucune configuration appliquée, ou
+     * annuaire pas encore relu depuis le démarrage, ou plus lisible. Une purge ne se rattrape pas.
+     */
+    public synchronized Optional<HistoryPolicy> history() {
+        Applied a = applied;
+        return a == null || checkedAt == null || error != null ? Optional.empty() : Optional.of(a.rules().history());
+    }
+
     @Override
     public View status() {
         Applied a = applied;
         List<String> boxGroups = groups.get().orElse(List.of());
         if (a == null) {
             return new View(0, null, null, null, null, false, false, List.of(), refused, refusal, checkedAt, error,
-                    boxGroups, null);
+                    boxGroups, null, null);
         }
         CentralConfiguration c = a.configuration();
         List<String> formerRouting = c.routing() == null ? List.of() : c.routing().rules().stream()
                 .map(r -> r.name() + " → " + String.join(", ", r.to())).toList();
         return new View(c.sequence(), c.issuedAt(), c.author(), c.comment(), a.appliedAt(),
-                a.rules().priority() != null, c.routing() != null, formerRouting, refused, refusal, checkedAt, error, boxGroups,
-                a.rules().dicom() == null ? null : Dicom.of(a.rules().dicom(), reports.nodeChecks()));
+                a.rules().priority() != null, c.routing() != null, formerRouting, refused, refusal, checkedAt, error,
+                boxGroups,
+                a.rules().dicom() == null ? null : Dicom.of(a.rules().dicom(), reports.nodeChecks()),
+                new History(a.rules().history().keepDays(), a.rules().history().purgeAt().toString(),
+                        c.history() != null));
     }
 
     /**

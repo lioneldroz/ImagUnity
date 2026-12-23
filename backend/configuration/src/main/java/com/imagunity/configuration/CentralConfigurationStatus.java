@@ -28,10 +28,21 @@ public interface CentralConfigurationStatus {
      * @param groups       groupes de la box, d'après son entrée d'annuaire
      * @param devices      nœuds et routes DICOM centraux (appareils avec ce que la box en constate, routes),
      *                     ou {@code null} si le document n'en porte pas
+     * @param history      conservation de l'historique des transferts, ou {@code null} sans version appliquée
      */
     record View(long sequence, Instant issuedAt, String author, String comment,
                 Instant appliedAt, boolean priority, boolean routing, List<String> routingRules, long refused,
-                String refusal, Instant checkedAt, String error, List<String> groups, Dicom devices) {
+                String refusal, Instant checkedAt, String error, List<String> groups, Dicom devices,
+                History history) {
+    }
+
+    /**
+     * Conservation de l'historique des transferts.
+     *
+     * @param purgeAt heure de la purge quotidienne ({@code HH:mm}, heure de la box)
+     * @param central vrai si la version appliquée la fixe, faux si c'est celle par défaut
+     */
+    record History(int keepDays, String purgeAt, boolean central) {
     }
 
     /**
