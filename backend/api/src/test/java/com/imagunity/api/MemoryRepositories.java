@@ -25,7 +25,7 @@ final class MemoryRepositories {
     private MemoryRepositories() {
     }
 
-    static final class Transfers implements TransferRepository {
+    static class Transfers implements TransferRepository {
         final Map<UUID, Transfer> transfers = new LinkedHashMap<>();
         final Map<UUID, List<TransferPart>> parts = new LinkedHashMap<>();
 

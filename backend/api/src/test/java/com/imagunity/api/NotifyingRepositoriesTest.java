@@ -15,6 +15,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -117,5 +118,24 @@ class NotifyingRepositoriesTest {
     @Test
     void consoleDefaults() {
         assertThat(new ConsoleProperties(null).ackOverdue()).isEqualTo(Duration.ofMinutes(30));
+    }
+
+    @Test
+    void aFailedReadForTheConsoleDoesNotFailTheUpdate() {
+        Transfer transfer = Transfer.received("2.25.1", "IU_TO_B", "box-b", 10, now);
+        MemoryRepositories.Transfers unreadable = new MemoryRepositories.Transfers() {
+            @Override
+            public Optional<Transfer> find(UUID id) {
+                throw new IllegalStateException("base occupée");
+            }
+        };
+        TransferPart part = new TransferPart(transfer.id(), 1, 1, Path.of("p"), 1, "a".repeat(64), null, false);
+        unreadable.saveParts(transfer.id(), List.of(part));
+
+        new NotifyingTransferRepository(unreadable, events, new ConsoleProperties(null), clock)
+                .updatePart(part.handedOver(7));
+
+        assertThat(unreadable.parts(transfer.id())).containsExactly(part.handedOver(7));
+        assertThat(events.published).isEmpty();
     }
 }

@@ -4,6 +4,7 @@ import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferRepository;
 import com.imagunity.domain.transfer.TransferState;
+import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,8 @@ import java.util.UUID;
 
 /** {@link TransferRepository} qui signale aux consoles chaque transfert créé ou modifié (événement {@code transfer}). */
 public final class NotifyingTransferRepository implements TransferRepository {
+
+    private static final System.Logger LOG = System.getLogger(NotifyingTransferRepository.class.getName());
 
     private final TransferRepository delegate;
     private final ConsoleEvents events;
@@ -42,7 +45,12 @@ public final class NotifyingTransferRepository implements TransferRepository {
     @Override
     public void updatePart(TransferPart part) {
         delegate.updatePart(part);
-        delegate.find(part.transferId()).ifPresent(this::notify); // avancement du dépôt
+        try {
+            delegate.find(part.transferId()).ifPresent(this::notify); // avancement du dépôt
+        } catch (RuntimeException e) {
+            // Le paquet est enregistré : la console se rafraîchira plus tard, l'envoi continue.
+            LOG.log(Level.WARNING, "Avancement du transfert {0} non signalé à la console : {1}", part.transferId(), e);
+        }
     }
 
     private void notify(Transfer transfer) {
