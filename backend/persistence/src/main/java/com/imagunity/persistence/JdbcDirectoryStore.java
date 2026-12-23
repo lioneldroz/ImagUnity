@@ -58,7 +58,7 @@ public final class JdbcDirectoryStore implements SerialMemory, EntryCache {
     @Override
     public void save(UUID boxId, long serial, SignedDocument document, Instant fetchedAt) {
         jdbc.sql("MERGE INTO directory_entry (box_id, serial, document, fetched_at) KEY (box_id) VALUES (?, ?, ?, ?)")
-                .params(boxId, serial, document.toJson(), JdbcTransferRepository.utc(fetchedAt)).update();
+                .params(boxId, serial, document.toJson(), Sql.utc(fetchedAt)).update();
     }
 
     @Override

@@ -25,7 +25,7 @@ public final class JdbcInboundRepository implements InboundRepository {
 
     @Override
     public void sync() {
-        JdbcTransferRepository.sync(jdbc);
+        Sql.sync(jdbc);
     }
 
     @Override
@@ -33,7 +33,7 @@ public final class JdbcInboundRepository implements InboundRepository {
         jdbc.sql("MERGE INTO inbound_file (transport_file_id, peer_name, file_name, size_bytes, state, file_path, "
                         + "updated_at) KEY (transport_file_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
                 .params(f.transportFileId(), f.peerName(), f.fileName(), f.size(), f.state().name(),
-                        f.file() == null ? null : f.file().toString(), JdbcTransferRepository.utc(f.updatedAt()))
+                        f.file() == null ? null : f.file().toString(), Sql.utc(f.updatedAt()))
                 .update();
     }
 
@@ -57,8 +57,8 @@ public final class JdbcInboundRepository implements InboundRepository {
                         + "restored_parts, expected_instances) "
                         + "KEY (peer_name, transfer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(t.transferId(), t.peerName(), t.packageGroupId(), t.studyInstanceUid(), t.partCount(),
-                        t.announcement(), t.state().name(), t.errorMessage(), JdbcTransferRepository.utc(t.createdAt()),
-                        JdbcTransferRepository.utc(t.updatedAt()), t.restoredInstances(), t.ackSent(),
+                        t.announcement(), t.state().name(), t.errorMessage(), Sql.utc(t.createdAt()),
+                        Sql.utc(t.updatedAt()), t.restoredInstances(), t.ackSent(),
                         t.restoredParts().stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")),
                         t.expectedInstances())
                 .update();
@@ -108,15 +108,15 @@ public final class JdbcInboundRepository implements InboundRepository {
         String path = rs.getString("file_path");
         return new InboundFile(rs.getLong("transport_file_id"), rs.getString("peer_name"), rs.getString("file_name"),
                 rs.getLong("size_bytes"), InboundFile.State.valueOf(rs.getString("state")),
-                path == null ? null : Path.of(path), JdbcTransferRepository.instant(rs, "updated_at"));
+                path == null ? null : Path.of(path), Sql.instant(rs, "updated_at"));
     }
 
     private static InboundTransfer transfer(ResultSet rs, int row) throws SQLException {
         return new InboundTransfer(rs.getObject("transfer_id", UUID.class), rs.getString("peer_name"),
                 rs.getString("package_group_id"), rs.getString("study_uid"), rs.getInt("part_count"),
                 rs.getString("announcement"), InboundTransfer.State.valueOf(rs.getString("state")),
-                rs.getString("error_message"), JdbcTransferRepository.instant(rs, "created_at"),
-                JdbcTransferRepository.instant(rs, "updated_at"), rs.getInt("restored_instances"),
+                rs.getString("error_message"), Sql.instant(rs, "created_at"),
+                Sql.instant(rs, "updated_at"), rs.getInt("restored_instances"),
                 rs.getBoolean("ack_sent"), parts(rs.getString("restored_parts")), rs.getInt("expected_instances"));
     }
 

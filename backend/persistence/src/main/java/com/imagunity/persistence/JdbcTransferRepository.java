@@ -7,9 +7,6 @@ import com.imagunity.domain.transfer.TransferState;
 import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -40,19 +37,14 @@ public final class JdbcTransferRepository implements TransferRepository {
 
     @Override
     public void sync() {
-        sync(jdbc);
-    }
-
-    /** H2 écrit en différé (500 ms par défaut), même une transaction validée. */
-    static void sync(JdbcClient jdbc) {
-        jdbc.sql("CHECKPOINT SYNC").update();
+        Sql.sync(jdbc);
     }
 
     @Override
     public void create(Transfer t) {
         jdbc.sql("INSERT INTO transfer (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(t.id(), t.studyInstanceUid(), t.calledAet(), t.destination(), t.state().name(), t.sizeBytes(),
-                        t.packageGroupId(), t.partCount(), t.errorMessage(), utc(t.createdAt()), utc(t.updatedAt()))
+                        t.packageGroupId(), t.partCount(), t.errorMessage(), Sql.utc(t.createdAt()), Sql.utc(t.updatedAt()))
                 .update();
     }
 
@@ -60,7 +52,7 @@ public final class JdbcTransferRepository implements TransferRepository {
     public void update(Transfer t) {
         int updated = jdbc.sql("UPDATE transfer SET state = ?, package_group_id = ?, part_count = ?, "
                         + "error_message = ?, updated_at = ? WHERE id = ?")
-                .params(t.state().name(), t.packageGroupId(), t.partCount(), t.errorMessage(), utc(t.updatedAt()),
+                .params(t.state().name(), t.packageGroupId(), t.partCount(), t.errorMessage(), Sql.utc(t.updatedAt()),
                         t.id())
                 .update();
         if (updated != 1) {
@@ -181,21 +173,13 @@ public final class JdbcTransferRepository implements TransferRepository {
         return new Transfer(rs.getObject("id", UUID.class), rs.getString("study_uid"), rs.getString("called_aet"),
                 rs.getString("destination"), TransferState.valueOf(rs.getString("state")), rs.getLong("size_bytes"),
                 rs.getString("package_group_id"), rs.getInt("part_count"), rs.getString("error_message"),
-                instant(rs, "created_at"), instant(rs, "updated_at"));
+                Sql.instant(rs, "created_at"), Sql.instant(rs, "updated_at"));
     }
 
     private static TransferPart part(ResultSet rs, int row) throws SQLException {
         return new TransferPart(rs.getObject("transfer_id", UUID.class), rs.getInt("part_index"),
                 rs.getInt("part_count"), Path.of(rs.getString("file_path")), rs.getLong("size_bytes"),
                 rs.getString("sha256"), rs.getObject("transport_file_id", Long.class), rs.getBoolean("uploaded"));
-    }
-
-    static OffsetDateTime utc(Instant instant) {
-        return instant.atOffset(ZoneOffset.UTC);
-    }
-
-    static Instant instant(ResultSet rs, String column) throws SQLException {
-        return rs.getObject(column, OffsetDateTime.class).toInstant();
     }
 
     private static String placeholders(int n) {

@@ -31,7 +31,7 @@ public final class JdbcPeerRepository implements PeerRepository {
             jdbc.sql("INSERT INTO peer (name, transport_peer_id, display_name, paired_at, box_id) "
                             + "VALUES (?, ?, ?, ?, ?)")
                     .params(peer.name(), peer.transportPeerId(), peer.displayName(),
-                            JdbcTransferRepository.utc(peer.pairedAt()), peer.boxId())
+                            Sql.utc(peer.pairedAt()), peer.boxId())
                     .update();
         });
     }
@@ -65,6 +65,6 @@ public final class JdbcPeerRepository implements PeerRepository {
 
     private static Peer peer(ResultSet rs, int row) throws SQLException {
         return new Peer(rs.getString("name"), rs.getLong("transport_peer_id"), rs.getString("display_name"),
-                JdbcTransferRepository.instant(rs, "paired_at"), rs.getObject("box_id", java.util.UUID.class));
+                Sql.instant(rs, "paired_at"), rs.getObject("box_id", java.util.UUID.class));
     }
 }
