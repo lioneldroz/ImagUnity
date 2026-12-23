@@ -27,7 +27,8 @@ Chaque box est enrôlée comme en production :
 1. sa demande d'enrôlement est lue par l'API de la console ;
 2. le responsable la signe ;
 3. l'entrée signée est publiée dans l'annuaire ;
-4. la box A est appairée à la box B par l'API de la console (`POST /api/v1/directory/boxes/{id}/pair`), et la poignée de main signée lie les deux box.
+4. la box A est appairée à la box B par l'API de la console (`POST /api/v1/directory/boxes/{id}/pair`), et la poignée de main signée lie les deux box ;
+5. le responsable signe et publie la configuration centrale de chaque box (`Bench.configure()`) : son PACS et ses routes.
 
 Les paquets voyagent chiffrés pour la box destinataire et l'accusé revient signé.
 
@@ -52,9 +53,9 @@ Données exclusivement synthétiques : patient « SYNTHETIQUE^SCENARIO », pixel
 | Dépôt sur l'URL de l'étude (`/studies/<UID>`) | Accepté quand l'UID est celui de l'étude ; refusé (409) quand les instances sont d'une autre étude, et rien ne part. |
 | Mauvais mot de passe, ou pas de compte | 401, rien ne part. |
 | Dépôt avec le compte de la console | 403 : le compte de l'opérateur n'a pas le rôle DICOMweb. |
-| Destination inconnue | 409 (toutes les instances refusées), rien ne part. |
+| Destination inconnue | 404 : l'adresse est erronée, rien ne part. |
 | Corps qui n'est pas du DICOM | 415. |
-| Corps multipart tronqué | Refusé (4xx). |
+| Corps multipart tronqué | 409 : l'instance incomplète est refusée. |
 
 ### Routage et entrée DICOM : [`RoutingScenarioTest`](src/test/java/com/imagunity/scenarios/RoutingScenarioTest.java)
 
@@ -66,9 +67,9 @@ Ce banc compte trois établissements : A envoie, B et C reçoivent.
 | Routage par champ DICOM sur `IU_AUTO` : un scanner du CHU (`Modality=CT`, `InstitutionName=CHU*`) | Il part vers B seulement. |
 | Routage par champ DICOM : une IRM (`Modality=MR`) | Elle part vers B **et** C, deux transferts accusés. |
 | Un examen ne correspond à aucune règle | Le C-STORE est refusé instance par instance et rien ne part. |
-| L'émetteur (AET appelant) n'est pas déclaré | L'association est refusée. |
-| La destination (AET appelé) est inconnue | L'association est refusée. |
-| La destination est déclarée mais aucun partenaire n'a été appairé | L'examen est reçu, puis le transfert échoue avec le motif « Partenaire non appairé : box-d ». |
+| L'émetteur (AET appelant) n'est pas déclaré | L'association est refusée, motif « AET appelant non reconnu ». |
+| La destination (AET appelé) est inconnue | L'association est refusée, motif « AET appelé non reconnu ». |
+| La destination est déclarée mais aucun partenaire n'a été appairé | Le C-STORE est refusé et rien ne part. |
 
 ### Pannes : [`FailureScenarioTest`](src/test/java/com/imagunity/scenarios/FailureScenarioTest.java)
 
@@ -79,7 +80,9 @@ Ce banc compte trois établissements : A envoie, B et C reçoivent.
 | Relance d'un transfert qui n'a pas échoué | Refusée (409). |
 | La box B est éteinte pendant l'envoi (poste restante) | A dépose et annonce (`ANNOUNCED`) sans accusé. B redémarre : elle relève sa file, restitue l'examen, et A reçoit l'accusé. |
 | Le relais est arrêté pendant l'envoi | L'entrée DICOM reste ouverte et rien n'arrive. Le relais revient : l'examen part de lui-même et arrive. |
-| La box A redémarre avant l'accusé | Elle reprend son état : l'accusé est reçu après le redémarrage, sans transfert en double. |
+| La box A redémarre avant l'accusé (arrêt normal, pas une coupure de courant) | Elle reprend son état : l'accusé est reçu après le redémarrage, sans transfert en double. |
+| Le PACS de A renvoie une image corrigée pendant que B est éteinte | La correction attend la fin du premier transfert. Au retour de B, les deux sont accusés et le PACS de B a la version corrigée. |
+| Même situation, et A redémarre entre-temps | La correction en attente survit au redémarrage. |
 
 ### Annuaire : révocation et expiration : [`RevocationScenarioTest`](src/test/java/com/imagunity/scenarios/RevocationScenarioTest.java)
 
@@ -120,6 +123,7 @@ Box b = bench.box(Box.Spec.of("box-b"));
 bench.enroll(a);
 bench.enroll(b);
 bench.pair(a, b, "box-b");
+bench.configure();                                   // routes et PACS : sans elle, aucun envoi n'est accepté
 
 Studies.Study study = Studies.ct(2, 3);              // 2 séries de 3 images
 a.cstore("IU_TO_B", study);                          // ou a.stow("IU_TO_B", study)
@@ -132,7 +136,8 @@ Outils disponibles :
 - **Box** : `Box.stop()` et `Box.start()` éteignent puis rallument une box, qui garde son état.
 - **PACS** : `FakePacs.stop()` et `FakePacs.refuse(true)` simulent un PACS en panne.
 - **Relais** : `Bench.stopRelay()` et `Bench.startRelay()`.
-- **Annuaire** : `Bench.revoke(box, motif)`, `Bench.renew(box, durée)` et `Bench.enroll(box, durée)`.
+- **Annuaire** : `Bench.revoke(box, motif)`, `Bench.renew(box, durée)` et `Bench.enroll(box, durée)`. `Bench.awaitRelayView(box, état)` attend que le relais ait lu le changement.
+- **Ports** : `Ports.free()` donne un port que le système n'attribuera pas à une autre connexion.
 - **Attentes** : `Bench.await(condition, description)` attend un résultat, et `Bench.never(condition, description, durée)` vérifie qu'un événement ne se produit pas.
 
 Mieux vaut une preuve positive qu'un `never` seul : un état d'échec, un code de refus ou un motif. Un `never` passe aussi quand rien ne s'est produit pour une autre raison.
@@ -150,22 +155,22 @@ Pourquoi la box, le relais et l'annuaire tournent ainsi dans une même JVM :
 
 Les scénarios complètent les tests de chaque module, qui vérifient chaque brique isolément.
 
-| Module | Classes de test | Tests | Couvre notamment |
-|---|---:|---:|---|
-| `domain` | 6 | 29 | machine à états des transferts, UID DICOM |
-| `directory` | 18 | 101 | annuaire signé, clés (phrase de passe, TPM), fédération, fraîcheur, interface du responsable |
-| `rules` | 4 | 12 | conditions DICOM, priorité, routage |
-| `directory-server` | 6 | 20 | publication, enrôlement, lecture réservée, configuration centralisée |
-| `release` | 3 | 17 | versions signées, anti-retour en arrière |
-| `protocol` | 5 | 20 | formats IU-T, requêtes signées, rejeu |
-| `relay` | 7 | 28 | morceaux, files de messages, limites de débit, relais sans état, S3 |
-| `dicom` | 9 | 74 | C-STORE, STOW-RS, multipart, restitution, routage |
-| `configuration` | 2 | 11 | règles centrales, priorité rechargée à chaud |
-| `packaging` | 4 | 45 | empaquetage, compression, découpage |
-| `transport` | 14 | 60 | client IU-T face à un vrai relais, plusieurs relais, reprises |
-| `persistence` | 4 | 24 | dépôts JDBC, migrations |
-| `orchestration` | 10 | 118 | émission, réception, accusés, chiffrement de bout en bout, appairage |
-| `api` | 9 | 35 | API de la console, DICOMweb, événements |
-| `app` | 15 | 46 | câblage Spring de la box, sécurité, TPM |
+| Module | Couvre notamment |
+|---|---|
+| `domain` | machine à états des transferts, UID DICOM |
+| `directory` | annuaire signé, clés (phrase de passe, TPM), fédération, fraîcheur, interface du responsable |
+| `rules` | conditions DICOM, priorité, routage |
+| `directory-server` | publication, enrôlement, lecture réservée, configuration centralisée |
+| `release` | versions signées, anti-retour en arrière |
+| `protocol` | formats IU-T, requêtes signées, rejeu |
+| `relay` | morceaux, files de messages, limites de débit, relais sans état, S3 |
+| `dicom` | C-STORE, STOW-RS, multipart, restitution, routage |
+| `configuration` | règles centrales, priorité rechargée à chaud |
+| `packaging` | empaquetage, compression, découpage |
+| `transport` | client IU-T face à un vrai relais, plusieurs relais, reprises |
+| `persistence` | dépôts JDBC, migrations |
+| `orchestration` | émission, réception, accusés, chiffrement de bout en bout, appairage |
+| `api` | API de la console, DICOMweb, événements |
+| `app` | câblage Spring de la box, sécurité, TPM |
 
 Les essais en réel, sous Docker (pare-feu, liaison bridée, coupure, 2 Go, plusieurs relais), sont dans la [campagne du banc d'essai](../../deploy/banc-essai/README.md).

@@ -142,7 +142,7 @@ class FailureScenarioTest {
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
         Bench.await(() -> "ANNOUNCED".equals(a.sentState(study.uid())), "examen annoncé");
 
-        a.stop(); // la box A redémarre (mise à jour, coupure de courant) avant l'accusé
+        a.stop(); // la box A redémarre (arrêt normal, comme pour une mise à jour) avant l'accusé
         a.start();
         b.start();
 
