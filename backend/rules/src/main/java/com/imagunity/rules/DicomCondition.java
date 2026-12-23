@@ -65,6 +65,28 @@ public record DicomCondition(Map<String, String> and, Map<String, String> or) {
         }
     }
 
+    /**
+     * Refuse une condition admise mais qui ne ferait pas ce que son auteur attend : un {@code !} ailleurs qu'en tête
+     * d'un motif, où il serait pris comme du texte. À contrôler avant une publication seulement : une box continue
+     * d'appliquer un document déjà publié.
+     *
+     * @throws IllegalArgumentException au premier champ concerné
+     */
+    public void requireEffective(String context) {
+        for (Map<String, String> fields : List.of(and, or)) {
+            fields.forEach((keyword, pattern) -> {
+                String motif = pattern.strip();
+                for (String alternative : (motif.startsWith("!") ? motif.substring(1) : motif).split("\\|", -1)) {
+                    if (alternative.strip().startsWith("!")) {
+                        throw new IllegalArgumentException(context + " : motif « " + pattern + " » pour " + keyword
+                                + " : « ! » s'écrit une seule fois, en tête, et inverse tout le motif ; « !MR|CT » : "
+                                + "ni MR ni CT");
+                    }
+                }
+            });
+        }
+    }
+
     /** Vrai si l'instance remplit la condition. */
     public boolean matches(Attributes dataset) {
         for (Map.Entry<String, String> field : and.entrySet()) {

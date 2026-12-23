@@ -139,8 +139,16 @@ public class ConfigurationService {
         return rules;
     }
 
-    /** Garde-fous de publication ({@link CentralConfiguration#checkPublication}), face aux documents publiés. */
+    /**
+     * Garde-fous de publication : filtres qui n'auraient pas l'effet attendu, puis place du document face à ceux déjà
+     * publiés ({@link CentralConfiguration#checkPublication}).
+     */
     private void checkPublication(CentralConfiguration configuration) {
+        try {
+            ConfigurationCompiler.requireEffectiveFilters(configuration);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidDocumentException("Règle invalide : " + e.getMessage());
+        }
         try {
             configuration.checkPublication(published(), boxes.all(), clock.instant());
         } catch (DirectoryException e) {

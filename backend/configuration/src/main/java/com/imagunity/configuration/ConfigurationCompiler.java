@@ -1,6 +1,7 @@
 package com.imagunity.configuration;
 
 import com.imagunity.directory.CentralConfiguration;
+import com.imagunity.rules.DicomCondition;
 import com.imagunity.rules.DicomRouting;
 import com.imagunity.rules.RuleSet;
 import java.util.List;
@@ -43,6 +44,25 @@ public final class ConfigurationCompiler {
         return DicomRouting.compile(dicom.aet(), dicom.nodes().stream().map(n -> new DicomRouting.NodeSpec(n.name(),
                         n.aet(), n.host(), n.port(), n.source(), n.destination())).toList(),
                 routes(dicom.outgoing()), routes(dicom.incoming()));
+    }
+
+    /**
+     * Refuse un filtre admis par la box mais sans l'effet attendu ({@link DicomCondition#requireEffective}). Avant une
+     * publication seulement : une box qui refuserait un document déjà publié n'aurait plus de routes.
+     *
+     * @throws IllegalArgumentException au premier filtre concerné
+     */
+    public static void requireEffectiveFilters(CentralConfiguration configuration) {
+        if (configuration.priority() != null) {
+            configuration.priority().rules().forEach(r ->
+                    new DicomCondition(r.and(), r.or()).requireEffective("Règle de priorité " + r.name()));
+        }
+        if (configuration.dicom() != null) {
+            configuration.dicom().outgoing().forEach(r ->
+                    new DicomCondition(r.and(), r.or()).requireEffective("Route sortante " + r.name()));
+            configuration.dicom().incoming().forEach(r ->
+                    new DicomCondition(r.and(), r.or()).requireEffective("Route entrante " + r.name()));
+        }
     }
 
     private static List<DicomRouting.RouteSpec> routes(List<CentralConfiguration.Route> routes) {
