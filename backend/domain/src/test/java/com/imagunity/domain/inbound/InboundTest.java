@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.domain.exam.StudyRestorer;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -117,5 +118,28 @@ class InboundTest {
 
         assertThat(announced.failed("x".repeat(3000), t1).errorMessage()).hasSize(1001).endsWith("…");
         assertThat(announced.failed(null, t1).errorMessage()).isNull();
+    }
+
+    @Test
+    void anEndedTransferNoLongerChanges() {
+        InboundTransfer announced = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "{}",
+                InboundTransfer.State.ANNOUNCED, null, t0, t0);
+        for (InboundTransfer ended : List.of(announced.restored(2, t1), announced.failed("x", t1))) {
+            assertThatThrownBy(() -> ended.failed("y", t1)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> ended.restored(2, t1)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> ended.partRestored(1, 1, 2, t1)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> ended.announcedAgain("{}", t1)).isInstanceOf(IllegalStateException.class);
+        }
+        assertThatThrownBy(() -> announced.acknowledged(t1)).as("accusé avant la fin")
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aPacketCountsOnlyOnce() {
+        InboundTransfer progressed = new InboundTransfer(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "{}",
+                InboundTransfer.State.ANNOUNCED, null, t0, t0).partRestored(1, 3, 6, t1);
+
+        assertThatThrownBy(() -> progressed.partRestored(1, 3, 6, t1)).isInstanceOf(IllegalStateException.class);
+        assertThat(progressed.partRestored(2, 3, 6, t1).restoredInstances()).isEqualTo(6);
     }
 }
