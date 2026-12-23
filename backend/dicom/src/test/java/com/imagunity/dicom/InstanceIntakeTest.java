@@ -6,8 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.rules.RoutingRule;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -213,7 +215,25 @@ class InstanceIntakeTest {
         Path temp = HostileFiles.write(store.newTempFile(), dataset, UID.ExplicitVRLittleEndian,
                 HostileFiles.nested(20_000));
 
-        assertThatThrownBy(() -> accept(INPUT, "IU_TO_B", temp, null)).isInstanceOf(DicomServiceException.class);
+        assertThatThrownBy(() -> accept(INPUT, "IU_TO_B", temp, null)).isInstanceOf(DicomServiceException.class)
+                .hasMessageContaining("imbriquées");
         assertThat(temp).doesNotExist();
+    }
+
+    @Test
+    void aFileCutInItsPixelsIsRefusedAndRemoved() throws Exception {
+        // Acceptée ici, elle ferait refuser l'étude entière à la restitution, chez le destinataire.
+        Path temp = received(TestDatasets.ct(STUDY, SERIES, SOP));
+        try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE)) {
+            channel.truncate(channel.size() - 100);
+        }
+
+        assertThatThrownBy(() -> accept(INPUT, "IU_TO_B", temp, null))
+                .isInstanceOfSatisfying(DicomServiceException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(Status.CannotUnderstand))
+                .hasMessageContaining("tronqué");
+        assertThat(temp).doesNotExist();
+        assertThat(stored("IU_TO_B", "box-b")).isEmpty();
+        assertThat(assembler.pendingStudies()).isZero();
     }
 }

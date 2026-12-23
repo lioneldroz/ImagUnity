@@ -2,15 +2,18 @@ package com.imagunity.dicom;
 
 import com.imagunity.domain.exam.DicomUids;
 import com.imagunity.domain.exam.ReceivedInstance;
+import java.io.EOFException;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.ZipException;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.io.DicomInputStream;
+import org.dcm4che3.io.DicomStreamException;
 import org.dcm4che3.net.Status;
 import org.dcm4che3.net.service.DicomServiceException;
 
@@ -47,10 +50,7 @@ final class InstanceIntake {
                             String iuid, String tsuid, String expectedStudy)
             throws DicomServiceException {
         try {
-            Attributes dataset;
-            try (DicomInputStream in = DicomFiles.open(temp)) {
-                dataset = in.readDatasetUntilPixelData();
-            }
+            Attributes dataset = read(temp);
             String studyUid = dataset.getString(Tag.StudyInstanceUID);
             String seriesUid = dataset.getString(Tag.SeriesInstanceUID);
             if (!DicomUids.isValid(studyUid) || !DicomUids.isValid(seriesUid)) {
@@ -90,6 +90,20 @@ final class InstanceIntake {
             deleteQuietly(temp);
             LOG.log(Level.ERROR, "Échec de la réception d'une instance", e);
             throw new DicomServiceException(Status.ProcessingFailure, e);
+        }
+    }
+
+    /**
+     * Lit le fichier jusqu'au bout, pixels compris (sans les garder), comme à la restitution : tronqué, il ferait
+     * échouer l'étude entière chez le destinataire.
+     */
+    private static Attributes read(Path temp) throws IOException {
+        try (DicomInputStream in = DicomFiles.open(temp)) {
+            return in.readDataset();
+        } catch (EOFException e) {
+            throw new DicomServiceException(Status.CannotUnderstand, "Fichier DICOM tronqué");
+        } catch (DicomStreamException | ZipException | RuntimeException e) {
+            throw new DicomServiceException(Status.CannotUnderstand, "Fichier DICOM illisible : " + e.getMessage());
         }
     }
 
