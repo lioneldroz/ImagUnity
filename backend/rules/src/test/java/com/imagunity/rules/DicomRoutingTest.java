@@ -81,4 +81,13 @@ class DicomRoutingTest {
         assertThatThrownBy(() -> DicomRouting.compile(null, NODES, List.of(), List.of(route("r", List.of("x"), null,
                 Map.of(), List.of("pacs-nord"))))).hasMessageContaining("identifiant de box invalide");
     }
+
+    @Test
+    void theNodesKeepTheOrderOfTheDocument() {
+        List<String> names = List.of("ct-urg", "pacs-nord", "irm-1", "echo-2", "station-a", "radio-3", "pacs-sud",
+                "mammo");
+        DicomRouting d = DicomRouting.compile(null, names.stream().map(n -> new DicomRouting.Node(n, n, null, null,
+                true, false)).toList(), List.of(), List.of());
+        assertThat(d.nodes().keySet()).containsExactlyElementsOf(names);
+    }
 }

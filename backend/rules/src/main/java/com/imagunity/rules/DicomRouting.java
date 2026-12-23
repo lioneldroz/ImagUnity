@@ -1,5 +1,6 @@
 package com.imagunity.rules;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,7 +16,7 @@ import org.dcm4che3.data.Attributes;
  * une fois ; la première route qui correspond s'applique.
  *
  * @param aet      AET de la box (appelé par les sources ; sous lequel elle restitue), ou {@code null} : non fixé
- * @param nodes    nœuds, par nom
+ * @param nodes    nœuds, par nom, dans l'ordre du document
  * @param outgoing routes sortantes, dans l'ordre
  * @param incoming routes entrantes, dans l'ordre
  */
@@ -62,7 +63,7 @@ public record DicomRouting(String aet, Map<String, Node> nodes, List<Outgoing> o
     }
 
     public DicomRouting {
-        nodes = Map.copyOf(nodes);
+        nodes = Collections.unmodifiableMap(new LinkedHashMap<>(nodes)); // ordre gardé
         outgoing = List.copyOf(outgoing);
         incoming = List.copyOf(incoming);
     }
