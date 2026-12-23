@@ -210,13 +210,22 @@ class DirectoryWiringTest {
         Files.createDirectories(keys.getParent());
         UUID id = UUID.randomUUID();
         Files.writeString(Path.of(keys + ".id"), id.toString());
-        Files.writeString(DirectoryConfiguration.encryptionFileOf(keys), "à moitié écrit");
+        Path encryption = DirectoryConfiguration.encryptionFileOf(keys);
+        Files.writeString(encryption, "clés précédentes");
 
         BoxIdentity resumed = DirectoryConfiguration.loadOrCreateIdentity(keys);
 
         assertThat(resumed.boxId()).isEqualTo(id);
         assertThat(DirectoryConfiguration.loadOrCreateIdentity(keys).encryption().publicKey().fingerprint())
                 .isEqualTo(resumed.encryption().publicKey().fingerprint());
+
+        // Clé de signature perdue : les clés de chiffrement qui l'accompagnaient sont mises de côté, jamais effacées.
+        assertThat(Path.of(encryption + ".ancien")).hasContent("clés précédentes");
+        String lost = Files.readString(encryption);
+        Files.delete(keys);
+        assertThat(DirectoryConfiguration.loadOrCreateIdentity(keys).boxId()).isEqualTo(id);
+        assertThat(Path.of(encryption + ".ancien")).hasContent("clés précédentes");
+        assertThat(Path.of(encryption + ".ancien-2")).hasContent(lost);
 
         // Clés sans identifiant (fichier perdu) : refus explicite, rien n'est recréé.
         Files.delete(Path.of(keys + ".id"));

@@ -182,7 +182,7 @@ class DirectoryConfiguration {
         UUID boxId;
         if (Files.exists(idFile)) {
             boxId = UUID.fromString(Files.readString(idFile, StandardCharsets.UTF_8).strip());
-            Files.deleteIfExists(encryptionFileOf(keysFile)); // clés de chiffrement d'une création interrompue
+            setAside(encryptionFileOf(keysFile), keysFile);
         } else {
             boxId = UUID.randomUUID();
             Path parent = idFile.toAbsolutePath().getParent();
@@ -200,6 +200,24 @@ class DirectoryConfiguration {
         LOG.info("Identité de la box créée : {} ({}) — à faire enrôler par le responsable", identity.boxId(),
                 identity.keys().publicKey().shortCode());
         return identity;
+    }
+
+    /**
+     * Met de côté des clés de chiffrement trouvées sans la clé de signature : création interrompue, ou clé de signature
+     * perdue. Dans ce second cas, une sauvegarde peut la rendre, et ces clés resservent alors.
+     */
+    private static void setAside(Path encryptionFile, Path keysFile) throws IOException {
+        if (!Files.exists(encryptionFile)) {
+            return;
+        }
+        Path kept = Path.of(encryptionFile + ".ancien");
+        for (int i = 2; Files.exists(kept); i++) {
+            kept = Path.of(encryptionFile + ".ancien-" + i);
+        }
+        Files.move(encryptionFile, kept);
+        LOG.warn("Clé de signature de la box absente ({}) alors que son identifiant existe : nouvelles clés créées, à "
+                + "faire enrôler par le responsable. Si une sauvegarde contient cette clé, arrêter la box et la "
+                + "restaurer avec les clés de chiffrement mises de côté ({})", keysFile, kept);
     }
 
     /** Clés de chiffrement de la box, à côté de sa clé de signature. */
