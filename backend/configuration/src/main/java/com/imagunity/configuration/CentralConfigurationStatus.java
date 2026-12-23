@@ -8,13 +8,13 @@ import java.util.List;
 public interface CentralConfigurationStatus {
 
     /**
-     * @param sequence     version appliquée, ou 0 (configuration locale)
+     * @param sequence     version appliquée, ou 0 (aucune)
      * @param routingRules ancien bloc de routage (noms et partenaires), signalé mais plus appliqué
      * @param groups       groupes de la box, d'après son entrée d'annuaire
-     * @param dicom        nœuds et routes DICOM centraux (une ligne chacun), vide si la configuration DICOM reste
-     *                     locale
+     * @param dicom        nœuds et routes DICOM centraux (une ligne chacun), vide si le document n'en porte
+     *                     pas
      * @param devices      les mêmes, structurés pour la console (appareils avec ce que la box en constate, routes),
-     *                     ou {@code null} si la configuration DICOM reste locale
+     *                     ou {@code null} si le document n'en porte pas
      */
     record View(boolean enabled, long sequence, Instant issuedAt, String author, String comment,
                 Instant appliedAt, boolean priority, boolean routing, List<String> routingRules, long refused,
@@ -51,7 +51,7 @@ public interface CentralConfigurationStatus {
     /**
      * Configuration DICOM centrale appliquée, pour la console.
      *
-     * @param aet              AET de la box fixé par la configuration, ou {@code null} (AET local)
+     * @param aet              AET de la box fixé par la configuration, ou {@code null}
      * @param echoEveryMinutes intervalle entre deux essais de connexion d'une même destination
      */
     record Dicom(String aet, List<Node> nodes, List<Route> outgoing, List<Route> incoming, long echoEveryMinutes) {

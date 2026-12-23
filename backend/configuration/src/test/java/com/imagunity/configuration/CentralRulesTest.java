@@ -122,7 +122,7 @@ class CentralRulesTest {
         Files.writeString(dir.resolve("configuration-centrale.json"), "illisible");
         CentralRules damaged = rules();
         damaged.load();
-        assertThat(damaged.snapshot().sequence()).as("fichier abîmé : configuration locale").isZero();
+        assertThat(damaged.snapshot().sequence()).as("fichier abîmé : aucune configuration").isZero();
     }
 
     @Test
@@ -132,7 +132,7 @@ class CentralRulesTest {
         assertThat(rules().synchronize(List.of(fifth))).isTrue();
 
         // Redémarrage avec l'horloge en retard (instantané de VM, horloge pas encore synchronisée) : le document
-        // enregistré paraît émis dans le futur et ne se revérifie pas ; règles locales en attendant.
+        // enregistré paraît émis dans le futur et ne se revérifie pas ; aucune configuration en attendant.
         clock.now.set(now.minus(Duration.ofHours(1)));
         CentralRules restarted = rules();
         restarted.load();
@@ -229,7 +229,7 @@ class CentralRulesTest {
     }
 
     @Test
-    void centralPriorityRulesOverrideTheLocalOnes() {
+    void centralPriorityRulesReplaceTheFallback() {
         ReloadablePriority priority = ReloadablePriority.fixed(new PriorityRules(6, List.of()), clock);
         CentralRules rules = rules();
         priority.central(rules::priority);
@@ -302,7 +302,7 @@ class CentralRulesTest {
         assertThat(rules.snapshot().sequence()).isEqualTo(4);
         assertThat(rules.status().routingRules()).as("routage de la n° 5 abandonné").isEmpty();
 
-        // Seuls des documents de groupes : hors du groupe, configuration locale.
+        // Seuls des documents de groupes : hors du groupe, aucune configuration.
         Path other = dir.resolve("groupes-seuls.json");
         groups.set(List.of("imagerie-nord"));
         CentralRules onlyGroups = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), other, clock,
@@ -394,7 +394,7 @@ class CentralRulesTest {
             assertThat(d.outgoing()).hasSize(1);
             assertThat(d.incoming()).hasSize(1);
         });
-        assertThat(rules.priority()).as("bloc absent : règles locales").isEmpty();
+        assertThat(rules.priority()).as("bloc absent : aucune règle").isEmpty();
         assertThat(rules.status().routingRules()).isEmpty();
         assertThat(rules.status().dicom()).containsExactly("AET de la box : IMAGUNITY_NORD",
                 "Nœud ct-urg (CT_URG) : source", "Nœud pacs-nord (PACS_NORD, 10.2.0.15:104) : source et destination",

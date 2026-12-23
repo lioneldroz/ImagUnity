@@ -39,7 +39,7 @@ Administrateur ──► interface d'administration ──► service d'annuaire
 }
 ```
 
-- Même syntaxe de règles que la configuration locale : `and` (tous les champs), `or` (un champ suffit), valeurs exactes, `*` et `?`, alternatives `|`, négation `!`.
+- Syntaxe des règles : `and` (tous les champs), `or` (un champ suffit), valeurs exactes, `*` et `?`, alternatives `|`, négation `!`.
 - **Numéro de version croissant** par cible (`sequence`), comme les mises à jour signées : une box refuse un document plus ancien que celui qu'elle applique (pas de retour en arrière imposé par un serveur compromis).
 - Signé sur ses octets exacts (suite IU1 : Ed25519 + ML-DSA-65), comme les entrées d'annuaire.
 - **Préséance** : configuration centrale seulement (décidé, § 8) : sans bloc `priority`, toutes les séries ont la priorité 5 ; sans bloc `dicom`, la box n'accepte ni ne restitue rien.
@@ -98,7 +98,7 @@ Proposition de départ : **C** pour commencer (aucune clé en ligne, réutilise 
 
 ### Parcours
 
-1. **Préparer** : interface du service d'annuaire, `https://<annuaire>/admin/` (compte du responsable). Elle montre les box, la version que chacune applique et son dernier refus, les versions publiées (« Reprendre comme brouillon »). On y édite les règles de priorité et de routage (JSON, même syntaxe que la configuration locale), on les **essaie sur un en-tête DICOM synthétique**, puis « Vérifier et préparer le document » produit le brouillon numéroté, règles vérifiées comme le fera la box.
+1. **Préparer** : interface du service d'annuaire, `https://<annuaire>/admin/` (compte du responsable). Elle montre les box, la version que chacune applique et son dernier refus, les versions publiées (« Reprendre comme brouillon »). On y édite les règles de priorité et de routage (JSON), on les **essaie sur un en-tête DICOM synthétique**, puis « Vérifier et préparer le document » produit le brouillon numéroté, règles vérifiées comme le fera la box.
 2. **Signer** sur le poste du responsable, clé hors ligne :
    `DirectoryAdmin configuration-signer --cles organisation.json --brouillon brouillon-3.json --sortie configuration-3.json`. L'outil affiche un résumé **et le document exact** à signer, puis demande de taper « oui » : le brouillon vient de l'interface d'administration, qui peut être compromise, et le responsable relit ce qu'il signe vraiment (`--confirmer` pour un script, sans relecture). Numéro de version plafonné à 1 000 000 000 : un numéro démesuré bloquerait toutes les versions suivantes.
 3. **Publier** : par l'interface (« Publier un document signé ») ou `DirectoryAdmin configuration-publier --annuaire <url> --configuration configuration-3.json`.

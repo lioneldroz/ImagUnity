@@ -38,14 +38,14 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  *   <li>À chaque lecture de l'annuaire, les documents publiés sont vérifiés avec la clé épinglée du responsable ; la
  *       box retient le document de numéro le plus haut qui la vise, s'il est plus récent que celui qu'elle applique.</li>
- *   <li>Ses règles sont compilées comme la configuration locale ; un document dont une règle est invalide est refusé,
+ *   <li>Ses règles sont compilées ; un document dont une règle est invalide est refusé,
  *       les règles précédentes restent en vigueur, et le refus est visible dans la console et remonté à l'annuaire.</li>
  *   <li>Un document plus ancien que celui appliqué n'est jamais appliqué (pas de retour en arrière imposé par un
  *       serveur compromis), sauf si la box n'est plus visée par ce dernier : elle prend alors le plus récent de ceux
  *       qui la visent, et reprend le premier si elle est de nouveau visée. Le document appliqué est gardé sur disque
  *       et revérifié au démarrage.</li>
- *   <li>Les règles centrales l'emportent sur les règles locales ; un bloc absent du document (priorité ou routage)
- *       laisse les règles locales en vigueur.</li>
+ *   <li>La box n'a pas d'autre configuration : sans bloc de priorité, toutes les séries ont la priorité par défaut ;
+ *       sans bloc DICOM, elle n'accepte ni ne restitue rien.</li>
  * </ul>
  */
 public final class CentralRules implements CentralConfigurationStatus {
@@ -58,7 +58,7 @@ public final class CentralRules implements CentralConfigurationStatus {
     /**
      * État gardé sur disque.
      *
-     * @param document  document appliqué, ou {@code null} (configuration locale)
+     * @param document  document appliqué, ou {@code null} (aucun)
      * @param appliedAt date d'application
      * @param floor     plus haute version déjà appliquée : une box sans configuration n'applique un document de numéro
      *                  inférieur ou égal que si elle l'a déjà vu ({@code seen})
@@ -85,7 +85,7 @@ public final class CentralRules implements CentralConfigurationStatus {
     /**
      * État pour la console et le compte rendu.
      *
-     * @param sequence  version appliquée, ou 0 (configuration locale)
+     * @param sequence  version appliquée, ou 0 (aucune)
      * @param issuedAt  date d'émission de la version appliquée
      * @param author    auteur déclaré
      * @param comment   motif déclaré
@@ -114,8 +114,8 @@ public final class CentralRules implements CentralConfigurationStatus {
     /**
      * Document enregistré qui ne s'est pas revérifié au démarrage (horloge en retard, règle devenue invalide après une
      * mise à jour du logiciel…) : gardé sur le disque, et son numéro peut de nouveau s'appliquer à la lecture suivante
-     * de l'annuaire. Sans cela, le plancher anti-retour (son numéro) l'écarterait à jamais, au profit des règles
-     * locales, jusqu'au document suivant du responsable.
+     * de l'annuaire. Sans cela, le plancher anti-retour (son numéro) l'écarterait jusqu'au document suivant du
+     * responsable, et la box resterait sans configuration.
      */
     private String unverifiedDocument;
     private Instant storedAt;
@@ -192,8 +192,8 @@ public final class CentralRules implements CentralConfigurationStatus {
                 rules = ConfigurationCompiler.compile(configuration);
             } catch (RuntimeException e) {
                 unverifiedDocument = stored.document();
-                LOG.warn("Configuration centrale enregistrée invalide ({}) : configuration locale en vigueur jusqu'à "
-                        + "la prochaine lecture de l'annuaire", e.getMessage());
+                LOG.warn("Configuration centrale enregistrée invalide ({}) : aucune configuration jusqu'à la "
+                        + "prochaine lecture de l'annuaire", e.getMessage());
                 return;
             }
             applied = new Applied(configuration, rules.priority(), rules.dicom(), stored.appliedAt());
@@ -202,7 +202,7 @@ public final class CentralRules implements CentralConfigurationStatus {
             LOG.info("Configuration centrale {} en vigueur (appliquée le {})", configuration.describe(),
                     stored.appliedAt());
         } catch (IOException | RuntimeException e) {
-            LOG.warn("Configuration centrale enregistrée illisible ou invalide ({}) : configuration locale en vigueur "
+            LOG.warn("Configuration centrale enregistrée illisible ou invalide ({}) : aucune configuration "
                     + "jusqu'à la prochaine lecture de l'annuaire", e.getMessage());
         }
     }
@@ -223,7 +223,7 @@ public final class CentralRules implements CentralConfigurationStatus {
         // l'entrée DICOM jusqu'au retour de l'entrée.
         if (known.isPresent() && current0 != null && !current0.configuration().target().includes(boxId, boxGroups)) {
             // Box retirée du groupe visé (entrée réémise et signée par le responsable) : le document le plus récent
-            // qui la vise encore s'applique, sinon la configuration locale.
+            // qui la vise encore s'applique, sinon aucun : entrée DICOM fermée.
             LOG.info("Configuration centrale n° {} : cette box n'est plus visée (groupes {})",
                     current0.configuration().sequence(), boxGroups);
             applied = null;
@@ -284,7 +284,8 @@ public final class CentralRules implements CentralConfigurationStatus {
             return true;
         }
         if (dropped) {
-            LOG.info("Aucune autre configuration centrale ne vise cette box : configuration locale en vigueur");
+            LOG.info("Aucune autre configuration centrale ne vise cette box : entrée DICOM fermée, priorité par "
+                    + "défaut");
             save(clock.instant());
             return true;
         }

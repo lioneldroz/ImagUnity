@@ -36,9 +36,9 @@ import java.util.UUID;
  * @param issuedAt     date d'émission
  * @param author       auteur du changement (pour l'audit), facultatif
  * @param comment      motif du changement, facultatif
- * @param priority     règles de priorité des séries, ou {@code null} : configuration locale de la box
- * @param routing      règles de routage par champ DICOM, ou {@code null} : configuration locale de la box
- * @param dicom        nœuds DICOM du site et routes source → destination, ou {@code null} : configuration locale
+ * @param priority     règles de priorité des séries, ou {@code null} : priorité par défaut pour toutes
+ * @param routing      ancien routage par champ DICOM, que les box à jour ignorent, ou {@code null}
+ * @param dicom        nœuds DICOM du site et routes source → destination, ou {@code null} : aucun envoi admis
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record CentralConfiguration(String type, String suite, String organization, Target target, long sequence,
@@ -104,10 +104,10 @@ public record CentralConfiguration(String type, String suite, String organizatio
     }
 
     /**
-     * Configuration DICOM d'une box : ses nœuds et ses routes. Remplace, quand elle est présente, les émetteurs
-     * autorisés, les destinations DICOM et le PACS de restitution de la configuration locale.
+     * Configuration DICOM d'une box : ses nœuds et ses routes. Elle fixe seule les émetteurs autorisés, les
+     * destinations et les PACS de restitution.
      *
-     * @param aet      AET de la box (appelé par les sources, et sous lequel elle restitue) ; {@code null} : local
+     * @param aet      AET de la box (appelé par les sources, et sous lequel elle restitue), ou {@code null}
      * @param nodes    nœuds du site
      * @param outgoing routes sortantes : d'un nœud source vers des box
      * @param incoming routes entrantes : d'une box émettrice vers des nœuds destinations

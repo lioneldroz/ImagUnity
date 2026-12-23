@@ -40,7 +40,7 @@ backend/     Java 25, Spring Boot 4, Maven multi-modules
   directory/       annuaire signé : identités, entrées, clés protégées (phrase de passe, TPM)
   rules/           moteur de règles DICOM : conditions, priorité, routage
   dicom/           adaptateur DICOM (dcm4che) : C-STORE, STOW-RS, restitution
-  configuration/   règles en vigueur : configuration centralisée, priorité locale rechargée à chaud
+  configuration/   règles en vigueur : configuration centralisée signée, appliquée sans redémarrage
   packaging/       manifeste, compression zstd, découpage par série
   protocol/        formats IU-T partagés par la box et le relais
   transport/       port de transport et adaptateur IU-T

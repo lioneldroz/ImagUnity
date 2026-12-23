@@ -16,7 +16,7 @@ import java.util.function.Function;
  *
  * @param type        {@link #TYPE}
  * @param boxId       box
- * @param applied     version appliquée, ou 0 (configuration locale)
+ * @param applied     version appliquée, ou 0 (aucune)
  * @param appliedAt   date d'application de cette version, ou {@code null}
  * @param refused     dernière version refusée, ou 0
  * @param refusal     raison du refus, ou {@code null}

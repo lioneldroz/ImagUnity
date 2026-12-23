@@ -12,7 +12,7 @@
 
     <artifactId>imagunity-configuration</artifactId>
     <name>ImagUnity — configuration</name>
-    <description>Règles en vigueur sur la box : configuration centralisée signée, règles de priorité locales rechargées à chaud</description>
+    <description>Règles en vigueur sur la box : configuration centralisée signée, appliquée sans redémarrage</description>
 
     <dependencies>
         <dependency>

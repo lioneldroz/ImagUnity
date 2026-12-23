@@ -348,8 +348,8 @@ class DirectoryConfiguration {
 
     /**
      * Configuration centralisée : documents signés par le responsable, lus avec l'annuaire, appliqués sans
-     * redémarrage. Ses règles de priorité l'emportent sur les règles locales ; son bloc DICOM décrit seul l'entrée
-     * DICOM. L'ancien bloc de routage par champ ({@code routing}) n'est plus appliqué.
+     * redémarrage. Ses règles de priorité et son bloc DICOM sont les seuls : la box n'a pas de règles locales. L'ancien
+     * bloc de routage par champ ({@code routing}) n'est plus appliqué.
      */
     @Bean
     CentralRules centralRules(BoxIdentity identity, KeyFiles.OrganizationPublicKey key, LocalDirectory directory,
