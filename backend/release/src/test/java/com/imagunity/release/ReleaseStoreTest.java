@@ -37,7 +37,6 @@ class ReleaseStoreTest {
     Path dir;
 
     private final List<String> messages = new ArrayList<>();
-    private final ReleaseStore store = new ReleaseStore(Path.of("x"), null, null, null);
 
     private ReleaseStore store() {
         return new ReleaseStore(dir.resolve("maj"), new ReleaseVerifier(PUBLISHER.publicKey(), ReleaseManifest.BOX),
@@ -153,7 +152,6 @@ class ReleaseStoreTest {
         Files.writeString(keyFile, Files.readString(keyFile, StandardCharsets.UTF_8).replace("\"IU1\"", "\"IU2\""));
         assertThatThrownBy(() -> PublisherKey.read(keyFile)).hasMessageContaining("IU2");
         assertThat(new ReleaseException("x", new IOException()).getCause()).isInstanceOf(IOException.class);
-        assertThat(store).isNotNull();
     }
 
     @Test

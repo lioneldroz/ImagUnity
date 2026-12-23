@@ -97,7 +97,8 @@ class ReleaseToolTest {
     @Test
     void publisherSignsAndAnyoneVerifies() throws IOException {
         publisher();
-        assertThat(output()).contains("Clé publique, à installer dans les box").containsPattern("[A-Z2-7]{4}(-[A-Z2-7]{4}){5}");
+        assertThat(output()).contains("Clé publique, à installer dans les box")
+                .containsPattern("[A-Z2-7]{4}(-[A-Z2-7]{4}){5}");
         assertThat(KeyFiles.isProtected(dir.resolve("editeur.json"))).isTrue();
         assertThat(run("empreinte", "--cle-publique", p("editeur.json.pub.json"))).isZero();
         assertThat(output()).contains("Éditeur « ImagUnity »");

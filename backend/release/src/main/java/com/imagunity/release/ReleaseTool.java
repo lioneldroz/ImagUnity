@@ -47,7 +47,8 @@ public final class ReleaseTool {
 
     public static void main(String[] args) {
         Console console = System.console();
-        PublisherCommands.Prompt prompt = console == null ? label -> null : label -> console.readPassword("%s : ", label);
+        PublisherCommands.Prompt prompt = console == null ? label -> null
+                : label -> console.readPassword("%s : ", label);
         HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
                 .followRedirects(HttpClient.Redirect.NORMAL).build();
         System.exit(new ReleaseTool(System.out, System.err, Clock.systemUTC(), System.getenv(), prompt, http)
@@ -82,7 +83,8 @@ public final class ReleaseTool {
                 Usage :
                   cle-creer  --editeur <nom> --cles <fichier> [--sans-phrase]
                   empreinte  --cle-publique <fichier>
-                  signer     --cles <fichier> --artefact <jar> --registre <registre-versions.json> [--sortie <manifeste>]
+                  signer     --cles <fichier> --artefact <jar> --registre <registre-versions.json>
+                             [--sortie <manifeste>]
                              (sans registre : --version <v> --sequence <n>)
                   verifier   --cle-publique <fichier> --manifeste <fichier> --artefact <jar>
                   choisir    (box : configuration par IMAGUNITY_RELEASE_*)

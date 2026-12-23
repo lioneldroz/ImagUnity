@@ -38,7 +38,8 @@ final class ManualDeposit {
         }
         List<Path> manifests;
         try (Stream<Path> files = Files.list(depot)) {
-            manifests = files.filter(p -> p.getFileName().toString().endsWith(ReleaseStore.MANIFEST_SUFFIX)).sorted().toList();
+            manifests = files.filter(p -> p.getFileName().toString().endsWith(ReleaseStore.MANIFEST_SUFFIX))
+                    .sorted().toList();
         }
         manifests.forEach(this::install);
     }

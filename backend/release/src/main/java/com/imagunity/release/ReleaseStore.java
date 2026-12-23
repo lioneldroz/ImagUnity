@@ -198,7 +198,8 @@ public final class ReleaseStore {
                 InstalledVersions.delete(version);
             }
         }
-        log.accept("Démarrage sur la version " + best.manifest().label() + ", " + best.origin() + ", signature vérifiée");
+        log.accept("Démarrage sur la version " + best.manifest().label() + ", " + best.origin()
+                + ", signature vérifiée");
         return new Choice(best.manifest(), best.jar());
     }
 
