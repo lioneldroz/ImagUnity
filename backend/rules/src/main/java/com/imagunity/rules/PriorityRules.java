@@ -8,7 +8,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.dcm4che3.data.Attributes;
+import org.dcm4che3.data.VR;
+import org.dcm4che3.io.BulkDataDescriptor;
 import org.dcm4che3.io.DicomInputStream;
+import org.dcm4che3.io.DicomInputStream.IncludeBulkData;
 
 /**
  * Règles de priorité des séries, lues dans l'ordre : la première qui correspond donne la priorité ; aucune ne
@@ -18,12 +21,20 @@ import org.dcm4che3.io.DicomInputStream;
  * divergent (un {@code ImageType} différent, par exemple), la plus haute l'emporte. Une instance illisible compte pour
  * la priorité par défaut : elle sera refusée plus loin, à l'empaquetage ou à la restitution.
  *
+ * <p>Seuls les champs du premier niveau d'au plus 64 Ko sont lus : une règle ne porte pas sur une séquence.
+ *
  * @param defaultPriority priorité des séries qu'aucune règle ne couvre, de 1 à 9
  * @param rules           règles, dans l'ordre
  */
 public record PriorityRules(int defaultPriority, List<PriorityRule> rules) implements SeriesPriority {
 
     private static final System.Logger LOG = System.getLogger(PriorityRules.class.getName());
+
+    /** Plus longue valeur lue pour les règles, en octets. */
+    private static final int MAX_VALUE = 64 * 1024;
+    /** Champs passés sans être chargés : séquences et longues valeurs, qui rempliraient la mémoire pour rien. */
+    private static final BulkDataDescriptor NOT_FOR_RULES = (itemPointers, privateCreator, tag, vr, length) ->
+            vr == VR.SQ || length < 0 || length > MAX_VALUE;
 
     /** Sans règle. */
     public static final PriorityRules NONE = new PriorityRules(SeriesPriority.DEFAULT, List.of());
@@ -60,6 +71,8 @@ public record PriorityRules(int defaultPriority, List<PriorityRule> rules) imple
         for (ReceivedInstance instance : series) {
             int p;
             try (DicomInputStream in = new DicomInputStream(instance.file().toFile())) {
+                in.setIncludeBulkData(IncludeBulkData.NO);
+                in.setBulkDataDescriptor(NOT_FOR_RULES);
                 p = priorityOf(in.readDatasetUntilPixelData());
             } catch (IOException | RuntimeException e) {
                 LOG.log(Level.WARNING, "En-tête d''une instance illisible pour la priorité : {0}", e.getMessage());

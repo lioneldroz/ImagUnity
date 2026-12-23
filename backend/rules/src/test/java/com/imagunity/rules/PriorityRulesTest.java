@@ -94,4 +94,26 @@ class PriorityRulesTest {
                 "localisateurs-en-dernier : priorité 9 (ou (ImageType=*LOCALIZER* | SeriesDescription=*SCOUT*|*TOPO*))");
         assertThat(new PriorityRule("tout", 3, null).matches(new Attributes())).isTrue();
     }
+
+    @Test
+    void largeValuesAndSequencesAreNotLoaded() throws Exception {
+        Attributes ds = TestDatasets.ct("2.25.1", "2.25.1.1", "2.25.1.1.7");
+        ds.setString(Tag.ImageComments, VR.LT, "x".repeat(70_000));
+        ds.setString(Tag.PatientComments, VR.LT, "y".repeat(60_000));
+        ds.newSequence(Tag.ReferencedStudySequence, 1).add(new Attributes());
+        Path file = dir.resolve("volumineux.dcm");
+        try (DicomOutputStream out = new DicomOutputStream(file.toFile())) {
+            out.writeDataset(ds.createFileMetaInformation(UID.ExplicitVRLittleEndian), ds);
+        }
+
+        assertThat(priority("ImageComments", "?*", file)).as("trop longue pour une règle").isEqualTo(5);
+        assertThat(priority("PatientComments", "?*", file)).isEqualTo(1);
+        assertThat(priority("Modality", "CT", file)).as("champ placé avant et après").isEqualTo(1);
+        assertThat(priority("PatientName", "?*", file)).isEqualTo(1);
+    }
+
+    private static int priority(String keyword, String pattern, Path file) throws IOException {
+        return new PriorityRules(5, List.of(new PriorityRule("r", 1, new DicomCondition(Map.of(keyword, pattern),
+                null)))).of(List.of(instance(file)));
+    }
 }
