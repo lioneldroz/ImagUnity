@@ -1,6 +1,8 @@
 package com.imagunity.release;
 
+import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.Json;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.Suite;
 import java.time.Instant;
@@ -63,16 +65,16 @@ public record ReleaseManifest(String suite, String product, String version, long
 
     /** Signe ce manifeste avec la clé de l'éditeur. */
     public SignedDocument sign(HybridKeyPair publisherKeys) {
-        return SignedDocument.sign(ReleaseJson.write(this), publisherKeys);
+        return SignedDocument.sign(Json.write(this), publisherKeys);
     }
 
     /** Lit le contenu d'un manifeste signé, sans vérifier la signature. */
     static ReleaseManifest parse(SignedDocument document) {
         ReleaseManifest manifest;
         try {
-            manifest = ReleaseJson.read(document.payload(), ReleaseManifest.class, "Manifeste de version");
-        } catch (IllegalArgumentException e) {
-            throw new ReleaseException("Manifeste de version invalide : " + e.getMessage(), e);
+            manifest = Json.read(document.payload(), ReleaseManifest.class, "Manifeste de version");
+        } catch (DirectoryException e) {
+            throw new ReleaseException(e.getMessage(), e);
         }
         if (!Suite.ID.equals(manifest.suite())) {
             throw new ReleaseException("Suite cryptographique non prise en charge : " + manifest.suite());

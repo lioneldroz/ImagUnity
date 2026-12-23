@@ -1,6 +1,7 @@
 package com.imagunity.release;
 
 import com.imagunity.directory.HybridPublicKey;
+import com.imagunity.directory.Json;
 import com.imagunity.directory.Suite;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -28,12 +29,12 @@ public record PublisherKey(String suite, String publisher, HybridPublicKey.Encod
     }
 
     public static void write(Path file, String publisher, HybridPublicKey key) throws IOException {
-        Files.writeString(file, ReleaseJson.write(new PublisherKey(Suite.ID, publisher, key.encoded(),
+        Files.writeString(file, Json.write(new PublisherKey(Suite.ID, publisher, key.encoded(),
                 key.shortCode())), StandardCharsets.UTF_8);
     }
 
     public static PublisherKey read(Path file) throws IOException {
-        PublisherKey key = ReleaseJson.read(Files.readString(file, StandardCharsets.UTF_8), PublisherKey.class,
+        PublisherKey key = Json.read(Files.readString(file, StandardCharsets.UTF_8), PublisherKey.class,
                 "Clé publique de l'éditeur");
         if (!Suite.ID.equals(key.suite())) {
             throw new ReleaseException("Suite cryptographique non prise en charge : " + key.suite());

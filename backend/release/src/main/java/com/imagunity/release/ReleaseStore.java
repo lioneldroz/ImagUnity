@@ -1,6 +1,7 @@
 package com.imagunity.release;
 
 import com.imagunity.directory.DirectoryException;
+import com.imagunity.directory.Json;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
@@ -98,7 +99,7 @@ public final class ReleaseStore {
         if (!Files.exists(file)) {
             return Optional.empty();
         }
-        return Optional.of(ReleaseJson.read(Files.readString(file, StandardCharsets.UTF_8), Installed.class,
+        return Optional.of(Json.read(Files.readString(file, StandardCharsets.UTF_8), Installed.class,
                 "État des mises à jour"));
     }
 
@@ -348,7 +349,7 @@ public final class ReleaseStore {
             Files.createDirectories(dir);
             Path state = dir.resolve("etat.json");
             Path temporary = dir.resolve("etat.json.nouveau");
-            Files.writeString(temporary, ReleaseJson.write(new Installed(best.manifest().sequence(),
+            Files.writeString(temporary, Json.write(new Installed(best.manifest().sequence(),
                     best.manifest().version(), clock.instant())), StandardCharsets.UTF_8);
             // Forcé avant d'être renommé : un état vide après une coupure de courant empêcherait la box de démarrer.
             flusher.force(temporary);

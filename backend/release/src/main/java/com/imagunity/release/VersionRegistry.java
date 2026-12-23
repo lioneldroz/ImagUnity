@@ -1,5 +1,6 @@
 package com.imagunity.release;
 
+import com.imagunity.directory.Json;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -14,10 +15,6 @@ import java.util.Optional;
 import java.util.jar.JarFile;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.SerializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Registre des versions livrées d'un produit ({@code deploy/livraison/registre-versions.json}), tenu dans le dépôt :
@@ -33,10 +30,6 @@ public record VersionRegistry(String product, long firstSequence, String note, L
 
     /** Version livrée : {@code X.Y.Z}, sans suffixe. */
     private static final Pattern RELEASE = Pattern.compile("(\\d{1,6})\\.(\\d{1,6})\\.(\\d{1,6})");
-    private static final JsonMapper MAPPER = JsonMapper.builder()
-            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .build();
 
     /**
      * Version signée.
@@ -58,29 +51,21 @@ public record VersionRegistry(String product, long firstSequence, String note, L
     }
 
     public static VersionRegistry read(Path file) throws IOException {
-        try {
-            VersionRegistry registry = MAPPER.readValue(Files.readString(file, StandardCharsets.UTF_8),
-                    VersionRegistry.class);
-            if (registry == null) {
-                throw new ReleaseException("Registre des versions vide : " + file);
-            }
-            return registry;
-        } catch (JacksonException e) {
-            throw new ReleaseException("Registre des versions illisible : " + e.getOriginalMessage(), e);
-        }
+        return Json.read(Files.readString(file, StandardCharsets.UTF_8), VersionRegistry.class,
+                "Registre des versions");
     }
 
     /** Écrit le registre d'un coup (fichier temporaire, puis remplacement). */
     public void write(Path file) throws IOException {
         Path temporary = file.resolveSibling(file.getFileName() + ".nouveau");
-        Files.writeString(temporary, MAPPER.writeValueAsString(this) + "\n", StandardCharsets.UTF_8);
+        Files.writeString(temporary, Json.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(this) + "\n",
+                StandardCharsets.UTF_8);
         Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
     /** Numéro de la prochaine version : le suivant du plus haut inscrit, sinon {@code firstSequence}. */
     public long nextSequence() {
-        return versions.stream().mapToLong(Entry::sequence).max().stream().map(n -> n + 1).findFirst()
-                .orElse(firstSequence);
+        return last().map(entry -> entry.sequence() + 1).orElse(firstSequence);
     }
 
     /** Dernière version inscrite (numéro le plus haut). */
