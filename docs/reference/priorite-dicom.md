@@ -40,9 +40,11 @@ Dans le bloc `priority` de la **configuration centrale** de la box émettrice, p
 | `!SR\|KO` | ni `SR` ni `KO` |
 | `""` / `"!"` | champ absent / présent |
 
-  La casse et les espaces autour de la valeur sont ignorés ; un champ à plusieurs valeurs (`ImageType`) correspond si l'une d'elles correspond.
+  Le `!` s'écrit une seule fois, en tête : il inverse tout le motif (`!MR|CT` : ni `MR` ni `CT`). La casse et les espaces autour de la valeur sont ignorés ; un champ à plusieurs valeurs (`ImageType`) correspond si l'une d'elles correspond.
 - **Combinaisons** : `and` (tous), `or` (un seul suffit), ou les deux : tous ceux de `and` et au moins un de `or`. Pour (A et B) ou (C et D), deux règles de même priorité.
 - **Priorité d'une série** : évaluée sur l'en-tête de chacune de ses instances (lu sans les pixels) ; si elles divergent, la plus haute l'emporte.
+- **Champs inutilisables** : séquences, données binaires (dont les pixels) et champs hors du jeu de données (`TransferSyntaxUID`, par exemple). La box ne sait pas les évaluer.
+- **Vérifications avant publication** : un filtre sur un champ inutilisable, ou avec un `!` ailleurs qu'en tête, est refusé par le service d'annuaire. Une box garde pourtant un tel document s'il a été publié par une version antérieure : la règle y reste sans l'effet attendu jusqu'à la prochaine publication.
 - **Vérifications** : mot-clé inconnu, priorité hors de 1 à 9, nom invalide ou en double : l'interface du responsable et le service d'annuaire refusent le document ; la box aussi, qui garde alors la version précédente et affiche le refus dans sa console.
 
 **Anciens réglages locaux** (`IMAGUNITY_PRIORITY_RULES_*`, `IMAGUNITY_PRIORITY_DEFAULT`, `IMAGUNITY_PRIORITY_FILE`) : ignorés depuis la version suivante, avec un avertissement au démarrage. Les retirer, et publier les règles dans la configuration centrale.
