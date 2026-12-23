@@ -4,6 +4,7 @@ import com.imagunity.dicom.DicomEcho;
 import com.imagunity.dicom.DicomFiles;
 import com.imagunity.dicom.DicomScu;
 import com.imagunity.dicom.SopIds;
+import com.imagunity.domain.exam.PacsBusyException;
 import com.imagunity.domain.exam.PacsUnavailableException;
 import com.imagunity.domain.exam.StudyRestorer;
 import java.io.IOException;
@@ -16,12 +17,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.dcm4che3.data.Attributes;
@@ -48,7 +51,8 @@ import org.dcm4che3.net.pdu.PresentationContext;
  * </ol>
  * Les statuts d'avertissement du PACS (classe {@code Bxxx}) sont acceptés ; tout autre statut fait échouer
  * la restitution. Un PACS injoignable, ou qui ne répond plus, est signalé à part
- * ({@link PacsUnavailableException}) : l'étude pourra lui être envoyée à son retour.
+ * ({@link PacsUnavailableException}) : l'étude pourra lui être envoyée à son retour. Plusieurs études peuvent être
+ * restituées en même temps, mais une seule à la fois vers un même PACS ({@link PacsBusyException}).
  */
 public final class DicomRestorer implements StudyRestorer {
 
@@ -121,6 +125,8 @@ public final class DicomRestorer implements StudyRestorer {
     }
 
     private final Map<String, Down> down = new ConcurrentHashMap<>();
+    /** PACS qui reçoivent une étude ; la fin de chacun se termine quand il se libère. */
+    private final Map<String, CompletableFuture<Void>> busy = new ConcurrentHashMap<>();
     private final DicomScu.Timeouts timeouts;
     /** Routeur de la configuration centralisée, relu à chaque étude ; vide : restitution impossible. */
     private volatile Supplier<Optional<Router>> router = Optional::empty;
@@ -162,25 +168,51 @@ public final class DicomRestorer implements StudyRestorer {
         // Le PACS douteux d'abord : s'il ne répond toujours pas, les autres ne reçoivent pas l'étude à chaque essai.
         List<RestoreConfig> targets = byTarget.keySet().stream()
                 .sorted(Comparator.comparing((RestoreConfig t) -> !down.containsKey(name(t)))).toList();
-        Instant limit = Instant.now().minus(DOWN_FOR);
-        for (RestoreConfig target : targets) {
-            Down known = down.get(name(target));
-            if (known != null && known.since().isAfter(limit)) {
-                throw new PacsUnavailableException(name(target), "PACS " + target.calledAet()
-                        + " injoignable il y a moins d'une minute", null);
+        Map<String, CompletableFuture<Void>> held = reserve(targets);
+        try {
+            Instant limit = Instant.now().minus(DOWN_FOR);
+            for (RestoreConfig target : targets) {
+                Down known = down.get(name(target));
+                if (known != null && known.since().isAfter(limit)) {
+                    throw new PacsUnavailableException(name(target), "PACS " + target.calledAet()
+                            + " injoignable il y a moins d'une minute", null);
+                }
             }
-        }
-        for (RestoreConfig target : targets) {
-            try {
-                send(target, byTarget.get(target));
-            } catch (PacsUnavailableException e) {
-                down.put(name(target), new Down(target, Instant.now()));
-                throw e;
+            for (RestoreConfig target : targets) {
+                try {
+                    send(target, byTarget.get(target));
+                } catch (PacsUnavailableException e) {
+                    down.put(name(target), new Down(target, Instant.now()));
+                    throw e;
+                }
+                down.remove(name(target));
+                release(name(target), held.remove(name(target)));
+                LOG.log(Level.INFO, "Étude restituée à {0} : {1} instance(s)", routes.describe(target),
+                        byTarget.get(target).size());
             }
-            down.remove(name(target));
-            LOG.log(Level.INFO, "Étude restituée à {0} : {1} instance(s)", routes.describe(target),
-                    byTarget.get(target).size());
+        } finally {
+            held.forEach(this::release);
         }
+    }
+
+    /** Réserve tous ces PACS, ou aucun : un envoi commencé n'est pas à refaire parce que le PACS suivant est pris. */
+    private Map<String, CompletableFuture<Void>> reserve(List<RestoreConfig> targets) throws PacsBusyException {
+        Map<String, CompletableFuture<Void>> held = new HashMap<>();
+        for (RestoreConfig target : targets) {
+            CompletableFuture<Void> mine = new CompletableFuture<>();
+            CompletableFuture<Void> other = busy.putIfAbsent(name(target), mine);
+            if (other != null) {
+                held.forEach(this::release);
+                throw new PacsBusyException(name(target), other);
+            }
+            held.put(name(target), mine);
+        }
+        return held;
+    }
+
+    private void release(String pacs, CompletableFuture<Void> mine) {
+        busy.remove(pacs);
+        mine.complete(null);
     }
 
     @Override

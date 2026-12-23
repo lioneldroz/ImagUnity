@@ -24,10 +24,12 @@ public interface StudyRestorer {
     }
 
     /**
-     * Valide puis transmet toutes les instances de l'étude au PACS local.
+     * Valide puis transmet toutes les instances de l'étude au PACS local. Appelable de plusieurs fils : un même PACS ne
+     * reçoit qu'une étude à la fois.
      *
      * @param origin box émettrice, dont peuvent dépendre les routes entrantes de la configuration centralisée ;
      *               {@code null} si elle n'est pas connue
+     * @throws PacsBusyException si un PACS reçoit déjà une autre étude : rien n'est envoyé
      * @throws PacsUnavailableException si un PACS est injoignable ou ne répond plus : à réessayer plus tard
      * @throws IOException si une instance est invalide ou si le PACS la refuse ; aucune instance n'est envoyée si la
      *                     validation échoue

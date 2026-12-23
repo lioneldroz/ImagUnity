@@ -13,6 +13,7 @@ import com.imagunity.dicom.input.DicomStoreScp;
 import com.imagunity.dicom.input.TestInput;
 import com.imagunity.dicom.input.TestListener;
 import com.imagunity.dicom.input.TestPorts;
+import com.imagunity.domain.exam.PacsBusyException;
 import com.imagunity.domain.exam.PacsUnavailableException;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.dcm4che3.data.Attributes;
@@ -459,5 +461,41 @@ class DicomRestorerTest {
 
             assertThat(unavailable(cut, instance)).hasMessageContaining("ne répond plus");
         }
+    }
+
+    @Test
+    void aPacsReceivesOneStudyAtATimeAndTheOthersAreFree() throws Exception {
+        StudyRestorer.Instance slow = instance(STUDY + ".1", STUDY + ".1.1");
+        StudyRestorer.Instance other = instance(STUDY + ".2", STUDY + ".2.1");
+        StudyRestorer.Instance both = instance(STUDY + ".3", STUDY + ".3.1");
+        RestoreConfig up = new RestoreConfig("127.0.0.1", port, "ORTHANC_B", "IMAGUNITY_B");
+        try (ServerSocket silent = new ServerSocket(0)) { // la connexion s'ouvre, puis plus rien
+            RestoreConfig frozen = new RestoreConfig("127.0.0.1", silent.getLocalPort(), "FIGE", "IMAGUNITY_B");
+            Optional<DicomRestorer.Router> routes = Optional.of((origin, dataset) ->
+                    switch (dataset.getString(Tag.SeriesInstanceUID)) {
+                        case STUDY + ".1" -> List.of(frozen);
+                        case STUDY + ".2" -> List.of(up);
+                        default -> List.of(up, frozen);
+                    });
+            restorer.router(() -> routes);
+            CompletableFuture<Void> restoring = CompletableFuture.runAsync(() -> assertThatThrownBy(() ->
+                    restorer.restore(null, STUDY, List.of(slow))).isInstanceOf(PacsUnavailableException.class));
+            Socket pending = silent.accept();
+
+            PacsBusyException busy = catchThrowableOfType(PacsBusyException.class,
+                    () -> restorer.restore(null, STUDY, List.of(slow)));
+            assertThat(busy.pacs()).startsWith("FIGE@");
+            assertThat(busy.free().toCompletableFuture()).isNotDone();
+            assertThatThrownBy(() -> restorer.restore(null, STUDY, List.of(both)))
+                    .isInstanceOf(PacsBusyException.class);
+            assertThat(received.poll(500, TimeUnit.MILLISECONDS)).as("rien n'est envoyé à moitié").isNull();
+            restorer.restore(null, STUDY, List.of(other));
+            assertThat(received.poll(5, TimeUnit.SECONDS)).as("l'autre PACS reçoit").isNotNull();
+
+            pending.close();
+            restoring.get(10, TimeUnit.SECONDS);
+            assertThat(busy.free().toCompletableFuture()).as("libéré, même en panne").isDone();
+        }
+        assertThat(unavailable(restorer, slow)).as("plus occupé").hasMessageContaining("il y a moins d'une minute");
     }
 }
