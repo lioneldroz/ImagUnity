@@ -127,6 +127,6 @@ class DicomWebScenarioTest {
         HttpResponse<String> response = a.stowRaw("/dicomweb/IU_TO_B/studies", Box.MULTIPART, truncated,
                 Bench.DICOMWEB_USER + ":" + Bench.DICOMWEB_PASSWORD);
 
-        assertThat(response.statusCode()).as(response.body()).isBetween(400, 499);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(409); // instance refusée, compte et adresse admis
     }
 }

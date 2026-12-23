@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.dcm4che3.net.pdu.AAssociateRJ;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -107,7 +108,9 @@ class RoutingScenarioTest {
         Studies.Study study = Studies.ct(1, 1);
 
         assertThatThrownBy(() -> a.cstore("STATION_INCONNUE", "IU_TO_B", study))
-                .as("association refusée : émetteur non autorisé").isInstanceOf(Exception.class);
+                .as("association refusée : émetteur non autorisé")
+                .isInstanceOfSatisfying(AAssociateRJ.class, refusal -> assertThat(refusal.getReason())
+                        .isEqualTo(AAssociateRJ.REASON_CALLING_AET_NOT_RECOGNIZED));
         Bench.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert d'un émetteur non déclaré",
                 Duration.ofSeconds(2));
     }
@@ -117,7 +120,9 @@ class RoutingScenarioTest {
         Studies.Study study = Studies.ct(1, 1);
 
         assertThatThrownBy(() -> a.cstore("IU_INCONNU", study))
-                .as("association refusée : destination inconnue").isInstanceOf(Exception.class);
+                .as("association refusée : destination inconnue")
+                .isInstanceOfSatisfying(AAssociateRJ.class, refusal -> assertThat(refusal.getReason())
+                        .isEqualTo(AAssociateRJ.REASON_CALLED_AET_NOT_RECOGNIZED));
         Bench.never(() -> a.sentTransfer(study.uid()).isPresent(), "transfert vers une destination inconnue",
                 Duration.ofSeconds(2));
     }
