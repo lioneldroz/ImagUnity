@@ -109,26 +109,34 @@ class DirectoryControllerTest {
         return new DirectoryController(
                 enabled ? Providers.of(BoxIdentity.class, me) : Providers.none(BoxIdentity.class),
                 enabled ? Providers.of(LocalDirectory.class, directory()) : Providers.none(LocalDirectory.class),
-                new BoxProperties("box-a"), clock, transport,
-                new PairingService(peers, transport, clock, Duration.ofHours(1)), peers);
+                new BoxProperties("box-a"), clock, transport, peers,
+                Providers.none(EnrollmentProgress.class));
+    }
+
+    private PairingController pairing(LocalDirectory directory) {
+        return new PairingController(
+                directory != null ? Providers.of(BoxIdentity.class, me) : Providers.none(BoxIdentity.class),
+                directory != null ? Providers.of(LocalDirectory.class, directory)
+                        : Providers.none(LocalDirectory.class),
+                clock, transport, new PairingService(peers, transport, clock, Duration.ofHours(1)), peers);
     }
 
     @Test
     void showsIdentitySynchronizationAndKnownBoxes() {
-        DirectoryController.DirectoryView view = controller(true).directory();
+        DirectoryViews.DirectoryView view = controller(true).directory();
 
         assertThat(view.enabled()).isTrue();
         assertThat(view.boxId()).isEqualTo(me.boxId());
         assertThat(view.shortCode()).isEqualTo(me.keys().publicKey().shortCode());
         assertThat(view.lastSync().accepted()).isEqualTo(4);
         assertThat(view.lastSync().error()).isNull();
-        assertThat(view.boxes()).extracting(DirectoryController.BoxView::displayName)
+        assertThat(view.boxes()).extracting(DirectoryViews.BoxView::displayName)
                 .containsExactly("Site A", "Site B", "Site C", "Site D");
-        assertThat(view.boxes()).extracting(DirectoryController.BoxView::status).containsExactly(
+        assertThat(view.boxes()).extracting(DirectoryViews.BoxView::status).containsExactly(
                 BoxEntry.Status.ACTIVE, BoxEntry.Status.ACTIVE, BoxEntry.Status.ACTIVE, BoxEntry.Status.REVOKED);
-        assertThat(view.boxes()).extracting(DirectoryController.BoxView::reachable)
+        assertThat(view.boxes()).extracting(DirectoryViews.BoxView::reachable)
                 .containsExactly(true, true, false, true);
-        assertThat(view.boxes()).extracting(DirectoryController.BoxView::encrypted)
+        assertThat(view.boxes()).extracting(DirectoryViews.BoxView::encrypted)
                 .containsExactly(false, false, false, false);
     }
 
@@ -176,33 +184,31 @@ class DirectoryControllerTest {
     void pairsWithAnActiveBoxOfTheOrganization() {
         DirectoryController controller = controller(true);
 
-        controller.pair(partner.boxId(), new DirectoryController.PairRequest("site-b"));
+        pairing(directory()).pair(partner.boxId(), new PairingController.PairRequest("site-b"));
 
         assertThat(transport.joined).containsExactly("simplex:/contact#b");
         peers.save(new Peer("site-b", 5, "Site B", NOW).boundTo(partner.boxId()));
         assertThat(controller.directory().boxes()).filteredOn(b -> b.boxId().equals(partner.boxId()))
-                .extracting(DirectoryController.BoxView::pairedAs).containsExactly("site-b");
-        assertThatThrownBy(() -> controller.pair(partner.boxId(), new DirectoryController.PairRequest("x")))
+                .extracting(DirectoryViews.BoxView::pairedAs).containsExactly("site-b");
+        assertThatThrownBy(() -> pairing(directory()).pair(partner.boxId(), new PairingController.PairRequest("x")))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("déjà appairée");
     }
 
     @Test
     void pairingRefusals() {
-        DirectoryController controller = controller(true);
-
-        assertThatThrownBy(() -> controller(false).pair(partner.boxId(), new DirectoryController.PairRequest("b")))
+        assertThatThrownBy(() -> pairing(null).pair(partner.boxId(), new PairingController.PairRequest("b")))
                 .isInstanceOf(NoSuchElementException.class);
-        assertThatThrownBy(() -> controller.pair(UUID.randomUUID(), new DirectoryController.PairRequest("b")))
+        assertThatThrownBy(() -> pairing(directory()).pair(UUID.randomUUID(), new PairingController.PairRequest("b")))
                 .isInstanceOf(NoSuchElementException.class);
-        assertThatThrownBy(() -> controller.pair(me.boxId(), new DirectoryController.PairRequest("b")))
+        assertThatThrownBy(() -> pairing(directory()).pair(me.boxId(), new PairingController.PairRequest("b")))
                 .hasMessageContaining("cette box");
-        assertThatThrownBy(() -> controller.pair(revoked.boxId(), new DirectoryController.PairRequest("b")))
+        assertThatThrownBy(() -> pairing(directory()).pair(revoked.boxId(), new PairingController.PairRequest("b")))
                 .hasMessageContaining("non active");
-        assertThatThrownBy(() -> controller.pair(silent.boxId(), new DirectoryController.PairRequest("b")))
+        assertThatThrownBy(() -> pairing(directory()).pair(silent.boxId(), new PairingController.PairRequest("b")))
                 .hasMessageContaining("sans adresse");
-        assertThatThrownBy(() -> controller.pair(partner.boxId(), new DirectoryController.PairRequest("../x")))
+        assertThatThrownBy(() -> pairing(directory()).pair(partner.boxId(), new PairingController.PairRequest("../x")))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(controller.conflict(new IllegalStateException("x")).getStatus()).isEqualTo(409);
+        assertThat(pairing(null).conflict(new IllegalStateException("x")).getStatus()).isEqualTo(409);
     }
 
     @Test
@@ -228,19 +234,18 @@ class DirectoryControllerTest {
         EnrollmentProgress progress = new EnrollmentProgress("chu-exemple", "F4KL", "https://annuaire", false);
         progress.failed(NOW, "annuaire injoignable");
         DirectoryController controller = new DirectoryController(Providers.of(BoxIdentity.class, me),
-                Providers.of(LocalDirectory.class, directory), new BoxProperties("box-a"), clock, transport,
-                new PairingService(peers, transport, clock, Duration.ofHours(1)), peers,
+                Providers.of(LocalDirectory.class, directory), new BoxProperties("box-a"), clock, transport, peers,
                 Providers.of(EnrollmentProgress.class, progress));
 
-        DirectoryController.DirectoryView view = controller.directory();
+        DirectoryViews.DirectoryView view = controller.directory();
         assertThat(view.setup().organization()).isEqualTo("chu-exemple");
         assertThat(view.setup().directoryUrl()).isEqualTo("https://annuaire");
         assertThat(view.setup().error()).isEqualTo("annuaire injoignable");
         assertThat(view.setup().attemptAt()).isEqualTo(NOW);
         assertThat(view.setup().submittedAt()).isNull();
-        assertThat(view.boxes()).extracting(DirectoryController.BoxView::displayName).as("box locales d'abord")
+        assertThat(view.boxes()).extracting(DirectoryViews.BoxView::displayName).as("box locales d'abord")
                 .containsExactly("Site A", "Site B", "Site C", "Site D", "Site E");
-        DirectoryController.BoxView e = view.boxes().getLast();
+        DirectoryViews.BoxView e = view.boxes().getLast();
         assertThat(e.organization()).isEqualTo("bourgogne-fc");
         assertThat(e.refusal()).contains("pas dans les groupes autorisés");
         assertThat(view.boxes().getFirst().organization()).isNull();
@@ -259,7 +264,7 @@ class DirectoryControllerTest {
             assertThat(c.claimant()).startsWith("bourgogne-fc (");
             assertThat(c.holder()).isEqualTo("cette organisation");
         });
-        assertThatThrownBy(() -> controller.pair(foreign, new DirectoryController.PairRequest("site-e")))
+        assertThatThrownBy(() -> pairing(directory).pair(foreign, new PairingController.PairRequest("site-e")))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("pas dans les groupes autorisés");
         assertThat(controller(false).directory().partners()).isEmpty();
     }

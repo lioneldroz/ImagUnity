@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** Erreurs de l'API de la console : le code HTTP, et la raison que la console affiche ({@link ProblemDetail}). */
-@RestControllerAdvice(assignableTypes = {TransferController.class, DirectoryController.class})
+@RestControllerAdvice(assignableTypes = {TransferController.class, DirectoryController.class, PairingController.class})
 class ApiErrors {
 
     @ExceptionHandler(NoSuchElementException.class)
