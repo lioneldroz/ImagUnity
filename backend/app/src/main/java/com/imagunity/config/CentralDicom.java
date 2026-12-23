@@ -37,8 +37,8 @@ import org.slf4j.LoggerFactory;
  *       box, désignées par leur identifiant d'annuaire et résolues en contacts appairés ;</li>
  *   <li>restitution : routes entrantes, vers un ou plusieurs PACS selon la box émettrice et le contenu, sous l'AET
  *       de la box fixé par la configuration ;</li>
- *   <li>appairage automatique des box désignées par une route sortante, une à la fois, comme depuis la console
- *       (box active, échange permis par l'annuaire et les accords).</li>
+ *   <li>appairage automatique des box désignées par une route sortante, comme depuis la console (box active, échange
+ *       permis par l'annuaire et les accords).</li>
  * </ul>
  */
 public final class CentralDicom {
@@ -284,15 +284,13 @@ public final class CentralDicom {
     }
 
     /**
-     * Appaire une box désignée par une route sortante et pas encore appairée : une à la fois (l'appairage en cours
-     * doit aboutir), et pas plus d'une demande par box toutes les {@link #RETRY}.
-     *
-     * @return la box dont l'appairage a été demandé
+     * Demande l'appairage de chaque box désignée par une route sortante et pas encore appairée, au plus une fois
+     * toutes les {@link #RETRY} pour chacune. Une box qui ne répond pas ne retarde pas les autres.
      */
-    public Optional<UUID> pairMissing() {
+    public void pairMissing() {
         Optional<DicomRouting> d = routing.get();
-        if (d.isEmpty() || pairing.busy()) {
-            return Optional.empty();
+        if (d.isEmpty()) {
+            return;
         }
         List<Peer> paired = peers.findAll();
         Set<String> names = new java.util.HashSet<>();
@@ -322,14 +320,13 @@ public final class CentralDicom {
             attempts.put(box, now);
             try {
                 pairing.join(name, address, box);
+                names.add(name);
                 LOG.info("Route vers « {} » : appairage automatique demandé (contact « {} »)",
                         entry.get().displayName(), name);
-                return Optional.of(box);
             } catch (RuntimeException e) {
                 LOG.warn("Route vers « {} » : appairage en échec ({})", entry.get().displayName(), e.getMessage());
             }
         }
-        return Optional.empty();
     }
 
     /** Nom de contact tiré du nom de la box dans l'annuaire : lettres sans accents, chiffres et tirets. */

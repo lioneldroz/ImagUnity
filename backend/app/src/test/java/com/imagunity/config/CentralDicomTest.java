@@ -157,7 +157,7 @@ class CentralDicomTest {
         CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF, pairing, "iu", clock);
         assertThat(dicom.input()).isEmpty();
         assertThat(dicom.router()).isEmpty();
-        assertThat(dicom.pairMissing()).isEmpty();
+        dicom.pairMissing();
 
         current.set(Optional.of(routing("127.0.0.1")));
         CentralInput input = dicom.input().orElseThrow();
@@ -348,36 +348,56 @@ class CentralDicomTest {
     }
 
     @Test
-    void boxesNamedByARouteArePairedOneAtATime() {
+    void everyBoxNamedByARouteIsAskedEvenWhenOthersDoNotAnswer() {
+        // Cinq box actives, toutes éteintes : chacune est demandée à son tour, puis redemandée après le délai.
+        List<UUID> off = java.util.stream.Stream.generate(UUID::randomUUID).limit(5).toList();
+        LocalDirectory local = directory();
+        local.synchronize(() -> off.stream().map(box -> entry(box, "Hôpital", true, clock.now)).toList());
+        DicomRouting routes = DicomRouting.compile("IMAGUNITY_NORD", List.of(), List.of(new DicomRouting.RouteSpec(
+                "tous", List.of(), "IU_TO_X", Map.of(), null, off.stream().map(UUID::toString).toList())), List.of());
+        PairingService pairing = new PairingService(repository, transport(connected::add), clock,
+                Duration.ofHours(1));
+        CentralDicom dicom = new CentralDicom(() -> Optional.of(routes), repository, local, SELF, pairing, "iu",
+                clock);
+
+        for (int minutes = 0; minutes < 30; minutes += 5) {
+            dicom.pairMissing();
+            clock.now = clock.now.plus(Duration.ofMinutes(5));
+        }
+
+        assertThat(connected).as("demandes par box, en 30 minutes").hasSize(15);
+        assertThat(Set.copyOf(connected)).hasSize(5);
+    }
+
+    @Test
+    void boxesNamedByARouteArePaired() {
         AtomicReference<Optional<DicomRouting>> current = new AtomicReference<>(Optional.of(routing(null)));
-        List<String> joined = new ArrayList<>();
         PairingService pairing = new PairingService(repository, transport(connected::add), clock,
                 Duration.ofMinutes(5));
         CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF, pairing, "iu", clock);
         peers.add(new Peer("hopital-sud", 7, "Sud", clock.now));
-        assertThat(dicom.pairMissing()).contains(B);
-        assertThat(connected).hasSize(1);
-        assertThat(pairing.busy()).isTrue();
-        assertThat(dicom.pairMissing()).as("un appairage à la fois").isEmpty();
+        dicom.pairMissing();
+        // C sans adresse, la future pas encore active : rien.
+        assertThat(connected).hasSize(1).first().asString().endsWith("q" + B.toString().substring(0, 8));
 
         clock.now = clock.now.plus(Duration.ofMinutes(6));
-        assertThat(pairing.busy()).isFalse();
-        // B redemandée seulement après le délai ; C sans adresse, la future pas encore active : rien.
-        assertThat(dicom.pairMissing()).isEmpty();
+        dicom.pairMissing();
+        assertThat(connected).as("B redemandée seulement après le délai").hasSize(1);
         clock.now = clock.now.plus(CentralDicom.RETRY);
-        assertThat(dicom.pairMissing()).contains(B);
-        joined.add("ok");
+        dicom.pairMissing();
+        assertThat(connected).hasSize(2);
 
         peers.add(new Peer("b", 9, "B", clock.now).boundTo(B));
         clock.now = clock.now.plus(Duration.ofHours(1));
-        assertThat(dicom.pairMissing()).as("déjà appairée").isEmpty();
+        dicom.pairMissing();
+        assertThat(connected).as("déjà appairée").hasSize(2);
 
         PairingService failing = new PairingService(repository, transport(address -> {
             throw new IllegalStateException("relais injoignable");
         }), clock, Duration.ofMinutes(5));
         peers.removeIf(p -> B.equals(p.boxId()));
-        assertThat(new CentralDicom(current::get, repository, directory(), SELF, failing, "iu", clock)
-                .pairMissing()).isEmpty();
+        new CentralDicom(current::get, repository, directory(), SELF, failing, "iu", clock).pairMissing();
+        assertThat(connected).hasSize(2);
     }
 
     /** Transport qui ne fait que noter les connexions demandées. */

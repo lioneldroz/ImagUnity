@@ -28,8 +28,8 @@ import java.util.regex.Pattern;
  *       autorisée à rien tant que la poignée de main signée ne l'a pas liée à une box active de l'annuaire, qui la
  *       nomme alors (voir {@link PeerHandshake}).</li>
  * </ol>
- * Le nom vient de l'opérateur local ou de l'annuaire, jamais du profil annoncé par le partenaire. Un seul appairage
- * peut être en cours à la fois ; il expire après le délai configuré.
+ * Le nom vient de l'opérateur local ou de l'annuaire, jamais du profil annoncé par le partenaire. Plusieurs
+ * appairages peuvent être en cours à la fois ; chacun expire après le délai configuré.
  */
 public final class PairingService {
 
@@ -99,7 +99,7 @@ public final class PairingService {
     }
 
     /** Vrai si un appairage au moins est en cours (pas encore abouti ni expiré). */
-    public synchronized boolean busy() {
+    synchronized boolean busy() {
         return pending.values().stream().anyMatch(this::current);
     }
 

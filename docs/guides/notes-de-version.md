@@ -4,6 +4,9 @@
 
 ## Version suivante (en préparation)
 
+- **Démarrage et arrêt de la box : anomalies corrigées**. À déployer : la box seule.
+  - L'appairage automatique demande toutes les box désignées par les routes. Quand deux box ne répondaient pas, les suivantes n'étaient jamais demandées.
+
 - **Filtres DICOM (priorité et routes) : anomalies corrigées**. À déployer : service d'annuaire, box et poste du responsable.
   - Un fichier fabriqué exprès, avec un très long champ, ne peut plus occuper la box pendant l'évaluation d'un filtre à plusieurs `*` (`*THORAX*PELVIS*`).
   - Un `!` ailleurs qu'en tête d'un motif est refusé à la publication : `!MR|!CT` laissait passer les scanners. Écrire `!MR|CT` pour « ni MR ni CT ».
