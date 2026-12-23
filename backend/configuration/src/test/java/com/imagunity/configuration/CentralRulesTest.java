@@ -86,7 +86,7 @@ class CentralRulesTest {
         rules.load(); // rien d'enregistré
         assertThat(rules.priority()).isEmpty();
         assertThat(rules.status().routingRules()).isEmpty();
-        assertThat(rules.snapshot().sequence()).isZero();
+        assertThat(rules.status().sequence()).isZero();
 
         SignedDocument other = document(9, CentralConfiguration.Target.of(List.of(UUID.randomUUID())), "Modality",
                 true);
@@ -96,7 +96,7 @@ class CentralRulesTest {
         assertThat(rules.synchronize(List.of(document(2, CentralConfiguration.Target.everyone(), "Modality", false),
                 document(3, CentralConfiguration.Target.of(List.of(BOX)), "Modality", true), other, forged)))
                 .isTrue();
-        CentralRules.Snapshot s = rules.snapshot();
+        CentralConfigurationStatus.View s = rules.status();
         assertThat(s.sequence()).as("la plus récente qui vise cette box").isEqualTo(3);
         assertThat(s.priority()).isTrue();
         assertThat(s.routing()).isTrue();
@@ -110,17 +110,17 @@ class CentralRulesTest {
         // Plus ancien ou identique : rien ne change.
         assertThat(rules.synchronize(List.of(document(2, CentralConfiguration.Target.everyone(), "Modality",
                 false)))).isFalse();
-        assertThat(rules.snapshot().sequence()).isEqualTo(3);
+        assertThat(rules.status().sequence()).isEqualTo(3);
 
         // Redémarrage : le document appliqué est relu et revérifié.
         CentralRules restarted = rules();
         restarted.load();
-        assertThat(restarted.snapshot().sequence()).isEqualTo(3);
-        assertThat(restarted.snapshot().routing()).isTrue();
+        assertThat(restarted.status().sequence()).isEqualTo(3);
+        assertThat(restarted.status().routing()).isTrue();
         Files.writeString(dir.resolve("configuration-centrale.json"), "illisible");
         CentralRules damaged = rules();
         damaged.load();
-        assertThat(damaged.snapshot().sequence()).as("fichier abîmé : aucune configuration").isZero();
+        assertThat(damaged.status().sequence()).as("fichier abîmé : aucune configuration").isZero();
     }
 
     @Test
@@ -134,21 +134,21 @@ class CentralRulesTest {
         clock.now.set(now.minus(Duration.ofHours(1)));
         CentralRules restarted = rules();
         restarted.load();
-        assertThat(restarted.snapshot().sequence()).isZero();
+        assertThat(restarted.status().sequence()).isZero();
         SignedDocument fourth = document(4, CentralConfiguration.Target.everyone(), "Modality", false);
         assertThat(restarted.synchronize(List.of(fourth, fifth))).as("pas de retour en arrière vers le n° 4")
                 .isFalse();
-        assertThat(restarted.snapshot().sequence()).isZero();
+        assertThat(restarted.status().sequence()).isZero();
 
         // Horloge revenue à l'heure : le document est resté sur le disque (le n° 4 vu entre-temps ne l'a pas
         // effacé), un nouveau démarrage le reprend, et le même n° 5, toujours publié, s'applique de nouveau.
         clock.now.set(now.plus(Duration.ofMinutes(1)));
         CentralRules again = rules();
         again.load();
-        assertThat(again.snapshot().sequence()).as("document gardé sur le disque").isEqualTo(5);
+        assertThat(again.status().sequence()).as("document gardé sur le disque").isEqualTo(5);
         assertThat(restarted.synchronize(List.of(fourth, fifth))).isTrue();
-        assertThat(restarted.snapshot().sequence()).isEqualTo(5);
-        assertThat(restarted.snapshot().routing()).isTrue();
+        assertThat(restarted.status().sequence()).isEqualTo(5);
+        assertThat(restarted.status().routing()).isTrue();
     }
 
     @Test
@@ -158,7 +158,7 @@ class CentralRulesTest {
         // n° 5 invalide (mot-clé inconnu), n° 4 valide : la n° 4 s'applique, le refus de la n° 5 est noté.
         assertThat(rules.synchronize(List.of(document(5, CentralConfiguration.Target.everyone(), "Modalite", false),
                 document(4, CentralConfiguration.Target.everyone(), "Modality", false)))).isTrue();
-        CentralRules.Snapshot s = rules.snapshot();
+        CentralConfigurationStatus.View s = rules.status();
         assertThat(s.sequence()).isEqualTo(4);
         assertThat(s.refused()).isEqualTo(5);
         assertThat(s.refusal()).contains("Modalite");
@@ -168,8 +168,8 @@ class CentralRulesTest {
         assertThat(rules.synchronize(List.of(document(5, CentralConfiguration.Target.everyone(), "Modalite",
                 false)))).isFalse();
         rules.failed("Annuaire injoignable");
-        assertThat(rules.snapshot().error()).isEqualTo("Annuaire injoignable");
-        assertThat(rules.snapshot().sequence()).isEqualTo(4);
+        assertThat(rules.status().error()).isEqualTo("Annuaire injoignable");
+        assertThat(rules.status().sequence()).isEqualTo(4);
     }
 
     @Test
@@ -256,7 +256,7 @@ class CentralRulesTest {
         CentralRules rules = rules();
         try {
             rules.synchronizeWith(client, boxKeys);
-            assertThat(rules.snapshot().sequence()).isEqualTo(6);
+            assertThat(rules.status().sequence()).isEqualTo(6);
             assertThat(reports).hasSize(1);
             rules.synchronizeWith(client, boxKeys);
             assertThat(reports).as("rien de neuf : pas de nouveau compte rendu").hasSize(1);
@@ -268,8 +268,8 @@ class CentralRulesTest {
             server.stop(0);
         }
         rules.synchronizeWith(client, boxKeys);
-        assertThat(rules.snapshot().error()).contains("injoignable");
-        assertThat(rules.snapshot().sequence()).isEqualTo(6);
+        assertThat(rules.status().error()).contains("injoignable");
+        assertThat(rules.status().sequence()).isEqualTo(6);
     }
 
     @Test
@@ -285,13 +285,13 @@ class CentralRulesTest {
         SignedDocument sud = document(6, CentralConfiguration.Target.groups(List.of("imagerie-sud")), "Modality",
                 false);
         assertThat(rules.synchronize(List.of(everyone, nord, sud))).isTrue();
-        assertThat(rules.snapshot().sequence()).as("la plus récente qui vise la box ou son groupe").isEqualTo(5);
+        assertThat(rules.status().sequence()).as("la plus récente qui vise la box ou son groupe").isEqualTo(5);
         assertThat(rules.status().groups()).containsExactly("imagerie-nord");
 
         // Le responsable retire la box du groupe : la n° 4 (toute l'organisation) la vise encore.
         groups.set(List.of());
         assertThat(rules.synchronize(List.of(everyone, nord, sud))).isTrue();
-        assertThat(rules.snapshot().sequence()).isEqualTo(4);
+        assertThat(rules.status().sequence()).isEqualTo(4);
         assertThat(rules.status().routingRules()).as("routage de la n° 5 abandonné").isEmpty();
 
         // Seuls des documents de groupes : hors du groupe, aucune configuration.
@@ -302,7 +302,7 @@ class CentralRulesTest {
         assertThat(onlyGroups.synchronize(List.of(nord, sud))).isTrue();
         groups.set(List.of());
         assertThat(onlyGroups.synchronize(List.of(nord, sud))).isTrue();
-        assertThat(onlyGroups.snapshot().sequence()).isZero();
+        assertThat(onlyGroups.status().sequence()).isZero();
         assertThat(onlyGroups.priority()).isEmpty();
         assertThat(onlyGroups.synchronize(List.of(nord, sud))).isFalse();
 
@@ -312,12 +312,12 @@ class CentralRulesTest {
         restarted.load();
         groups.set(List.of("imagerie-nord"));
         assertThat(restarted.synchronize(List.of(nord))).isTrue();
-        assertThat(restarted.snapshot().sequence()).isEqualTo(5);
+        assertThat(restarted.status().sequence()).isEqualTo(5);
         assertThat(restarted.synchronize(List.of(nord))).as("une seule fois").isFalse();
         SignedDocument nord7 = document(7, CentralConfiguration.Target.groups(List.of("imagerie-nord")), "Modality",
                 false);
         assertThat(restarted.synchronize(List.of(nord, nord7))).isTrue();
-        assertThat(restarted.snapshot().sequence()).isEqualTo(7);
+        assertThat(restarted.status().sequence()).isEqualTo(7);
     }
 
     @Test
@@ -332,7 +332,7 @@ class CentralRulesTest {
         SignedDocument nord = document(5, CentralConfiguration.Target.groups(List.of("imagerie-nord")), "Modality",
                 true);
         assertThat(rules.synchronize(List.of(old, recent, nord))).isTrue();
-        assertThat(rules.snapshot().sequence()).isEqualTo(5);
+        assertThat(rules.status().sequence()).isEqualTo(5);
 
         // Box retirée du groupe ; l'annuaire (compromis) cache la n° 3 pour imposer la n° 2. Après un redémarrage.
         CentralRules restarted = new CentralRules(BOX, "chu-exemple", ORG.publicKey(), file, clock,
@@ -340,7 +340,7 @@ class CentralRulesTest {
         restarted.load();
         groups.set(List.of());
         assertThat(restarted.synchronize(List.of(old, nord))).isTrue();
-        assertThat(restarted.snapshot().sequence()).as("la plus récente déjà vue qui vise la box").isEqualTo(3);
+        assertThat(restarted.status().sequence()).as("la plus récente déjà vue qui vise la box").isEqualTo(3);
     }
 
     @Test
@@ -360,7 +360,7 @@ class CentralRulesTest {
                 "{\"floor\":0,\"seen\":[\"illisible\"]}");
         CentralRules reloaded = rules();
         reloaded.load();
-        assertThat(reloaded.snapshot().sequence()).isZero();
+        assertThat(reloaded.status().sequence()).isZero();
     }
 
     private SignedDocument dicomDocument(long sequence, String keyword) {
@@ -417,9 +417,9 @@ class CentralRulesTest {
 
         // Filtre au mot-clé inconnu : refusé, la version en vigueur reste.
         assertThat(rules.synchronize(List.of(dicomDocument(2, "Modalite")))).isFalse();
-        assertThat(rules.snapshot().refused()).isEqualTo(2);
-        assertThat(rules.snapshot().refusal()).contains("Modalite");
-        assertThat(rules.snapshot().sequence()).isEqualTo(1);
+        assertThat(rules.status().refused()).isEqualTo(2);
+        assertThat(rules.status().refusal()).contains("Modalite");
+        assertThat(rules.status().sequence()).isEqualTo(1);
 
         CentralRules reloaded = rules();
         reloaded.load();
@@ -439,17 +439,17 @@ class CentralRulesTest {
         // Entrée réémise annoncée par la preuve de fraîcheur, mais pas encore reçue.
         groups.set(null);
         assertThat(rules.synchronize(List.of(nord))).isFalse();
-        assertThat(rules.snapshot().sequence()).as("entrée indisponible : configuration gardée").isEqualTo(5);
+        assertThat(rules.status().sequence()).as("entrée indisponible : configuration gardée").isEqualTo(5);
         assertThat(rules.status().groups()).isEmpty();
 
         groups.set(List.of("imagerie-nord"));
         assertThat(rules.synchronize(List.of(nord))).isFalse();
-        assertThat(rules.snapshot().sequence()).isEqualTo(5);
+        assertThat(rules.status().sequence()).isEqualTo(5);
 
         // Entrée reçue, sans le groupe : la box en est vraiment retirée.
         groups.set(List.of());
         assertThat(rules.synchronize(List.of(nord))).isTrue();
-        assertThat(rules.snapshot().sequence()).isZero();
+        assertThat(rules.status().sequence()).isZero();
     }
 
     @Test
@@ -533,12 +533,12 @@ class CentralRulesTest {
         rules.synchronize(List.of(everyone, nord));
         groups.set(List.of());
         rules.synchronize(List.of(everyone, nord));
-        assertThat(rules.snapshot().sequence()).as("repli").isEqualTo(4);
+        assertThat(rules.status().sequence()).as("repli").isEqualTo(4);
         groups.set(List.of("imagerie-nord"));
         assertThat(rules.synchronize(List.of(everyone))).as("même cachée par l'annuaire").isTrue();
-        assertThat(rules.snapshot().sequence()).isEqualTo(5);
+        assertThat(rules.status().sequence()).isEqualTo(5);
         assertThat(rules.synchronize(List.of(everyone, nord))).as("pas de retour à la n° 4").isFalse();
-        assertThat(rules.snapshot().sequence()).isEqualTo(5);
+        assertThat(rules.status().sequence()).isEqualTo(5);
     }
 
     @Test
@@ -552,13 +552,13 @@ class CentralRulesTest {
         rules.synchronize(List.of(nord));
         groups.set(List.of());
         rules.synchronize(List.of(nord));
-        assertThat(rules.snapshot().sequence()).isZero();
+        assertThat(rules.status().sequence()).isZero();
         // L'annuaire (compromis) ressort une n° 2 jamais montrée à cette box : deux lectures n'y changent rien.
         assertThat(rules.synchronize(List.of(old, nord))).isFalse();
         assertThat(rules.synchronize(List.of(old, nord))).isFalse();
-        assertThat(rules.snapshot().sequence()).isZero();
+        assertThat(rules.status().sequence()).isZero();
         assertThat(rules.synchronize(List.of(old, nord, document(6, CentralConfiguration.Target.everyone(),
                 "Modality", false)))).isTrue();
-        assertThat(rules.snapshot().sequence()).isEqualTo(6);
+        assertThat(rules.status().sequence()).isEqualTo(6);
     }
 }

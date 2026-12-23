@@ -9,7 +9,17 @@ public interface CentralConfigurationStatus {
 
     /**
      * @param sequence     version appliquée, ou 0 (aucune)
+     * @param issuedAt     date d'émission de la version appliquée
+     * @param author       auteur déclaré
+     * @param comment      motif déclaré
+     * @param appliedAt    date d'application
+     * @param priority     vrai si la version fixe les règles de priorité
+     * @param routing      vrai si elle contient l'ancien bloc de routage, ignoré
      * @param routingRules ancien bloc de routage (noms et partenaires), signalé mais plus appliqué
+     * @param refused      version refusée plus récente que celle appliquée, ou 0
+     * @param refusal      raison du refus
+     * @param checkedAt    dernière lecture des documents publiés
+     * @param error        dernière erreur de lecture (annuaire injoignable…)
      * @param groups       groupes de la box, d'après son entrée d'annuaire
      * @param devices      nœuds et routes DICOM centraux (appareils avec ce que la box en constate, routes),
      *                     ou {@code null} si le document n'en porte pas

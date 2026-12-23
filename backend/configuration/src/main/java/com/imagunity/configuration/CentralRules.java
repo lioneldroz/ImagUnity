@@ -82,26 +82,6 @@ public final class CentralRules implements CentralConfigurationStatus {
     record Applied(CentralConfiguration configuration, PriorityRules priority, DicomRouting dicom, Instant appliedAt) {
     }
 
-    /**
-     * État pour la console et le compte rendu.
-     *
-     * @param sequence  version appliquée, ou 0 (aucune)
-     * @param issuedAt  date d'émission de la version appliquée
-     * @param author    auteur déclaré
-     * @param comment   motif déclaré
-     * @param appliedAt date d'application
-     * @param priority  vrai si la version fixe les règles de priorité
-     * @param routing   vrai si elle contient l'ancien bloc de routage, ignoré
-     * @param refused   version refusée plus récente que celle appliquée, ou 0
-     * @param refusal   raison du refus
-     * @param checkedAt dernière lecture des documents publiés
-     * @param error     dernière erreur de lecture (annuaire injoignable…)
-     */
-    public record Snapshot(long sequence, Instant issuedAt, String author, String comment, Instant appliedAt,
-                           boolean priority, boolean routing, long refused, String refusal, Instant checkedAt,
-                           String error) {
-    }
-
     private final UUID boxId;
     private final String organization;
     private final HybridPublicKey organizationKey;
@@ -364,25 +344,20 @@ public final class CentralRules implements CentralConfigurationStatus {
         return a == null ? Optional.empty() : Optional.ofNullable(a.dicom());
     }
 
-    public Snapshot snapshot() {
-        Applied a = applied;
-        CentralConfiguration c = a == null ? null : a.configuration();
-        return new Snapshot(c == null ? 0 : c.sequence(), c == null ? null : c.issuedAt(),
-                c == null ? null : c.author(), c == null ? null : c.comment(), a == null ? null : a.appliedAt(),
-                a != null && a.priority() != null, c != null && c.routing() != null, refused, refusal,
-                checkedAt, error);
-    }
-
     @Override
     public View status() {
-        Snapshot s = snapshot();
         Applied a = applied;
-        CentralConfiguration.Routing former = a == null ? null : a.configuration().routing();
-        List<String> routingRules = former == null ? List.of() : former.rules().stream().map(r -> r.name() + " → "
-                + String.join(", ", r.to())).toList();
-        return new View(s.sequence(), s.issuedAt(), s.author(), s.comment(), s.appliedAt(), s.priority(),
-                s.routing(), routingRules, s.refused(), s.refusal(), s.checkedAt(), s.error(),
-                groups.get().orElse(List.of()), dicom().map(d -> devices(d, checksByNode())).orElse(null));
+        List<String> boxGroups = groups.get().orElse(List.of());
+        if (a == null) {
+            return new View(0, null, null, null, null, false, false, List.of(), refused, refusal, checkedAt, error,
+                    boxGroups, null);
+        }
+        CentralConfiguration c = a.configuration();
+        List<String> formerRouting = c.routing() == null ? List.of() : c.routing().rules().stream()
+                .map(r -> r.name() + " → " + String.join(", ", r.to())).toList();
+        return new View(c.sequence(), c.issuedAt(), c.author(), c.comment(), a.appliedAt(), a.priority() != null,
+                c.routing() != null, formerRouting, refused, refusal, checkedAt, error, boxGroups,
+                a.dicom() == null ? null : devices(a.dicom(), checksByNode()));
     }
 
     private java.util.Map<String, NodeCheck> checksByNode() {
@@ -446,16 +421,17 @@ public final class CentralRules implements CentralConfigurationStatus {
      * Compte rendu à envoyer à l'annuaire : à chaque changement d'état, et au moins une fois par heure ; vide sinon.
      */
     public synchronized Optional<SignedDocument> reportIfDue(HybridKeyPair boxKeys) {
-        Snapshot s = snapshot();
+        View status = status();
         List<NodeCheck> checks = nodeChecks.get();
         String answer = answered;
-        String state = state(s, checks, answer);
+        String state = state(status, checks, answer);
         Instant now = clock.instant();
         if (state.equals(reportedState) && reportedAt != null && now.isBefore(reportedAt.plus(REPORT_EVERY))) {
             return Optional.empty();
         }
         preparedState = state;
-        return Optional.of(ConfigurationReport.of(boxId, s.sequence(), s.appliedAt(), s.refused(), s.refusal(), now)
+        return Optional.of(ConfigurationReport.of(boxId, status.sequence(), status.appliedAt(), status.refused(),
+                status.refusal(), now)
                 .withNodes(checks).withAnswered(answer).sign(boxKeys));
     }
 
@@ -469,8 +445,8 @@ public final class CentralRules implements CentralConfigurationStatus {
         this.nodeChecks = checks;
     }
 
-    private static String state(Snapshot s, List<NodeCheck> checks, String answer) {
-        StringBuilder state = new StringBuilder(s.sequence() + "/" + s.refused() + "/" + answer);
+    private static String state(View status, List<NodeCheck> checks, String answer) {
+        StringBuilder state = new StringBuilder(status.sequence() + "/" + status.refused() + "/" + answer);
         checks.forEach(c -> state.append('|').append(c.state()));
         return state.toString();
     }
