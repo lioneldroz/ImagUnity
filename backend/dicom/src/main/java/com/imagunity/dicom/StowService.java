@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.net.Status;
 import org.dcm4che3.util.TagUtils;
@@ -64,14 +63,15 @@ public final class StowService {
      */
     public Response store(String source, String calledAet, String studyUid, String contentType, InputStream body)
             throws IOException {
-        if (contentType == null || !mediaType(contentType).equals("multipart/related")) {
+        ContentType requestType = new ContentType(contentType);
+        if (!requestType.is("multipart/related")) {
             return error(415, "Type de contenu attendu : multipart/related; type=\"application/dicom\"");
         }
-        String type = MultipartRelatedReader.parameter(contentType, "type");
+        String type = requestType.parameter("type");
         if (type != null && !type.equalsIgnoreCase(DICOM)) {
             return error(415, "Seules les instances DICOM Part 10 (application/dicom) sont acceptées, pas " + type);
         }
-        String boundary = MultipartRelatedReader.parameter(contentType, "boundary");
+        String boundary = requestType.parameter("boundary");
         if (boundary == null || boundary.isEmpty()) {
             return error(400, "Délimiteur multipart (boundary) absent");
         }
@@ -106,7 +106,7 @@ public final class StowService {
         try {
             while (reader.next()) {
                 String partType = reader.headers().get("content-type");
-                if (partType != null && !mediaType(partType).equals(DICOM)) {
+                if (partType != null && !new ContentType(partType).is(DICOM)) {
                     failed.add(failed(null, null, Status.CannotUnderstand));
                     continue;
                 }
@@ -145,12 +145,6 @@ public final class StowService {
             return someFailed ? 202 : 200;
         }
         return outOfResources ? 503 : 409;
-    }
-
-    /** Type sans ses paramètres, en minuscules : {@code application/dicom; x=y} → {@code application/dicom}. */
-    private static String mediaType(String contentType) {
-        int semicolon = contentType.indexOf(';');
-        return (semicolon < 0 ? contentType : contentType.substring(0, semicolon)).strip().toLowerCase(Locale.ROOT);
     }
 
     /** Corps DICOM JSON : séquence des instances refusées, puis celle des instances acceptées, si non vides. */

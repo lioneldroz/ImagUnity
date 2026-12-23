@@ -130,26 +130,4 @@ class MultipartRelatedReaderTest {
         assertThat(part.read()).isEqualTo(-1);
         assertThat(part.read(new byte[1], 0, 0)).isZero();
     }
-
-    @Test
-    void contentTypeParameters() {
-        String type = "multipart/related; type=\"application/dicom\"; boundary=abc";
-        assertThat(MultipartRelatedReader.parameter(type, "TYPE")).isEqualTo("application/dicom");
-        assertThat(MultipartRelatedReader.parameter(type, "boundary")).isEqualTo("abc");
-        assertThat(MultipartRelatedReader.parameter(type, "start")).isNull();
-        assertThat(MultipartRelatedReader.parameter(null, "boundary")).isNull();
-        assertThat(MultipartRelatedReader.parameter("a; b=\"", "b")).isEqualTo("\"");
-    }
-
-    @Test
-    void quotedParameterValuesAreNotSplit() {
-        // Un paramètre entre guillemets peut contenir « ; » et « = » : il ne doit pas passer pour type ou boundary.
-        String type = "multipart/related; start-info=\"x;type=text/plain;boundary=faux\"; "
-                + "type=\"application/dicom\"; boundary=\"vrai\"";
-        assertThat(MultipartRelatedReader.parameter(type, "type")).isEqualTo("application/dicom");
-        assertThat(MultipartRelatedReader.parameter(type, "boundary")).isEqualTo("vrai");
-        assertThat(MultipartRelatedReader.parameter(type, "start-info")).isEqualTo("x;type=text/plain;boundary=faux");
-        assertThat(MultipartRelatedReader.parameter("multipart/related; start=\"a\\\"b\"", "start"))
-                .as("guillemet échappé").isEqualTo("a\"b");
-    }
 }

@@ -4,10 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -263,61 +261,5 @@ final class MultipartRelatedReader {
         } else {
             lim += n;
         }
-    }
-
-    /**
-     * Paramètre d'un type de contenu, par exemple {@code boundary} ; guillemets retirés. Les valeurs entre guillemets
-     * peuvent contenir {@code ;} et {@code =} (RFC 9110, {@code quoted-string}) : elles ne sont pas découpées.
-     */
-    static String parameter(String contentType, String name) {
-        if (contentType == null) {
-            return null;
-        }
-        for (String part : splitOutsideQuotes(contentType)) {
-            int eq = part.indexOf('=');
-            if (eq > 0 && part.substring(0, eq).strip().equalsIgnoreCase(name)) {
-                return unquote(part.substring(eq + 1).strip());
-            }
-        }
-        return null;
-    }
-
-    /** Découpe sur {@code ;} hors des chaînes entre guillemets, où {@code \} échappe le caractère suivant. */
-    private static List<String> splitOutsideQuotes(String value) {
-        List<String> parts = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-        boolean quoted = false;
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (quoted && c == '\\' && i + 1 < value.length()) {
-                current.append(c).append(value.charAt(++i));
-            } else if (c == ';' && !quoted) {
-                parts.add(current.toString());
-                current.setLength(0);
-            } else {
-                if (c == '"') {
-                    quoted = !quoted;
-                }
-                current.append(c);
-            }
-        }
-        parts.add(current.toString());
-        return parts;
-    }
-
-    /** Valeur sans ses guillemets ni ses échappements ; telle quelle si elle n'est pas entre guillemets. */
-    private static String unquote(String value) {
-        if (value.length() < 2 || !value.startsWith("\"") || !value.endsWith("\"")) {
-            return value;
-        }
-        StringBuilder unquoted = new StringBuilder();
-        for (int i = 1; i < value.length() - 1; i++) {
-            char c = value.charAt(i);
-            if (c == '\\' && i + 1 < value.length() - 1) {
-                c = value.charAt(++i);
-            }
-            unquoted.append(c);
-        }
-        return unquoted.toString();
     }
 }
