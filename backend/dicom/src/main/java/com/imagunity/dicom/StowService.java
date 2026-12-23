@@ -4,11 +4,7 @@ import com.imagunity.domain.exam.DicomUids;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.System.Logger.Level;
-import java.util.ArrayList;
-import java.util.List;
-import org.dcm4che3.data.Tag;
 import org.dcm4che3.net.Status;
-import org.dcm4che3.util.TagUtils;
 
 /**
  * Réception STOW-RS (DICOMweb, PS3.18 § 10.5) : dépôt d'instances par HTTP, en plus du C-STORE.
@@ -23,19 +19,11 @@ import org.dcm4che3.util.TagUtils;
  * si rien n'est accepté et qu'une instance au moins manquait de ressources (disque plein). Une destination inconnue est
  * refusée d'emblée (404), sans lire les instances ; une entrée que la configuration centrale ne décrit pas encore aussi
  * (503, à réessayer).
- *
- * <p>Le DICOM JSON est écrit directement : il ne contient que des UID déjà validés et des nombres.
  */
 public final class StowService {
 
     private static final System.Logger LOG = System.getLogger(StowService.class.getName());
     static final String DICOM = "application/dicom";
-
-    private static final String FAILED_SOP_SEQUENCE = TagUtils.toHexString(Tag.FailedSOPSequence);
-    private static final String REFERENCED_SOP_SEQUENCE = TagUtils.toHexString(Tag.ReferencedSOPSequence);
-    private static final String REFERENCED_SOP_CLASS_UID = TagUtils.toHexString(Tag.ReferencedSOPClassUID);
-    private static final String REFERENCED_SOP_INSTANCE_UID = TagUtils.toHexString(Tag.ReferencedSOPInstanceUID);
-    private static final String FAILURE_REASON = TagUtils.toHexString(Tag.FailureReason);
 
     private final DicomStoreScp scp;
 
@@ -64,6 +52,62 @@ public final class StowService {
     public Response store(String source, String calledAet, String studyUid, String contentType, InputStream body)
             throws IOException {
         ContentType requestType = new ContentType(contentType);
+        String boundary = requestType.parameter("boundary");
+        Response refusal = refusal(requestType, boundary, source, calledAet, studyUid);
+        if (refusal != null) {
+            return refusal;
+        }
+        MultipartRelatedReader reader;
+        try {
+            reader = new MultipartRelatedReader(body, boundary);
+        } catch (IllegalArgumentException e) {
+            return error(400, e.getMessage());
+        }
+        StowResult result = new StowResult();
+        try {
+            while (reader.next()) {
+                storePart(source, calledAet, studyUid, reader, result);
+            }
+        } catch (IOException e) {
+            LOG.log(Level.WARNING, "Requête STOW-RS de {0} interrompue : {1}", LogText.printable(source),
+                    e.getMessage());
+            if (result.isEmpty()) {
+                return error(400, "Corps multipart illisible : " + e.getMessage());
+            }
+            if (!reader.insidePart()) {
+                // Coupée entre deux parties : la suivante est perdue. Au milieu d'une partie, celle-ci est déjà
+                // refusée.
+                result.refused(null, null, Status.ProcessingFailure);
+            }
+        }
+        if (result.isEmpty()) {
+            return error(400, "Aucune instance dans la requête");
+        }
+        LOG.log(Level.INFO, "STOW-RS de {0} vers {1} : {2} instance(s) acceptée(s), {3} refusée(s)",
+                LogText.printable(source), LogText.printable(calledAet), result.acceptedCount(),
+                result.refusedCount());
+        return new Response(result.httpStatus(), "application/dicom+json", result.json());
+    }
+
+    /** Range l'instance de la partie en cours ; son sort est ajouté au résultat. */
+    private void storePart(String source, String calledAet, String studyUid, MultipartRelatedReader reader,
+                           StowResult result) {
+        String partType = reader.headers().get("content-type");
+        if (partType != null && !new ContentType(partType).is(DICOM)) {
+            result.refused(null, null, Status.CannotUnderstand);
+            return;
+        }
+        try {
+            AcceptedInstance accepted = scp.storePart10(source, calledAet, reader.body(), studyUid);
+            result.accepted(accepted.sopClassUid(), accepted.sopInstanceUid());
+        } catch (RefusedInstanceException e) {
+            result.refused(e.sopClassUid(), e.sopInstanceUid(), e.getStatus());
+        }
+    }
+
+    /** Refus de la requête entière, avant d'en lire le corps ; {@code null} si elle peut être traitée. */
+    private Response refusal(ContentType requestType, String boundary, String source, String calledAet,
+                             String studyUid) {
         if (!requestType.is("multipart/related")) {
             return error(415, "Type de contenu attendu : multipart/related; type=\"application/dicom\"");
         }
@@ -71,7 +115,6 @@ public final class StowService {
         if (type != null && !type.equalsIgnoreCase(DICOM)) {
             return error(415, "Seules les instances DICOM Part 10 (application/dicom) sont acceptées, pas " + type);
         }
-        String boundary = requestType.parameter("boundary");
         if (boundary == null || boundary.isEmpty()) {
             return error(400, "Délimiteur multipart (boundary) absent");
         }
@@ -94,98 +137,7 @@ public final class StowService {
                     LogText.printable(source), LogText.printable(calledAet));
             return error(404, "Destination DICOM inconnue : " + LogText.printable(calledAet));
         }
-        MultipartRelatedReader reader;
-        try {
-            reader = new MultipartRelatedReader(body, boundary);
-        } catch (IllegalArgumentException e) {
-            return error(400, e.getMessage());
-        }
-        List<String> referenced = new ArrayList<>();
-        List<String> failed = new ArrayList<>();
-        boolean outOfResources = false;
-        try {
-            while (reader.next()) {
-                String partType = reader.headers().get("content-type");
-                if (partType != null && !new ContentType(partType).is(DICOM)) {
-                    failed.add(failed(null, null, Status.CannotUnderstand));
-                    continue;
-                }
-                try {
-                    AcceptedInstance accepted = scp.storePart10(source, calledAet, reader.body(), studyUid);
-                    referenced.add(referenced(accepted.sopClassUid(), accepted.sopInstanceUid()));
-                } catch (RefusedInstanceException e) {
-                    failed.add(failed(e.sopClassUid(), e.sopInstanceUid(), e.getStatus()));
-                    outOfResources |= e.getStatus() == Status.OutOfResources;
-                }
-            }
-        } catch (IOException e) {
-            LOG.log(Level.WARNING, "Requête STOW-RS de {0} interrompue : {1}", LogText.printable(source),
-                    e.getMessage());
-            if (referenced.isEmpty() && failed.isEmpty()) {
-                return error(400, "Corps multipart illisible : " + e.getMessage());
-            }
-            if (!reader.insidePart()) {
-                // Coupée entre deux parties : la suivante est perdue. Au milieu d'une partie, celle-ci est déjà
-                // refusée.
-                failed.add(failed(null, null, Status.ProcessingFailure));
-            }
-        }
-        if (referenced.isEmpty() && failed.isEmpty()) {
-            return error(400, "Aucune instance dans la requête");
-        }
-        LOG.log(Level.INFO, "STOW-RS de {0} vers {1} : {2} instance(s) acceptée(s), {3} refusée(s)",
-                LogText.printable(source), LogText.printable(calledAet), referenced.size(), failed.size());
-        return new Response(status(!referenced.isEmpty(), !failed.isEmpty(), outOfResources), "application/dicom+json",
-                responseBody(referenced, failed));
-    }
-
-    /** Code HTTP selon le sort des instances ; {@code outOfResources} : l'une au moins est à réessayer. */
-    private static int status(boolean someAccepted, boolean someFailed, boolean outOfResources) {
-        if (someAccepted) {
-            return someFailed ? 202 : 200;
-        }
-        return outOfResources ? 503 : 409;
-    }
-
-    /** Corps DICOM JSON : séquence des instances refusées, puis celle des instances acceptées, si non vides. */
-    private static String responseBody(List<String> referenced, List<String> failed) {
-        List<String> sequences = new ArrayList<>();
-        if (!failed.isEmpty()) {
-            sequences.add(element(FAILED_SOP_SEQUENCE, "SQ", String.join(",", failed)));
-        }
-        if (!referenced.isEmpty()) {
-            sequences.add(element(REFERENCED_SOP_SEQUENCE, "SQ", String.join(",", referenced)));
-        }
-        return "{" + String.join(",", sequences) + "}";
-    }
-
-    /** Instance acceptée : classe et instance SOP. */
-    private static String referenced(String sopClassUid, String sopInstanceUid) {
-        return item(sopClassUid, sopInstanceUid, null);
-    }
-
-    /** Instance refusée : classe et instance SOP si elles ont pu être lues, et la cause. */
-    private static String failed(String sopClassUid, String sopInstanceUid, int failureReason) {
-        return item(sopClassUid, sopInstanceUid, failureReason);
-    }
-
-    private static String item(String sopClassUid, String sopInstanceUid, Integer failureReason) {
-        List<String> fields = new ArrayList<>();
-        if (sopClassUid != null) {
-            fields.add(element(REFERENCED_SOP_CLASS_UID, "UI", "\"" + sopClassUid + "\""));
-        }
-        if (sopInstanceUid != null) {
-            fields.add(element(REFERENCED_SOP_INSTANCE_UID, "UI", "\"" + sopInstanceUid + "\""));
-        }
-        if (failureReason != null) {
-            fields.add(element(FAILURE_REASON, "US", failureReason.toString()));
-        }
-        return "{" + String.join(",", fields) + "}";
-    }
-
-    /** Élément DICOM JSON : {@code "ggggeeee":{"vr":"VR","Value":[valeurs]}}. */
-    private static String element(String tag, String vr, String values) {
-        return "\"" + tag + "\":{\"vr\":\"" + vr + "\",\"Value\":[" + values + "]}";
+        return null;
     }
 
     private static Response error(int status, String message) {
