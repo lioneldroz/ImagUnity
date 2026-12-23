@@ -30,7 +30,7 @@ class DirectorySyncTest {
         // propagée, sinon le planificateur annulerait toutes les lectures suivantes.
         // Erreur imprévue aussi dans l'envoi de la demande d'enrôlement (box sans annuaire local).
         AutomaticEnrollment broken = new AutomaticEnrollment(null, client, null, null, "Box", null, Clock.systemUTC());
-        assertThatCode(() -> new DirectorySync(null, client, null, Runnable::run, rules, null, broken, null, null).run()).doesNotThrowAnyException();
-        assertThatCode(() -> new DirectorySync(null, client, null, Runnable::run, null, null, null, null, null).run()).doesNotThrowAnyException();
+        assertThatCode(() -> new DirectorySync(null, client, null, Runnable::run, rules, null, broken, null, null, null).run()).doesNotThrowAnyException();
+        assertThatCode(() -> new DirectorySync(null, client, null, Runnable::run, null, null, null, null, null, null).run()).doesNotThrowAnyException();
     }
 }

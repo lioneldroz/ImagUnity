@@ -4,6 +4,7 @@ import com.imagunity.api.box.BoxProperties;
 import com.imagunity.api.directory.EnrollmentProgress;
 import com.imagunity.configuration.CentralRules;
 import com.imagunity.configuration.ReloadablePriority;
+import com.imagunity.dicom.DicomEcho;
 import com.imagunity.dicom.input.DicomStoreScp;
 import com.imagunity.dicom.restore.DicomRestorer;
 import com.imagunity.directory.BoxEntry;
@@ -183,22 +184,33 @@ class DirectoryConfiguration {
         return rules;
     }
 
+    /** État des appareils DICOM du site, joint au compte rendu à l'annuaire. */
+    @Bean
+    DeviceChecks deviceChecks(CentralRules rules, Clock clock) {
+        DeviceChecks devices = new DeviceChecks(rules::dicom, clock, DicomEcho::echo);
+        rules.nodeChecks(devices::checks);
+        return devices;
+    }
+
+    /** Appairage automatique des box désignées par les routes de la configuration centralisée. */
+    @Bean
+    AutomaticPairing automaticPairing(CentralRules rules, PeerRepository peers, LocalDirectory directory,
+                                      BoxIdentity identity, PairingService pairing, TransportPort transport,
+                                      Clock clock) {
+        return new AutomaticPairing(rules::dicom, peers, directory, identity.boxId(), pairing,
+                transport.addressKind(), clock);
+    }
+
     /**
-     * Nœuds et routes DICOM de la configuration centralisée : entrée DICOM, choix des PACS de restitution, appairage
-     * automatique des box désignées. Sans bloc DICOM dans la configuration appliquée, ni entrée ni restitution.
+     * Nœuds et routes DICOM de la configuration centralisée : entrée DICOM et choix des PACS de restitution. Sans bloc
+     * DICOM dans la configuration appliquée, ni entrée ni restitution.
      */
     @Bean
-    CentralDicom centralDicom(CentralRules rules,
-                              PeerRepository peers, LocalDirectory directory,
-                              BoxIdentity identity, PairingService pairing,
-                              TransportPort transport, Clock clock,
-                              ObjectProvider<DicomStoreScp> scp,
-                              ObjectProvider<StudyRestorer>
-                                      restorer) {
-        CentralDicom dicom = new CentralDicom(rules::dicom, peers, directory, identity.boxId(), pairing,
-                transport.addressKind(), clock);
+    CentralDicom centralDicom(CentralRules rules, PeerRepository peers, LocalDirectory directory,
+                              DeviceChecks devices, ObjectProvider<DicomStoreScp> scp,
+                              ObjectProvider<StudyRestorer> restorer) {
+        CentralDicom dicom = new CentralDicom(rules::dicom, peers, directory, devices);
         scp.ifAvailable(s -> s.central(dicom::input));
-        rules.nodeChecks(dicom::checks);
         if (restorer.getIfAvailable() instanceof DicomRestorer r) {
             r.router(dicom::router);
         }
@@ -233,11 +245,11 @@ class DirectoryConfiguration {
     SmartLifecycle directoryLifecycle(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
                                       DirectoryProperties properties, ExecutorService orchestrationExecutor,
                                       CentralRules rules, BoxIdentity identity, AutomaticEnrollment enrollment,
-                                      CentralDicom dicom,
+                                      DeviceChecks devices, AutomaticPairing pairing,
                                       KeyFiles.OrganizationPublicKey key, Clock clock) {
         TestRequests tests = new TestRequests(identity.boxId(), key.organization(), key.key(), clock);
         DirectorySync sync = new DirectorySync(directory, client, handshake, orchestrationExecutor, rules,
-                identity.keys(), enrollment, dicom, tests);
+                identity.keys(), enrollment, devices, pairing, tests);
         return new DirectoryPolling(sync, handshake, client, identity.boxId(), properties.syncInterval());
     }
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.configuration.CentralRules;
+import com.imagunity.dicom.DicomEcho;
 import com.imagunity.dicom.input.CentralInput;
 import com.imagunity.dicom.input.RouteRefusedException;
 import com.imagunity.dicom.restore.DicomValidationException;
@@ -26,7 +27,6 @@ import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.orchestration.BoxIdentity;
 import com.imagunity.orchestration.PairingService;
 import com.imagunity.rules.DicomRouting;
-import com.imagunity.transport.DisabledTransport;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportPort;
@@ -169,11 +169,10 @@ class CentralDicomTest {
     @Test
     void sourcesRoutesAndPacsComeFromTheCentralConfiguration() throws Exception {
         AtomicReference<Optional<DicomRouting>> current = new AtomicReference<>(Optional.empty());
-        PairingService pairing = new PairingService(repository, new DisabledTransport(), clock, Duration.ofMinutes(5));
-        CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF, pairing, "iu", clock);
+        CentralDicom dicom = new CentralDicom(current::get, repository, directory(),
+                new DeviceChecks(current::get, clock, DicomEcho::echo));
         assertThat(dicom.input()).isEmpty();
         assertThat(dicom.router()).isEmpty();
-        dicom.pairMissing();
 
         current.set(Optional.of(routing("127.0.0.1")));
         CentralInput input = dicom.input().orElseThrow();
@@ -227,29 +226,27 @@ class CentralDicomTest {
         AtomicReference<Optional<DicomRouting>> current = new AtomicReference<>(Optional.empty());
         List<String> echoes = new ArrayList<>();
         Set<String> failing = new HashSet<>(Set.of("PACS_IRM"));
-        CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF,
-                new PairingService(repository, new DisabledTransport(), clock, Duration.ofMinutes(5)), "iu",
-                clock, (host, port, called, calling) -> {
+        DeviceChecks devices = new DeviceChecks(current::get, clock, (host, port, called, calling) -> {
                     echoes.add(called + "@" + host + ":" + port + " par " + calling);
                     return failing.contains(called) ? Optional.of("connexion refusée") : Optional.empty();
                 });
-        assertThat(dicom.checkDestinations()).isZero();
-        assertThat(dicom.checks()).isEmpty();
+        assertThat(devices.checkDestinations(false)).isZero();
+        assertThat(devices.checks()).isEmpty();
 
         current.set(Optional.of(routing("127.0.0.1")));
-        assertThat(dicom.checkDestinations()).as("deux destinations").isEqualTo(2);
+        assertThat(devices.checkDestinations(false)).as("deux destinations").isEqualTo(2);
         assertThat(echoes).containsExactlyInAnyOrder("PACS_NORD@10.2.0.15:104 par IMAGUNITY_NORD",
                 "PACS_IRM@10.2.0.16:11112 par IMAGUNITY_NORD");
-        assertThat(dicom.checkDestinations()).as("déjà essayées").isZero();
+        assertThat(devices.checkDestinations(false)).as("déjà essayées").isZero();
         echoes.clear();
-        assertThat(dicom.checkDestinations(true)).as("demande d'essai : toutes, tout de suite").isEqualTo(2);
+        assertThat(devices.checkDestinations(true)).as("demande d'essai : toutes, tout de suite").isEqualTo(2);
         assertThat(echoes).hasSize(2);
-        CentralInput input = dicom.input().orElseThrow();
+        CentralInput input = new CentralDicom(current::get, repository, directory(), devices).input().orElseThrow();
         input.callingAllowed("CT_URG", InetAddress.getLoopbackAddress());
         input.callingAllowed("PACS_NORD", InetAddress.getByName("10.9.9.9"));
 
         Map<String, NodeCheck> checks = new HashMap<>();
-        dicom.checks().forEach(c -> checks.put(c.node(), c));
+        devices.checks().forEach(c -> checks.put(c.node(), c));
         assertThat(checks.get("pacs-nord").echoOk()).isTrue();
         assertThat(checks.get("pacs-nord").refusedFrom()).isEqualTo("10.9.9.9");
         assertThat(checks.get("pacs-nord").receivedAt()).isNull();
@@ -265,8 +262,8 @@ class CentralDicomTest {
         Instant success = checks.get("pacs-nord").echoOkAt();
         failing.add("PACS_NORD");
         clock.now = clock.now.plusSeconds(60);
-        dicom.checkDestinations(true);
-        NodeCheck down = dicom.checks().stream().filter(c -> c.node().equals("pacs-nord"))
+        devices.checkDestinations(true);
+        NodeCheck down = devices.checks().stream().filter(c -> c.node().equals("pacs-nord"))
                 .findFirst().orElseThrow();
         assertThat(down.echoError()).isEqualTo("connexion refusée");
         assertThat(down.echoAt()).isEqualTo(clock.now);
@@ -275,14 +272,14 @@ class CentralDicomTest {
         assertThat(new NodeCheck("x", clock.now, null, null, null, null).echoOkAt())
                 .as("compte rendu d'une box antérieure : succès = dernier essai").isEqualTo(clock.now);
 
-        clock.now = clock.now.plus(CentralDicom.ECHO_EVERY);
+        clock.now = clock.now.plus(DeviceChecks.ECHO_EVERY);
         echoes.clear();
-        assertThat(dicom.checkDestinations()).as("de nouveau après l'intervalle").isEqualTo(2);
+        assertThat(devices.checkDestinations(false)).as("de nouveau après l'intervalle").isEqualTo(2);
         current.set(Optional.of(DicomRouting.compile("IMAGUNITY_NORD", List.of(new DicomRouting.Node("pacs-irm",
                 "PACS_IRM2", "10.2.0.16", 11112, false, true)), List.of(), List.of())));
         echoes.clear();
-        assertThat(dicom.checkDestinations()).as("destination modifiée : essayée tout de suite").isEqualTo(1);
-        assertThat(dicom.checks()).singleElement().satisfies(c -> {
+        assertThat(devices.checkDestinations(false)).as("destination modifiée : essayée tout de suite").isEqualTo(1);
+        assertThat(devices.checks()).singleElement().satisfies(c -> {
             assertThat(c.echoOk()).isTrue();
             assertThat(c.state()).isNotEqualTo(before);
         });
@@ -326,26 +323,24 @@ class CentralDicomTest {
             DirectoryClient client = new DirectoryClient(
                     URI.create("http://127.0.0.1:" + server.getAddress().getPort()), Duration.ofSeconds(2));
             List<String> echoes = new ArrayList<>();
-            CentralDicom dicom = new CentralDicom(rules::dicom, repository, directory(), SELF,
-                    new PairingService(repository, new DisabledTransport(), clock, Duration.ofMinutes(5)), "iu",
-                    clock, (host, port, called, calling) -> {
+            DeviceChecks devices = new DeviceChecks(rules::dicom, clock, (host, port, called, calling) -> {
                         echoes.add(called);
                         return Optional.empty();
                     });
-            rules.nodeChecks(dicom::checks);
+            rules.nodeChecks(devices::checks);
             TestRequests tests = new TestRequests(SELF, ORG.id(), ORG_KEYS.publicKey(), clock);
             BoxIdentity identity = new BoxIdentity(SELF,
                     HybridKeyPair.generate());
-            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, dicom, tests).run();
+            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, devices, null, tests).run();
             assertThat(echoes).as("destination nouvelle : essayée").containsExactly("PACS");
             assertThat(reports).hasSize(1);
-            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, dicom, tests).run();
+            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, devices, null, tests).run();
             assertThat(echoes).as("rien de neuf").hasSize(1);
             assertThat(reports).hasSize(1);
 
             String id = TestRequest.verify(org(request, clock.now), ORG.id(),
                     ORG_KEYS.publicKey(), clock.now).id();
-            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, dicom, tests).run();
+            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, devices, null, tests).run();
             assertThat(echoes).as("demande d'essai : essayée de nouveau, tout de suite").hasSize(2);
             assertThat(reports).hasSize(2);
             assertThat(reports.getLast()).contains(id);
@@ -370,11 +365,11 @@ class CentralDicomTest {
                 "tous", List.of(), "IU_TO_X", Map.of(), null, off.stream().map(UUID::toString).toList())), List.of());
         PairingService pairing = new PairingService(repository, transport(connected::add), clock,
                 Duration.ofHours(1));
-        CentralDicom dicom = new CentralDicom(() -> Optional.of(routes), repository, local, SELF, pairing, "iu",
+        AutomaticPairing automatic = new AutomaticPairing(() -> Optional.of(routes), repository, local, SELF, pairing, "iu",
                 clock);
 
         for (int minutes = 0; minutes < 30; minutes += 5) {
-            dicom.pairMissing();
+            automatic.pairMissing();
             clock.now = clock.now.plus(Duration.ofMinutes(5));
         }
 
@@ -387,29 +382,29 @@ class CentralDicomTest {
         AtomicReference<Optional<DicomRouting>> current = new AtomicReference<>(Optional.of(routing(null)));
         PairingService pairing = new PairingService(repository, transport(connected::add), clock,
                 Duration.ofMinutes(5));
-        CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF, pairing, "iu", clock);
+        AutomaticPairing automatic = new AutomaticPairing(current::get, repository, directory(), SELF, pairing, "iu", clock);
         peers.add(new Peer("hopital-sud", 7, "Sud", clock.now));
-        dicom.pairMissing();
+        automatic.pairMissing();
         // C sans adresse, la future pas encore active : rien.
         assertThat(connected).hasSize(1).first().asString().endsWith("q" + B.toString().substring(0, 8));
 
         clock.now = clock.now.plus(Duration.ofMinutes(6));
-        dicom.pairMissing();
+        automatic.pairMissing();
         assertThat(connected).as("B redemandée seulement après le délai").hasSize(1);
-        clock.now = clock.now.plus(CentralDicom.RETRY);
-        dicom.pairMissing();
+        clock.now = clock.now.plus(AutomaticPairing.RETRY);
+        automatic.pairMissing();
         assertThat(connected).hasSize(2);
 
         peers.add(new Peer("b", 9, "B", clock.now).boundTo(B));
         clock.now = clock.now.plus(Duration.ofHours(1));
-        dicom.pairMissing();
+        automatic.pairMissing();
         assertThat(connected).as("déjà appairée").hasSize(2);
 
         PairingService failing = new PairingService(repository, transport(address -> {
             throw new IllegalStateException("relais injoignable");
         }), clock, Duration.ofMinutes(5));
         peers.removeIf(p -> B.equals(p.boxId()));
-        new CentralDicom(current::get, repository, directory(), SELF, failing, "iu", clock).pairMissing();
+        new AutomaticPairing(current::get, repository, directory(), SELF, failing, "iu", clock).pairMissing();
         assertThat(connected).hasSize(2);
     }
 
@@ -451,12 +446,12 @@ class CentralDicomTest {
 
     @Test
     void contactNamesComeFromTheBoxName() {
-        assertThat(CentralDicom.uniqueName("Hôpital Sud — Imagerie", Set.of())).isEqualTo("hopital-sud-imagerie");
-        assertThat(CentralDicom.uniqueName("Box", Set.of("box", "box-2"))).isEqualTo("box-3");
-        assertThat(CentralDicom.uniqueName("Attente 3", Set.of())).as("réservé aux connexions pas encore vérifiées")
+        assertThat(AutomaticPairing.uniqueName("Hôpital Sud — Imagerie", Set.of())).isEqualTo("hopital-sud-imagerie");
+        assertThat(AutomaticPairing.uniqueName("Box", Set.of("box", "box-2"))).isEqualTo("box-3");
+        assertThat(AutomaticPairing.uniqueName("Attente 3", Set.of())).as("réservé aux connexions pas encore vérifiées")
                 .isEqualTo("attente-3-2");
-        assertThat(CentralDicom.uniqueName("—", Set.of())).isEqualTo("box");
-        assertThat(CentralDicom.uniqueName(null, Set.of())).isEqualTo("box");
-        assertThat(CentralDicom.uniqueName("x".repeat(80), Set.of())).hasSize(56);
+        assertThat(AutomaticPairing.uniqueName("—", Set.of())).isEqualTo("box");
+        assertThat(AutomaticPairing.uniqueName(null, Set.of())).isEqualTo("box");
+        assertThat(AutomaticPairing.uniqueName("x".repeat(80), Set.of())).hasSize(56);
     }
 }

@@ -26,13 +26,14 @@ final class DirectorySync implements Runnable {
     private final CentralRules rules;
     private final HybridKeyPair keys;
     private final AutomaticEnrollment enrollment;
-    private final CentralDicom dicom;
+    private final DeviceChecks devices;
+    private final AutomaticPairing pairing;
     private final TestRequests tests;
 
     /** @param executor fil de l'orchestrateur, où la poignée de main est relancée */
     DirectorySync(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake, Executor executor,
-                  CentralRules rules, HybridKeyPair keys, AutomaticEnrollment enrollment, CentralDicom dicom,
-                  TestRequests tests) {
+                  CentralRules rules, HybridKeyPair keys, AutomaticEnrollment enrollment, DeviceChecks devices,
+                  AutomaticPairing pairing, TestRequests tests) {
         this.directory = directory;
         this.client = client;
         this.handshake = handshake;
@@ -40,7 +41,8 @@ final class DirectorySync implements Runnable {
         this.rules = rules;
         this.keys = keys;
         this.enrollment = enrollment;
-        this.dicom = dicom;
+        this.devices = devices;
+        this.pairing = pairing;
         this.tests = tests;
     }
 
@@ -49,7 +51,7 @@ final class DirectorySync implements Runnable {
         step("Lecture de l'annuaire", this::readDirectory);
         step("Envoi de la demande d'enrôlement", () -> enrollment.submitIfNeeded());
         step("Lecture de la configuration centrale", () -> rules.synchronizeWith(client, keys, this::testDevices));
-        step("Appairage automatique", () -> dicom.pairMissing());
+        step("Appairage automatique", () -> pairing.pairMissing());
     }
 
     /**
@@ -70,7 +72,7 @@ final class DirectorySync implements Runnable {
      */
     private void testDevices() {
         Optional<String> asked = tests.next(client);
-        dicom.checkDestinations(asked.isPresent());
+        devices.checkDestinations(asked.isPresent());
         asked.ifPresent(rules::answered);
     }
 
