@@ -285,7 +285,8 @@ class CentralDicomTest {
                 "tous", List.of(), "IU_TO_X", Map.of(), null, off.stream().map(UUID::toString).toList())), List.of());
         PairingService pairing = new PairingService(repository, transport(connected::add), clock,
                 Duration.ofHours(1));
-        AutomaticPairing automatic = new AutomaticPairing(() -> Optional.of(routes), repository, local, SELF, pairing, "iu",
+        AutomaticPairing automatic = new AutomaticPairing(() -> Optional.of(routes), repository, local, SELF, pairing,
+                "iu",
                 clock);
 
         for (int minutes = 0; minutes < 30; minutes += 5) {
@@ -302,7 +303,8 @@ class CentralDicomTest {
         AtomicReference<Optional<DicomRouting>> current = new AtomicReference<>(Optional.of(routing(null)));
         PairingService pairing = new PairingService(repository, transport(connected::add), clock,
                 Duration.ofMinutes(5));
-        AutomaticPairing automatic = new AutomaticPairing(current::get, repository, directory(), SELF, pairing, "iu", clock);
+        AutomaticPairing automatic = new AutomaticPairing(current::get, repository, directory(), SELF, pairing, "iu",
+                clock);
         peers.add(new Peer("hopital-sud", 7, "Sud", clock.now));
         automatic.pairMissing();
         // C sans adresse, la future pas encore active : rien.

@@ -145,7 +145,8 @@ class OrchestrationWiringTest {
                         URI.create(base + "/api/v1/transfers/" + transfer.id() + "/retry"))
                 .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
         HttpResponse<String> unknown = http.send(authorized(
-                URI.create(base + "/api/v1/transfers/" + UUID.randomUUID())).build(), HttpResponse.BodyHandlers.ofString());
+                URI.create(base + "/api/v1/transfers/" + UUID.randomUUID())).build(),
+                HttpResponse.BodyHandlers.ofString());
         HttpResponse<String> inbound = http.send(authorized(
                 URI.create(base + "/api/v1/inbound-transfers?limit=10")).build(), HttpResponse.BodyHandlers.ofString());
 

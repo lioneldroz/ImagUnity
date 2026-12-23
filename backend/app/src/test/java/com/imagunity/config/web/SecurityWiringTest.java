@@ -86,7 +86,8 @@ class SecurityWiringTest {
         HttpResponse<String> console = send(request("/")
                 .header("Authorization", basic("operateur", "mot-de-passe-de-test")));
         assertThat(console.statusCode()).isEqualTo(200);
-        assertThat(console.headers().firstValue("Content-Type")).hasValueSatisfying(t -> assertThat(t).startsWith("text/html"));
+        assertThat(console.headers().firstValue("Content-Type"))
+                .hasValueSatisfying(t -> assertThat(t).startsWith("text/html"));
         assertThat(console.body()).contains("ImagUnity").contains("<script type=\"module\"");
         assertThat(console.headers().firstValue("Content-Security-Policy")).hasValue(
                 SecurityConfiguration.CONTENT_SECURITY_POLICY);

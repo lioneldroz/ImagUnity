@@ -121,17 +121,21 @@ class TpmIdentityTest {
         assertThat(KeyFiles.isProtected(clear)).isTrue();
 
         // Fichiers de clés copiés sur une autre box : son TPM refuse.
-        assertThatThrownBy(() -> new BoxIdentityFiles(older).loadOrCreate(phrase, new TpmSeal(older, "", new FakeTpm("tpm-c")))).hasMessageContaining("Le TPM refuse de desceller");
+        assertThatThrownBy(() -> new BoxIdentityFiles(older).loadOrCreate(phrase,
+                new TpmSeal(older, "", new FakeTpm("tpm-c")))).hasMessageContaining("Le TPM refuse de desceller");
         FakeTpm broken = new FakeTpm("tpm-d");
         broken.broken = true;
-        assertThatThrownBy(() -> new BoxIdentityFiles(dir.resolve("x/identite.json")).loadOrCreate(null, new TpmSeal(dir.resolve("x/identite.json"), "", broken))).hasMessageContaining("TPM injoignable");
+        assertThatThrownBy(() -> new BoxIdentityFiles(dir.resolve("x/identite.json"))
+                .loadOrCreate(null, new TpmSeal(dir.resolve("x/identite.json"), "", broken)))
+                .hasMessageContaining("TPM injoignable");
     }
 
 
     @Test
     void tpmModeIsSelectedByConfiguration() throws IOException {
         Path keys = dir.resolve("config/identite.json");
-        DirectoryProperties properties = new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), null, null, true, "", null);
+        DirectoryProperties properties = new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), null,
+                null, true, "", null);
         // Selon la machine, un TPM est joignable ou non : dans les deux cas, c'est bien le TPM qui protège les clés,
         // et sans TPM la box ne démarre pas (jamais de repli silencieux sur des clés en clair).
         try {
@@ -192,7 +196,9 @@ class TpmIdentityTest {
                     .boxId()).as("malgré le verrouillage").isEqualTo(created.boxId());
             // État de démarrage modifié (PCR 7 étendu) : le TPM refuse de desceller.
             runner.run(List.of("tpm2_pcrextend", "7:sha256=" + "00".repeat(31) + "01"), null);
-            assertThatThrownBy(() -> new BoxIdentityFiles(keys).loadOrCreate(null, new TpmSeal(keys, "sha256:7", runner))).hasMessageContaining("Le TPM refuse de desceller");
+            assertThatThrownBy(() -> new BoxIdentityFiles(keys)
+                    .loadOrCreate(null, new TpmSeal(keys, "sha256:7", runner)))
+                    .hasMessageContaining("Le TPM refuse de desceller");
         } finally {
             swtpm.destroy();
         }

@@ -54,7 +54,8 @@ class DirectoryPollingTest {
                     SerialMemory.inMemory(), clock), null, clock);
             PeerHandshake handshake = new PeerHandshake(null, new DisabledTransport(), identity, directory, executor,
                     clock, Duration.ofHours(1));
-            SmartLifecycle lifecycle = new DirectoryPolling(new DirectorySync(directory, client, handshake, executor, null, null, null, null, null, null), handshake, client, identity.boxId(), Duration.ofMinutes(5));
+            SmartLifecycle lifecycle = new DirectoryPolling(new DirectorySync(directory, client, handshake, executor,
+                    null, null, null, null, null, null), handshake, client, identity.boxId(), Duration.ofMinutes(5));
             lifecycle.start();
             assertThat(reading.await(20, TimeUnit.SECONDS)).isTrue();
 

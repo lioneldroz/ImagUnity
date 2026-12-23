@@ -52,9 +52,12 @@ class DirectorySyncTest {
         // Erreur imprévue dans chacune des deux lectures (ici, des dépendances absentes) : journalisée, jamais
         // propagée, sinon le planificateur annulerait toutes les lectures suivantes.
         // Erreur imprévue aussi dans l'envoi de la demande d'enrôlement (box sans annuaire local).
-        AutomaticEnrollment broken = new AutomaticEnrollment(null, client, null, null, "Box", null, Clock.systemUTC(), new EnrollmentProgress("chu-exemple", "ABCD", "https://annuaire", false));
-        assertThatCode(() -> new DirectorySync(null, client, null, Runnable::run, rules, null, broken, null, null, null).run()).doesNotThrowAnyException();
-        assertThatCode(() -> new DirectorySync(null, client, null, Runnable::run, null, null, null, null, null, null).run()).doesNotThrowAnyException();
+        AutomaticEnrollment broken = new AutomaticEnrollment(null, client, null, null, "Box", null, Clock.systemUTC(),
+                new EnrollmentProgress("chu-exemple", "ABCD", "https://annuaire", false));
+        assertThatCode(() -> new DirectorySync(null, client, null, Runnable::run, rules, null, broken, null, null,
+                null).run()).doesNotThrowAnyException();
+        assertThatCode(() -> new DirectorySync(null, client, null, Runnable::run, null, null, null, null, null, null)
+                .run()).doesNotThrowAnyException();
     }
 
     @Test
@@ -103,16 +106,19 @@ class DirectorySyncTest {
             TestRequests tests = new TestRequests(SELF, ORG.id(), ORG_KEYS.publicKey(), CLOCK);
             BoxIdentity identity = new BoxIdentity(SELF,
                     HybridKeyPair.generate());
-            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, devices, null, tests).run();
+            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, devices, null, tests)
+                    .run();
             assertThat(echoes).as("destination nouvelle : essayée").containsExactly("PACS");
             assertThat(reports).hasSize(1);
-            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, devices, null, tests).run();
+            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, devices, null, tests)
+                    .run();
             assertThat(echoes).as("rien de neuf").hasSize(1);
             assertThat(reports).hasSize(1);
 
             String id = TestRequest.verify(org(request, NOW), ORG.id(),
                     ORG_KEYS.publicKey(), NOW).id();
-            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, devices, null, tests).run();
+            new DirectorySync(null, client, null, Runnable::run, rules, identity.keys(), null, devices, null, tests)
+                    .run();
             assertThat(echoes).as("demande d'essai : essayée de nouveau, tout de suite").hasSize(2);
             assertThat(reports).hasSize(2);
             assertThat(reports.getLast()).contains(id);

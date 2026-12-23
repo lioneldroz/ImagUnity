@@ -69,8 +69,8 @@ final class DirectorySync implements Runnable {
     }
 
     /**
-     * Essaie les destinations nouvelles ou modifiées. Une demande d'essai du responsable les fait essayer toutes, tout de
-     * suite, et le compte rendu part aussitôt en la nommant.
+     * Essaie les destinations nouvelles ou modifiées. Une demande d'essai du responsable les fait essayer toutes,
+     * tout de suite, et le compte rendu part aussitôt en la nommant.
      */
     private void testDevices() {
         Optional<String> asked = tests.next(client);

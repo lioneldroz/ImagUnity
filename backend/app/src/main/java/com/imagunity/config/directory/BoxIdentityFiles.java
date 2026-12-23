@@ -18,8 +18,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Fichiers de l'identité de la box : ses clés de signature, et à côté son identifiant ({@code .id}) et ses clés de
- * chiffrement ({@code .chiffrement}). Créés au premier démarrage, puis relus ; les clés sont chiffrées par une phrase de
- * passe ou par un secret scellé dans le TPM.
+ * chiffrement ({@code .chiffrement}). Créés au premier démarrage, puis relus ; les clés sont chiffrées par une phrase
+ * de passe ou par un secret scellé dans le TPM.
  */
 final class BoxIdentityFiles {
 
@@ -135,8 +135,8 @@ final class BoxIdentityFiles {
     }
 
     /**
-     * L'identifiant d'abord, puis les clés, chaque fichier écrit d'un coup. Après un arrêt pendant la création, on repart
-     * de l'identifiant déjà écrit (la box n'a pas encore pu être enrôlée sans ses clés).
+     * L'identifiant d'abord, puis les clés, chaque fichier écrit d'un coup. Après un arrêt pendant la création, on
+     * repart de l'identifiant déjà écrit (la box n'a pas encore pu être enrôlée sans ses clés).
      */
     private BoxIdentity create(char[] passphrase) throws IOException {
         UUID boxId;

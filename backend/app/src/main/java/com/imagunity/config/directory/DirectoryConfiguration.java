@@ -125,7 +125,8 @@ class DirectoryConfiguration {
     @Bean
     DirectoryClient directoryClient(DirectoryProperties properties, BoxIdentity identity) {
         // Lectures signées par la box : elles passent la lecture réservée de l'annuaire une fois la box enrôlée.
-        return new DirectoryClient(properties.url(), Duration.ofSeconds(10)).readAs(new SignedRead(identity.boxId().toString(), identity.keys()));
+        return new DirectoryClient(properties.url(), Duration.ofSeconds(10))
+                .readAs(new SignedRead(identity.boxId().toString(), identity.keys()));
     }
 
     /**

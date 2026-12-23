@@ -5,8 +5,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * Configuration centralisée ({@code imagunity.central-configuration.*}, docs/reference/configuration-centralisee.md) : règles de
- * priorité et de routage publiées par le service d'annuaire, signées par le responsable, toujours appliquées.
+ * Configuration centralisée ({@code imagunity.central-configuration.*},
+ * docs/reference/configuration-centralisee.md) : priorités et bloc DICOM publiés par le service d'annuaire, signés par
+ * le responsable, toujours appliqués.
  *
  * @param file document appliqué, gardé pour le redémarrage
  */

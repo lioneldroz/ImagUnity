@@ -86,7 +86,8 @@ class DirectoryWiringTest {
                 exchange.close();
             });
             directoryService.start();
-            registry.add("imagunity.directory.url", () -> "http://127.0.0.1:" + directoryService.getAddress().getPort());
+            registry.add("imagunity.directory.url", () -> "http://127.0.0.1:" + directoryService.getAddress()
+                    .getPort());
             registry.add("imagunity.directory.organization-key", key::toString);
             // Empreinte recopiée « à la main » : minuscules et espaces acceptés.
             registry.add("imagunity.directory.organization-code",
@@ -170,9 +171,12 @@ class DirectoryWiringTest {
         DirectoryConfiguration configuration = new DirectoryConfiguration();
         Path key = dir.resolve("organisation.pub.json");
 
-        assertThatThrownBy(() -> configuration.organizationKey(TestProperties.directory(null, key, "x", key))).hasMessageContaining("IMAGUNITY_DIRECTORY_URL");
-        assertThatThrownBy(() -> configuration.organizationKey(TestProperties.directory(URI.create("http://x"), null, "x", key))).hasMessageContaining("IMAGUNITY_DIRECTORY_ORGANIZATION_KEY");
-        assertThatThrownBy(() -> configuration.organizationKey(TestProperties.directory(URI.create("http://x"), key, "AAAA-BBBB", key)))
+        assertThatThrownBy(() -> configuration.organizationKey(TestProperties.directory(null, key, "x", key)))
+                .hasMessageContaining("IMAGUNITY_DIRECTORY_URL");
+        assertThatThrownBy(() -> configuration.organizationKey(TestProperties.directory(URI.create("http://x"), null,
+                "x", key))).hasMessageContaining("IMAGUNITY_DIRECTORY_ORGANIZATION_KEY");
+        assertThatThrownBy(() -> configuration.organizationKey(TestProperties.directory(URI.create("http://x"), key,
+                "AAAA-BBBB", key)))
                 .hasMessageContaining(ORG_KEYS.publicKey().shortCode());
 
         Path keys = dir.resolve("autre/identite.json");
@@ -195,7 +199,8 @@ class DirectoryWiringTest {
         assertThat(KeyFiles.isProtected(fresh)).isTrue();
 
         Path phraseFile = Files.writeString(dir.resolve("phrase.txt"), "phrase de la box de test\n");
-        assertThat(TestProperties.directory(null, null, null, keys, "ignorée", phraseFile.toString()).passphrase()).isEqualTo(phrase);
+        assertThat(TestProperties.directory(null, null, null, keys, "ignorée", phraseFile.toString()).passphrase())
+                .isEqualTo(phrase);
         assertThat(TestProperties.directory(null, null, null, keys, "directe", "")
                 .passphrase()).isEqualTo("directe".toCharArray());
         assertThat(TestProperties.directory(null, null, null, keys, "", null)
@@ -205,12 +210,14 @@ class DirectoryWiringTest {
         assertThatThrownBy(empty::passphrase).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("vide.txt");
         // Clés protégées par le TPM : la phrase ne sert plus, son fichier peut avoir été vidé.
-        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), null, emptyFile.toString(), true, null, null).passphrase()).isNull();
+        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), null, emptyFile.toString(),
+                true, null, null).passphrase()).isNull();
     }
 
     @Test
     void anIdentityCreationInterruptedByAStopIsResumed() throws IOException {
-        // Arrêt après l'écriture de l'identifiant, puis des clés de chiffrement : la création reprend, même identifiant.
+        // Arrêt après l'écriture de l'identifiant, puis des clés de chiffrement : la création reprend, avec le même
+        // identifiant.
         Path keys = dir.resolve("interrompue/identite.json");
         Files.createDirectories(keys.getParent());
         UUID id = UUID.randomUUID();
@@ -367,7 +374,8 @@ class DirectoryWiringTest {
                     Runnable::run, Clock.systemUTC(),
                 Duration.ofHours(1));
             new DirectorySync(local, new DirectoryClient(URI.create("http://127.0.0.1:"
-                    + server.getAddress().getPort()), Duration.ofSeconds(5)), handshake, r -> { }, null, null, null, null, null, null)
+                    + server.getAddress().getPort()), Duration.ofSeconds(5)), handshake, r -> { }, null, null, null,
+                    null, null, null)
                     .readDirectory();
             assertThat(local.recognitions()).hasSize(1);
             assertThat(local.entry(foreign)).isPresent();
@@ -414,7 +422,8 @@ class DirectoryWiringTest {
                     SerialMemory.inMemory(), Clock.systemUTC()), cache, Clock.systemUTC());
             DirectoryClient client = new DirectoryClient(URI.create("http://127.0.0.1:"
                     + server.getAddress().getPort()), Duration.ofSeconds(5));
-            assertThatThrownBy(() -> new DirectorySync(local, client, null, Runnable::run, null, null, null, null, null, null)
+            assertThatThrownBy(() -> new DirectorySync(local, client, null, Runnable::run, null, null, null, null,
+                    null, null)
                     .readDirectory())
                     .hasMessageContaining("base indisponible");
             down[0] = false;

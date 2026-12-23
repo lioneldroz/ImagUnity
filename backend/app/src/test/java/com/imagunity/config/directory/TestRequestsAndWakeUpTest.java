@@ -94,7 +94,8 @@ class TestRequestsAndWakeUpTest {
 
     @Test
     void theBoxWakesUpOnItsOwnRequestsAndOnPublications() {
-        stream.set("event: ouvert\ndata: flux\n\nevent: essai\ndata: " + UUID.randomUUID() + "\n\nevent: essai\ndata: " + self
+        stream.set("event: ouvert\ndata: flux\n\nevent: essai\ndata: " + UUID.randomUUID()
+                + "\n\nevent: essai\ndata: " + self
                 + "\n\nevent: publication\ndata: entrees\n\n: battement\n\n");
         AtomicInteger wakes = new AtomicInteger();
         List<Duration> sleeps = new ArrayList<>();

@@ -33,7 +33,8 @@ import org.springframework.context.SmartLifecycle;
 class TransportConfigurationTest {
 
     private final TransportConfiguration configuration = new TransportConfiguration();
-    private static final IuTransportProperties NO_RELAY = TestProperties.relay(null, Path.of("x"), Duration.ofHours(72), 2, Duration.ofDays(8), true, "auto");
+    private static final IuTransportProperties NO_RELAY = TestProperties.relay(null, Path.of("x"),
+            Duration.ofHours(72), 2, Duration.ofDays(8), true, "auto");
 
     @TempDir
     Path dir;
@@ -53,7 +54,8 @@ class TransportConfigurationTest {
                 return List.of();
             }
         };
-        return new LocalDirectory(new EntryVerifier("chu-exemple", new Organization("chu-exemple", HybridKeyPair.generate()).publicKey(),
+        return new LocalDirectory(new EntryVerifier("chu-exemple",
+                new Organization("chu-exemple", HybridKeyPair.generate()).publicKey(),
                 SerialMemory.inMemory(), Clock.systemUTC()), none, Clock.systemUTC());
     }
 
@@ -61,7 +63,8 @@ class TransportConfigurationTest {
     void iuTransportUsesTheDirectory() throws IOException {
         // Dossier hors de @TempDir : le transport démarré peut encore y écrire en arrière-plan à la fin du test.
         Path state = Files.createTempDirectory("iu-etat-");
-        var iu = TestProperties.relay(URI.create("http://relais:8443"), state, Duration.ofHours(72), 2, Duration.ofDays(8), true, "auto");
+        var iu = TestProperties.relay(URI.create("http://relais:8443"), state, Duration.ofHours(72), 2,
+                Duration.ofDays(8), true, "auto");
         BoxIdentity identity = new BoxIdentity(UUID.randomUUID(), HybridKeyPair.generate(),
                 HybridKemKeyPair.generate());
 
@@ -89,7 +92,8 @@ class TransportConfigurationTest {
                 .chunkSizeBytes()).isZero();
         assertThat(TestProperties.relay(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1), true, null)
                 .chunkSizeBytes()).isZero();
-        assertThatThrownBy(() -> TestProperties.relay(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1), true, "beaucoup").chunkSizeBytes()).hasMessageContaining("invalide");
+        assertThatThrownBy(() -> TestProperties.relay(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1), true,
+                "beaucoup").chunkSizeBytes()).hasMessageContaining("invalide");
     }
 
     @Test
