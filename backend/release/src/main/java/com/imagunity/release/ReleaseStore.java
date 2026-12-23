@@ -2,6 +2,7 @@ package com.imagunity.release;
 
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -47,15 +48,22 @@ public final class ReleaseStore {
     private final ReleaseVerifier verifier;
     private final Clock clock;
     private final Consumer<String> log;
+    private final DurableFiles.Flusher flusher;
 
     /**
      * @param log messages pour l'exploitant
      */
     public ReleaseStore(Path dir, ReleaseVerifier verifier, Clock clock, Consumer<String> log) {
+        this(dir, verifier, clock, log, DurableFiles::force);
+    }
+
+    ReleaseStore(Path dir, ReleaseVerifier verifier, Clock clock, Consumer<String> log,
+                 DurableFiles.Flusher flusher) {
         this.dir = dir;
         this.verifier = verifier;
         this.clock = clock;
         this.log = log;
+        this.flusher = flusher;
     }
 
     /**
@@ -235,11 +243,17 @@ public final class ReleaseStore {
             Files.writeString(staging.resolve("manifeste.json"), document.toJson(), StandardCharsets.UTF_8);
             // Revérifie la copie : c'est elle qui sera exécutée.
             verifier.verify(document, staging.resolve(manifest.artifact().name()));
+            // Sur le disque avant d'être installée, et avant que la pièce déposée soit supprimée : une coupure de
+            // courant ne laisse pas une version vide sous son numéro.
+            flusher.force(staging.resolve(manifest.artifact().name()));
+            flusher.force(staging.resolve("manifeste.json"));
+            flusher.force(staging);
             try {
                 Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE);
             } catch (java.nio.file.FileAlreadyExistsException | java.nio.file.DirectoryNotEmptyException e) {
                 throw new ReleaseException("Version n° " + manifest.sequence() + " déjà installée");
             }
+            DurableFiles.forceDirectories(versions, dir, flusher);
         } finally {
             deleteRecursively(staging);
         }
@@ -286,7 +300,10 @@ public final class ReleaseStore {
             Path temporary = dir.resolve("etat.json.nouveau");
             Files.writeString(temporary, ReleaseJson.write(new Installed(best.manifest().sequence(),
                     best.manifest().version(), clock.instant())), StandardCharsets.UTF_8);
+            // Forcé avant d'être renommé : un état vide après une coupure de courant empêcherait la box de démarrer.
+            flusher.force(temporary);
             Files.move(temporary, state, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            flusher.force(dir);
             log.accept("Passage à la version " + best.manifest().label());
         }
         for (Path version : installedDirs()) {

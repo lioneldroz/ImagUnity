@@ -145,4 +145,25 @@ class ReleaseStoreTest {
         assertThat(new ReleaseException("x", new IOException()).getCause()).isInstanceOf(IOException.class);
         assertThat(store).isNotNull();
     }
+
+    @Test
+    void anInstalledVersionAndTheStateAreForcedToDisk() throws IOException {
+        Path maj = dir.resolve("maj");
+        Path deposited = Files.writeString(Files.createDirectories(maj.resolve("depot")).resolve("box.jar"), "v2");
+        Files.writeString(Path.of(deposited + ReleaseStore.MANIFEST_SUFFIX), manifest(deposited, "0.2.0", 2).toJson());
+        List<String> forced = new ArrayList<>();
+        ReleaseStore durable = new ReleaseStore(maj, new ReleaseVerifier(PUBLISHER.publicKey(), ReleaseManifest.BOX),
+                Clock.fixed(NOW, ZoneOffset.UTC), messages::add, path -> {
+                    assertThat(path).exists();
+                    forced.add(maj.relativize(path).toString().replaceAll("installation-2-[0-9]+", "prepa"));
+                });
+
+        durable.importDepot();
+        assertThat(forced).containsExactly("versions/.prepa/box.jar", "versions/.prepa/manifeste.json",
+                "versions/.prepa", "versions", "");
+
+        forced.clear();
+        durable.choose(dir.resolve("absent.jar"));
+        assertThat(forced).containsExactly("etat.json.nouveau", "");
+    }
 }
