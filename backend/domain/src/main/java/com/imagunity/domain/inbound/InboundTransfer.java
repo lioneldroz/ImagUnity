@@ -105,10 +105,11 @@ public record InboundTransfer(UUID transferId, String peerName, String packageGr
                 state, errorMessage, createdAt, now, restoredInstances + instances, ackSent, parts, expected);
     }
 
-    public InboundTransfer restored(int instances, Instant now) {
+    /** Tous les paquets sont restitués. */
+    public InboundTransfer restored(Instant now) {
         requireAnnounced();
         return new InboundTransfer(transferId, peerName, packageGroupId, studyInstanceUid, partCount, announcement,
-                State.RESTORED, null, createdAt, now, instances, false, restoredParts, expectedInstances);
+                State.RESTORED, null, createdAt, now, restoredInstances, false, restoredParts, expectedInstances);
     }
 
     public InboundTransfer failed(String reason, Instant now) {

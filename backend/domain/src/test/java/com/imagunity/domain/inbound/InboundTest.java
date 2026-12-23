@@ -36,7 +36,7 @@ class InboundTest {
                 t0, t0);
 
         InboundTransfer failed = announced.failed("empreinte différente", t1);
-        InboundTransfer restored = announced.restored(4, t1);
+        InboundTransfer restored = announced.partRestored(1, 4, 4, t0).restored(t1);
 
         assertThat(failed.state()).isEqualTo(InboundTransfer.State.FAILED);
         assertThat(failed.errorMessage()).isEqualTo("empreinte différente");
@@ -51,7 +51,7 @@ class InboundTest {
     void ackIsAwaitedOnceTheTransferEnds() {
         InboundTransfer announced = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.1", 1, "{}",
                 t0, t0);
-        InboundTransfer restored = announced.restored(2, t1);
+        InboundTransfer restored = announced.partRestored(1, 2, 2, t0).restored(t1);
         InboundTransfer failed = announced.failed("x", t1);
 
         assertThat(announced.awaitsAck()).isFalse();
@@ -131,9 +131,9 @@ class InboundTest {
     void anEndedTransferNoLongerChanges() {
         InboundTransfer announced = InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.1", 2, "{}",
                 t0, t0);
-        for (InboundTransfer ended : List.of(announced.restored(2, t1), announced.failed("x", t1))) {
+        for (InboundTransfer ended : List.of(announced.restored(t1), announced.failed("x", t1))) {
             assertThatThrownBy(() -> ended.failed("y", t1)).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> ended.restored(2, t1)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> ended.restored(t1)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> ended.partRestored(1, 1, 2, t1)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> ended.announcedAgain("{}", t1)).isInstanceOf(IllegalStateException.class);
         }

@@ -105,7 +105,7 @@ class TransferControllerTest {
         transfer("2.25.2", TransferState.ANNOUNCED, now.minus(Duration.ofMinutes(5)));
         transfer("2.25.3", TransferState.FAILED, now);
         inbound.saveTransfer(InboundTransfer.announced(UUID.randomUUID(), "box-a", "g", "2.25.9", 1, "{}", now, now)
-                .partRestored(1, 4, 4, now).restored(4, now).acknowledged(now));
+                .partRestored(1, 4, 4, now).restored(now).acknowledged(now));
         peers.save(new Peer("box-b", 5, "box-b", now));
 
         TransferViews.Overview overview = controller.overview();

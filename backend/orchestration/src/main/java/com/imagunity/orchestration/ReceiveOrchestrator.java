@@ -247,7 +247,7 @@ public final class ReceiveOrchestrator {
                     + transfer.expectedInstances());
             return;
         }
-        InboundTransfer restored = transfer.restored(transfer.restoredInstances(), clock.instant());
+        InboundTransfer restored = transfer.restored(clock.instant());
         inbound.saveTransfer(restored);
         LOG.log(Level.INFO, "Transfert {0} de {1} restitué au PACS local ({2} instance(s))", transfer.transferId(),
                 transfer.peerName(), restored.restoredInstances());

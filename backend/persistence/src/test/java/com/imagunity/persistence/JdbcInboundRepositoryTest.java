@@ -79,9 +79,10 @@ class JdbcInboundRepositoryTest {
     @Test
     void findsFinishedTransfersAwaitingTheirAck() {
         InboundTransfer pending = announced("box-a", "g1");
-        InboundTransfer restored = announced("box-a", "g2").restored(6, t0.plusSeconds(1));
+        InboundTransfer restored = announced("box-a", "g2").partRestored(1, 6, 6, t0).restored(t0.plusSeconds(1));
         InboundTransfer failed = announced("box-a", "g3").failed("x", t0.plusSeconds(2));
-        InboundTransfer acked = announced("box-a", "g4").restored(1, t0).acknowledged(t0.plusSeconds(3));
+        InboundTransfer acked = announced("box-a", "g4").partRestored(1, 1, 1, t0).restored(t0)
+                .acknowledged(t0.plusSeconds(3));
         for (InboundTransfer t : List.of(pending, restored, failed, acked)) {
             repository.saveTransfer(t);
         }
@@ -95,7 +96,7 @@ class JdbcInboundRepositoryTest {
     @Test
     void listsRecentTransfersAndCountsThemByState() {
         InboundTransfer first = announced("box-a", "g1");
-        InboundTransfer second = announced("box-a", "g2").restored(3, t0.plusSeconds(9));
+        InboundTransfer second = announced("box-a", "g2").partRestored(1, 3, 3, t0).restored(t0.plusSeconds(9));
         InboundTransfer third = announced("box-c", "g3").failed("x", t0.plusSeconds(4));
         repository.saveTransfer(first);
         repository.saveTransfer(second);
