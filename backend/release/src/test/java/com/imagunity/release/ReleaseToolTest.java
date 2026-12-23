@@ -35,7 +35,7 @@ class ReleaseToolTest {
 
     @BeforeEach
     void setUp() {
-        environment.put(ReleaseTool.PASSPHRASE, "phrase de l'éditeur de test");
+        environment.put(PublisherCommands.PASSPHRASE, "phrase de l'éditeur de test");
     }
 
     private int run(String... args) {
