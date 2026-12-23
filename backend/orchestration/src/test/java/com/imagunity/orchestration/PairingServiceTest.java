@@ -224,4 +224,24 @@ class PairingServiceTest {
         assertThatThrownBy(() -> pairing.join("site-d", ADDRESS, boxC)).hasMessageContaining("déjà utilisé");
         pairing.join("site-d", ADDRESS, boxD); // la même box peut être redemandée
     }
+
+    @Test
+    void severalBoxesCanBePairedAtTheSameTime() {
+        UUID boxB = UUID.randomUUID();
+        UUID boxC = UUID.randomUUID();
+        transport.authenticated.put(5L, boxB);
+        transport.authenticated.put(6L, boxC);
+        pairing.join("site-b", ADDRESS, boxB);
+        assertThatThrownBy(() -> pairing.join("site-b", ADDRESS, boxC)).as("nom réservé par la première demande")
+                .hasMessageContaining("déjà utilisé");
+        pairing.join("site-c", ADDRESS, boxC);
+
+        transport.emit(connected(5, "b"));
+        assertThat(pairing.busy()).as("l'autre demande attend toujours").isTrue();
+        transport.emit(connected(6, "c"));
+
+        assertThat(peers.findByName("site-b")).map(Peer::transportPeerId).contains(5L);
+        assertThat(peers.findByName("site-c")).map(Peer::transportPeerId).contains(6L);
+        assertThat(pairing.busy()).isFalse();
+    }
 }

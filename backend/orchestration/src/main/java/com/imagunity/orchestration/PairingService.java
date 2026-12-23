@@ -9,7 +9,10 @@ import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -48,7 +51,8 @@ public final class PairingService {
     private final TransportPort transport;
     private final Clock clock;
     private final Duration pendingTimeout;
-    private Pending pending;
+    /** Appairages demandés, par box visée ({@code null} : transport qui n'authentifie pas les box). */
+    private final Map<UUID, Pending> pending = new HashMap<>();
 
     public PairingService(PeerRepository peers, TransportPort transport, Clock clock, Duration pendingTimeout) {
         this.peers = peers;
@@ -73,11 +77,11 @@ public final class PairingService {
         }
         requireFree(name, expectedBox);
         // Avant l'appel : la connexion peut être signalée avant son retour.
-        pending = new Pending(name, clock.instant(), expectedBox);
+        pending.put(expectedBox, new Pending(name, clock.instant(), expectedBox));
         try {
             transport.connect(address);
         } catch (RuntimeException e) {
-            pending = null;
+            pending.remove(expectedBox);
             throw e;
         }
         LOG.log(Level.INFO, "Connexion demandée pour le partenaire {0}", name);
@@ -87,14 +91,29 @@ public final class PairingService {
     private void requireFree(String name, UUID expectedBox) {
         Optional<UUID> holder = peers.findByName(name).flatMap(peer -> peer.boxId() != null
                 ? Optional.of(peer.boxId()) : transport.authenticatedBox(new PeerId(peer.transportPeerId())));
-        if (holder.isPresent() && !holder.get().equals(expectedBox)) {
+        boolean reserved = pending.values().stream().filter(this::current)
+                .anyMatch(p -> p.name().equals(name) && !Objects.equals(p.expectedBox(), expectedBox));
+        if (reserved || holder.isPresent() && !holder.get().equals(expectedBox)) {
             throw new IllegalStateException("Nom de partenaire déjà utilisé par une autre box : " + name);
         }
     }
 
-    /** Vrai si un appairage est en cours (pas encore abouti ni expiré) : un seul à la fois. */
+    /** Vrai si un appairage au moins est en cours (pas encore abouti ni expiré). */
     public synchronized boolean busy() {
-        return pending != null && !pending.since().plus(pendingTimeout).isBefore(clock.instant());
+        return pending.values().stream().anyMatch(this::current);
+    }
+
+    private boolean current(Pending request) {
+        return !request.since().plus(pendingTimeout).isBefore(clock.instant());
+    }
+
+    /** L'appairage demandé que cette connexion fait aboutir, s'il y en a un. */
+    private Optional<Pending> expected(PeerId peer) {
+        pending.values().removeIf(request -> !current(request));
+        if (pending.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(transport.authenticatedBox(peer).map(pending::get).orElse(pending.get(null)));
     }
 
     public List<Peer> peers() {
@@ -119,40 +138,40 @@ public final class PairingService {
         }
         long peerId = connected.peer().value();
         Instant now = clock.instant();
-        boolean expected = busy() && (pending.expectedBox() == null || transport.authenticatedBox(connected.peer())
-                        .map(pending.expectedBox()::equals).orElse(false));
+        Optional<Pending> expected = expected(connected.peer());
         Optional<Peer> known = peers.findByTransportPeerId(peerId);
         if (known.isPresent()) {
-            if (!expected) {
-                return;
+            if (expected.isPresent()) {
+                complete(expected.get(), known.get());
             }
-            if (isProvisional(known.get())) {
-                // Contact provisoire : la box attendue prend le nom choisi par l'opérateur.
-                peers.delete(known.get().name());
-                peers.save(new Peer(pending.name(), peerId, known.get().displayName(), known.get().pairedAt(),
-                        known.get().boxId()));
-                LOG.log(Level.INFO, "Partenaire {0} appairé (contact {1} renommé)", pending.name(),
-                        known.get().name());
-            } else if (pending.expectedBox() == null) {
-                return; // simple reconnexion, peut-être pas de la box visée
-            } else {
-                LOG.log(Level.INFO, "Partenaire {0} déjà appairé : il garde son nom", known.get().name());
-            }
-            pending = null;
             return;
         }
-        if (!expected) {
-            if (!busy()) {
-                pending = null; // expiré ; un appairage en cours n'est pas abandonné pour une autre box
-            }
+        if (expected.isEmpty()) {
             String name = provisionalName(peerId);
             peers.save(new Peer(name, peerId, connected.displayName(), now));
             LOG.log(Level.INFO, "Connexion de {0} enregistrée comme {1}, en attente de vérification par l''annuaire",
                     connected.displayName(), name);
             return;
         }
-        peers.save(new Peer(pending.name(), peerId, connected.displayName(), now));
-        LOG.log(Level.INFO, "Partenaire {0} appairé (profil annoncé : {1})", pending.name(), connected.displayName());
-        pending = null;
+        String name = expected.get().name();
+        peers.save(new Peer(name, peerId, connected.displayName(), now));
+        LOG.log(Level.INFO, "Partenaire {0} appairé (profil annoncé : {1})", name, connected.displayName());
+        pending.remove(expected.get().expectedBox());
+    }
+
+    /** L'appairage demandé aboutit à un contact déjà connu. */
+    private void complete(Pending request, Peer known) {
+        if (isProvisional(known)) {
+            // Contact provisoire : la box attendue prend le nom choisi par l'opérateur.
+            peers.delete(known.name());
+            peers.save(new Peer(request.name(), known.transportPeerId(), known.displayName(), known.pairedAt(),
+                    known.boxId()));
+            LOG.log(Level.INFO, "Partenaire {0} appairé (contact {1} renommé)", request.name(), known.name());
+        } else if (request.expectedBox() == null) {
+            return; // simple reconnexion, peut-être pas de la box visée
+        } else {
+            LOG.log(Level.INFO, "Partenaire {0} déjà appairé : il garde son nom", known.name());
+        }
+        pending.remove(request.expectedBox());
     }
 }
