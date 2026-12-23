@@ -15,5 +15,8 @@ public record ConsoleProperties(Duration ackOverdue) {
         if (ackOverdue == null) {
             ackOverdue = Duration.ofMinutes(30);
         }
+        if (!ackOverdue.isPositive()) {
+            throw new IllegalArgumentException("imagunity.console.ack-overdue doit être supérieur à zéro : " + ackOverdue);
+        }
     }
 }

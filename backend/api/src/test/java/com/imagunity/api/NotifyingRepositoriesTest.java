@@ -1,6 +1,7 @@
 package com.imagunity.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.domain.inbound.InboundFile;
 import com.imagunity.domain.inbound.InboundTransfer;
@@ -137,5 +138,11 @@ class NotifyingRepositoriesTest {
 
         assertThat(unreadable.parts(transfer.id())).containsExactly(part.handedOver(7));
         assertThat(events.published).isEmpty();
+    }
+
+    @Test
+    void theAckDelayIsPositive() {
+        assertThatThrownBy(() -> new ConsoleProperties(Duration.ZERO)).hasMessageContaining("ack-overdue");
+        assertThatThrownBy(() -> new ConsoleProperties(Duration.ofMinutes(-5))).hasMessageContaining("ack-overdue");
     }
 }
