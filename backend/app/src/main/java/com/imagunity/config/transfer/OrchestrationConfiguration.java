@@ -28,6 +28,7 @@ import com.imagunity.persistence.JdbcTransferRepository;
 import com.imagunity.transport.TransportException;
 import com.imagunity.transport.TransportPort;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -44,6 +45,8 @@ import org.springframework.core.env.Environment;
 @Configuration(proxyBeanMethods = false)
 class OrchestrationConfiguration {
 
+    /** Intervalle entre deux essais des accusés qui n'ont pas pu partir. */
+    private static final Duration PENDING_ACKS_EVERY = Duration.ofMinutes(5);
     private static final Logger LOG = LoggerFactory.getLogger(OrchestrationConfiguration.class);
 
     /** Dépôt SQL ; chaque changement est signalé aux consoles connectées. */
@@ -136,6 +139,7 @@ class OrchestrationConfiguration {
     @Bean
     SmartLifecycle orchestrationLifecycle(SendOrchestrator orchestrator, ReceiveOrchestrator receiver,
                                           PairingService pairing, TransportPort transport) {
+        PendingAcks acks = new PendingAcks(receiver, PENDING_ACKS_EVERY);
         return new Lifecycle(Phases.ORCHESTRATION, () -> {
             pairing.start();
             orchestrator.start();
@@ -145,6 +149,7 @@ class OrchestrationConfiguration {
             } catch (TransportException e) {
                 LOG.warn("Rattrapage des arrivées impossible : {}", e.getMessage());
             }
-        });
+            acks.start();
+        }, acks::stop);
     }
 }

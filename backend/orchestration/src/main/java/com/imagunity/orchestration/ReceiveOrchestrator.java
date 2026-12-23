@@ -16,9 +16,12 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -32,7 +35,7 @@ import java.util.concurrent.Executor;
  * </pre>
  * Les fichiers et l'annonce arrivent dans n'importe quel ordre : la restitution est tentée à chaque arrivée.
  * Une fois le transfert restitué ou en échec, un {@link TransferAck accusé} part vers l'émetteur ; s'il n'a pas pu
- * partir, il est renvoyé au redémarrage.
+ * partir, il est renvoyé plus tard ({@link #sendPendingAcks}).
  *
  * <p>Relance par l'émetteur : une nouvelle annonce d'un transfert en échec (même groupe de paquets) ouvre une
  * nouvelle tentative ; les paquets de la tentative ratée ont été écartés à l'échec. Une nouvelle annonce d'un
@@ -70,6 +73,8 @@ public final class ReceiveOrchestrator {
     private final PeerAuthorization authorization;
     private final InboundPackets packets;
     private final PacketRestorer restorer;
+    /** Transferts dont l'accusé attend, déjà signalés dans le journal. */
+    private final Set<UUID> delayedAcks = new HashSet<>();
 
     public ReceiveOrchestrator(InboundRepository inbound, PeerRepository peers, TransportPort transport,
                                PackageReader reader, StudyRestorer restorer, Path inboxDir, long maxFileSize,
@@ -91,6 +96,14 @@ public final class ReceiveOrchestrator {
         // Fin du traitement rendue au transport : un message qui n'a pas pu être traité sera remis de nouveau.
         transport.subscribe(event -> CompletableFuture.runAsync(() -> onTransportEvent(event), executor));
         run(this::recover);
+    }
+
+    /**
+     * Envoie les accusés qui n'ont pas pu partir (annuaire pas à jour, disque plein…) ; à appeler de temps en temps.
+     * Sans eux, l'émetteur attendrait jusqu'au redémarrage de cette box.
+     */
+    public void sendPendingAcks() {
+        run(() -> inbound.findAwaitingAck().forEach(t -> recover(t, () -> sendAck(t))));
     }
 
     private void run(Runnable step) {
@@ -299,11 +312,11 @@ public final class ReceiveOrchestrator {
 
     // --- Accusé ---
 
-    /** Envoie l'accusé d'un transfert terminé ; en cas d'échec du transport, il sera renvoyé au redémarrage. */
+    /** Envoie l'accusé d'un transfert terminé ; s'il ne peut pas partir, voir {@link #sendPendingAcks}. */
     private void sendAck(InboundTransfer transfer) {
         Optional<Peer> peer = peers.findByName(transfer.peerName());
         if (peer.isEmpty()) {
-            LOG.log(Level.WARNING, "Accusé du transfert {0} non envoyé : partenaire {1} inconnu",
+            LOG.log(delayed(transfer), "Accusé du transfert {0} non envoyé : partenaire {1} inconnu",
                     transfer.transferId(), transfer.peerName());
             return;
         }
@@ -316,13 +329,19 @@ public final class ReceiveOrchestrator {
         try {
             transport.sendMessage(new PeerId(peer.get().transportPeerId()), messages.encode(ack));
         } catch (RuntimeException e) { // quelle que soit la panne : la reprise des autres transferts doit continuer
-            LOG.log(Level.WARNING, "Accusé du transfert {0} non envoyé, nouvel essai au redémarrage : {1}",
+            LOG.log(delayed(transfer), "Accusé du transfert {0} non envoyé, nouvel essai plus tard : {1}",
                     transfer.transferId(), e.getMessage());
             return;
         }
         inbound.saveTransfer(transfer.acknowledged(clock.instant()));
+        delayedAcks.remove(transfer.transferId());
         LOG.log(Level.INFO, "Accusé {0} du transfert {1} envoyé à {2}", ack.result(), transfer.transferId(),
                 transfer.peerName());
+    }
+
+    /** Niveau de journal d'un accusé qui ne part pas : averti une fois, puis en détail seulement. */
+    private Level delayed(InboundTransfer transfer) {
+        return delayedAcks.add(transfer.transferId()) ? Level.WARNING : Level.DEBUG;
     }
 
     // --- Outils ---

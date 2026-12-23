@@ -906,4 +906,21 @@ class ReceiveOrchestratorTest {
         assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
         assertThat(sentAck().result()).isEqualTo(TransferAck.Result.RESTORED);
     }
+
+    @Test
+    void anAckThatCouldNotLeaveIsSentAgainWithoutARestart() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        download(offer(parts.getFirst()), parts.getFirst());
+        transport.failSendMessage = true; // par exemple : annuaire pas à jour, partenaire refusé pour l'instant
+        announce(announcement(parts));
+        orchestrator.sendPendingAcks();
+        assertThat(onlyTransfer().ackSent()).isFalse();
+
+        transport.failSendMessage = false;
+        orchestrator.sendPendingAcks();
+        orchestrator.sendPendingAcks();
+
+        assertThat(onlyTransfer().ackSent()).isTrue();
+        assertThat(transport.messages).as("envoyé une fois").hasSize(1);
+    }
 }
