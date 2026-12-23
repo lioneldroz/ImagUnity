@@ -81,7 +81,8 @@ public class TransferController {
 
     @GetMapping("/transfers/{id}")
     public TransferViews.OutboundDetail transfer(@PathVariable UUID id) {
-        Transfer transfer = transfers.find(id).orElseThrow(() -> new NoSuchElementException("Transfert inconnu : " + id));
+        Transfer transfer = transfers.find(id)
+                .orElseThrow(() -> new NoSuchElementException("Transfert inconnu : " + id));
         return new TransferViews.OutboundDetail(view(transfer, clock.instant()),
                 transfers.parts(id).stream().map(TransferViews.Part::of).toList());
     }

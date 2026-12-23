@@ -3,6 +3,7 @@ package com.imagunity.api.directory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.imagunity.api.Providers;
+import com.imagunity.directory.LocalDirectory;
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.orchestration.PairingService;
@@ -92,7 +93,8 @@ class PeerControllerTest {
     private final Peers peers = new Peers();
     private final Transport transport = new Transport();
     private final PairingService pairing = new PairingService(peers, transport, Clock.systemUTC(), Duration.ofHours(1));
-    private final PeerController controller = new PeerController(pairing, Providers.none(com.imagunity.directory.LocalDirectory.class));
+    private final PeerController controller = new PeerController(pairing,
+            Providers.none(LocalDirectory.class));
 
     @Test
     void listsPeersPairedThroughTheDirectory() {

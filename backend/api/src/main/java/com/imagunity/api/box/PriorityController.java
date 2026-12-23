@@ -16,7 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
  * centralisée, voir {@code docs/reference/configuration-centralisee.md}).
  *
  * <pre>
- * GET /api/v1/priority → {"source", "loadedAt", "error", "defaultPriority", "rules": [{"name", "priority", "and", "or"}]}
+ * GET /api/v1/priority → {"source", "loadedAt", "error", "defaultPriority",
+ *                          "rules": [{"name", "priority", "and", "or"}]}
  * </pre>
  * Les règles ne contiennent que des motifs de configuration, jamais de valeur lue dans les instances.
  */

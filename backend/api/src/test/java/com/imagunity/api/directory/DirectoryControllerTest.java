@@ -178,7 +178,8 @@ class DirectoryControllerTest {
         PeerController controller = new PeerController(new PairingService(peers, new DisabledTransport(), clock,
                 Duration.ofHours(1)), Providers.of(LocalDirectory.class, directory()));
 
-        assertThat(controller.peers()).extracting(PeerController.PeerView::name, PeerController.PeerView::directoryStatus)
+        assertThat(controller.peers()).extracting(PeerController.PeerView::name,
+                        PeerController.PeerView::directoryStatus)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("box-b", BoxEntry.Status.ACTIVE),
                         org.assertj.core.groups.Tuple.tuple("box-c", null));
     }

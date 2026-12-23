@@ -28,7 +28,8 @@ class ApiErrorsTest {
 
     private final SendOrchestrator sender = mock();
     private final MockMvc api = MockMvcBuilders.standaloneSetup(new TransferController(
-                    new MemoryRepositories.Transfers(), new MemoryRepositories.Inbound(), new MemoryRepositories.Peers(),
+                    new MemoryRepositories.Transfers(), new MemoryRepositories.Inbound(),
+                    new MemoryRepositories.Peers(),
                     sender, new ConsoleEvents(), new ConsoleProperties(null), Clock.systemUTC()))
             .setControllerAdvice(new ApiErrors()).build();
 

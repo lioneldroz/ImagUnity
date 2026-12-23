@@ -31,8 +31,8 @@ public record BoxIdentity(UUID boxId, HybridKeyPair keys, HybridKemKeyPair encry
     }
 
     /**
-     * Demande d'enrôlement de la box, signée par elle. Sert au téléchargement depuis la console et à l'envoi automatique
-     * à l'annuaire.
+     * Demande d'enrôlement de la box, signée par elle. Sert au téléchargement depuis la console et à l'envoi
+     * automatique à l'annuaire.
      *
      * @param addresses adresses de contact, par transport (aucune si le transport ne peut pas les donner)
      */

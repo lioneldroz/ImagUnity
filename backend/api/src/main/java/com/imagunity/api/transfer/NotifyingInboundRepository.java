@@ -8,7 +8,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** {@link InboundRepository} qui signale aux consoles chaque transfert reçu créé ou modifié (événement {@code inbound}). */
+/**
+ * {@link InboundRepository} qui signale aux consoles chaque transfert reçu créé ou modifié (événement {@code inbound}).
+ */
 public final class NotifyingInboundRepository implements InboundRepository {
 
     private final InboundRepository delegate;
