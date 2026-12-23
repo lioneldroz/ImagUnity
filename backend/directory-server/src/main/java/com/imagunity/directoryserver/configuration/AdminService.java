@@ -45,7 +45,8 @@ public class AdminService {
     /** Version publiée, décodée pour l'interface. */
     public record DocumentView(long sequence, Instant issuedAt, String author, String comment,
                                CentralConfiguration.Target target, CentralConfiguration.Priority priority,
-                               CentralConfiguration.Routing routing, CentralConfiguration.Dicom dicom) {
+                               CentralConfiguration.Routing routing, CentralConfiguration.Dicom dicom,
+                               CentralConfiguration.History history) {
     }
 
     /**
@@ -66,7 +67,8 @@ public class AdminService {
                     r == null ? null : r.refusal(), r == null ? null : r.reportedAt());
         }).sorted(Comparator.comparing(BoxView::displayName)).toList();
         List<DocumentView> documents = configurations.published().reversed().stream().map(c -> new DocumentView(
-                c.sequence(), c.issuedAt(), c.author(), c.comment(), c.target(), c.priority(), c.routing(), c.dicom()))
+                c.sequence(), c.issuedAt(), c.author(), c.comment(), c.target(), c.priority(), c.routing(), c.dicom(),
+                c.history()))
                 .toList();
         List<String> groups = views.stream().filter(b -> "ACTIVE".equals(b.status()))
                 .flatMap(b -> b.groups().stream()).distinct().sorted().toList();
@@ -76,7 +78,7 @@ public class AdminService {
     /** Brouillon demandé par l'interface. */
     public record DraftRequest(CentralConfiguration.Target target, String author, String comment,
                                CentralConfiguration.Priority priority, CentralConfiguration.Routing routing,
-                               CentralConfiguration.Dicom dicom) {
+                               CentralConfiguration.Dicom dicom, CentralConfiguration.History history) {
     }
 
     /** Brouillon vérifié, et ses règles compilées. */
@@ -88,7 +90,7 @@ public class AdminService {
         try {
             draft = CentralConfiguration.draft(organization, request.target(), configurations.nextSequence(),
                     clock.instant(), blankToNull(request.author()), blankToNull(request.comment()), request.priority(),
-                    request.routing(), request.dicom());
+                    request.routing(), request.dicom(), request.history());
         } catch (DirectoryException | NullPointerException e) {
             throw new InvalidDocumentException(e.getMessage() == null ? "Brouillon incomplet" : e.getMessage());
         }

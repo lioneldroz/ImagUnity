@@ -99,6 +99,9 @@
       <label>Nœuds et routes DICOM (JSON) <span class="indication">plus simple depuis l'interface du responsable, onglet « Configuration des box »</span>
         <textarea id="dicom" rows="4" spellcheck="false" placeholder='{ "nodes": [ { "name": "pacs-nord", "aet": "PACS_NORD", "host": "10.2.0.15", "port": 104, "source": true, "destination": true } ], "outgoing": [ { "name": "vers-chu-b", "from": ["pacs-nord"], "to": ["&lt;identifiant de box&gt;"] } ], "incoming": [ { "name": "tout-au-pacs", "to": ["pacs-nord"] } ] }'></textarea>
       </label>
+      <label>Conservation de l'historique des transferts (JSON) <span class="indication">en jours, de 30 à 7300 ; purge chaque jour à l'heure indiquée, 03:00 par défaut</span>
+        <textarea id="historique" rows="2" spellcheck="false" placeholder='{ "keepDays": 365, "purgeAt": "03:00" }'></textarea>
+      </label>
       <p class="discret">Syntaxe des règles et des filtres : <code>and</code> (tous les champs), <code>or</code> (un champ
         suffit), valeurs exactes, <code>*</code>, <code>?</code>, alternatives <code>|</code>, négation <code>!</code>.</p>
       <div class="actions"><button type="button" id="preparer">Vérifier et préparer le document</button></div>

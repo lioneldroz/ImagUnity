@@ -39,6 +39,7 @@ import java.util.UUID;
  * @param priority     règles de priorité des séries, ou {@code null} : priorité par défaut pour toutes
  * @param routing      ancien routage par champ DICOM, que les box à jour ignorent, ou {@code null}
  * @param dicom        nœuds DICOM du site et routes source → destination, ou {@code null} : aucun envoi admis
+ * @param history      conservation de l'historique des transferts, ou {@code null} : durée et heure par défaut
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record CentralConfiguration(String type, String suite, String organization, Target target, long sequence,
@@ -47,12 +48,13 @@ public record CentralConfiguration(String type, String suite, String organizatio
                                    @JsonInclude(JsonInclude.Include.NON_NULL) String comment,
                                    @JsonInclude(JsonInclude.Include.NON_NULL) Priority priority,
                                    @JsonInclude(JsonInclude.Include.NON_NULL) Routing routing,
-                                   @JsonInclude(JsonInclude.Include.NON_NULL) Dicom dicom) {
+                                   @JsonInclude(JsonInclude.Include.NON_NULL) Dicom dicom,
+                                   @JsonInclude(JsonInclude.Include.NON_NULL) History history) {
 
     /** Document sans bloc DICOM (antérieur aux nœuds et routes centralisés). */
     public CentralConfiguration(String type, String suite, String organization, Target target, long sequence,
                                 Instant issuedAt, String author, String comment, Priority priority, Routing routing) {
-        this(type, suite, organization, target, sequence, issuedAt, author, comment, priority, routing, null);
+        this(type, suite, organization, target, sequence, issuedAt, author, comment, priority, routing, null, null);
     }
 
     /**
@@ -127,6 +129,21 @@ public record CentralConfiguration(String type, String suite, String organizatio
         public Optional<Node> node(String name) {
             return nodes.stream().filter(n -> n.name().equals(name)).findFirst();
         }
+    }
+
+    /**
+     * Conservation de l'historique des transferts terminés par la box.
+     *
+     * @param keepDays jours de conservation, de {@link #MIN_DAYS} à {@link #MAX_DAYS} ; obligatoire
+     * @param purgeAt  heure de la purge quotidienne, heure locale de la box ({@code HH:mm}), ou
+     *                 {@code null} : heure par défaut
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record History(Integer keepDays, @JsonInclude(JsonInclude.Include.NON_NULL) String purgeAt) {
+
+        public static final int MIN_DAYS = 30;
+        /** Vingt ans. */
+        public static final int MAX_DAYS = 7300;
     }
 
     public static final String TYPE = "imagunity.configuration";
@@ -262,8 +279,15 @@ public record CentralConfiguration(String type, String suite, String organizatio
     public static CentralConfiguration draft(String organization, Target target, long sequence, Instant issuedAt,
                                              String author, String comment, Priority priority, Routing routing,
                                              Dicom dicom) {
+        return draft(organization, target, sequence, issuedAt, author, comment, priority, routing, dicom, null);
+    }
+
+    /** Nouveau document à signer, avec la conservation de l'historique. */
+    public static CentralConfiguration draft(String organization, Target target, long sequence, Instant issuedAt,
+                                             String author, String comment, Priority priority, Routing routing,
+                                             Dicom dicom, History history) {
         CentralConfiguration draft = new CentralConfiguration(TYPE, Suite.ID, organization, target, sequence,
-                issuedAt, author, comment, priority, routing, dicom);
+                issuedAt, author, comment, priority, routing, dicom, history);
         draft.checkShape();
         return draft;
     }
@@ -344,6 +368,9 @@ public record CentralConfiguration(String type, String suite, String organizatio
             text.append(", DICOM : ").append(dicom.nodes().size()).append(" nœud(s), ")
                     .append(dicom.outgoing().size()).append(" route(s) sortante(s), ").append(dicom.incoming().size())
                     .append(" route(s) entrante(s)");
+        }
+        if (history != null) {
+            text.append(", historique : ").append(history.keepDays()).append(" jours");
         }
         return text.toString();
     }

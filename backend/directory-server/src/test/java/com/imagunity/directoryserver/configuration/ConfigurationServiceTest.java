@@ -46,7 +46,7 @@ class ConfigurationServiceTest {
         assertThat(admin.state().documents()).isEmpty();
         assertThat(admin.state().nextSequence()).as("la numérotation continue").isEqualTo(8);
         CentralConfiguration draft = admin.draft(new AdminService.DraftRequest(CentralConfiguration.Target.everyone(),
-                null, null, new CentralConfiguration.Priority(3, List.of()), null, null));
+                null, null, new CentralConfiguration.Priority(3, List.of()), null, null, null));
         service.publish(current.signConfiguration(draft));
 
         assertThat(admin.state().documents()).extracting(AdminService.DocumentView::sequence).containsExactly(8L);
@@ -67,7 +67,7 @@ class ConfigurationServiceTest {
     private void assertNotPublished(CentralConfiguration.Priority priority, CentralConfiguration.Dicom dicom,
                                     String rule, String reason) {
         assertThatThrownBy(() -> admin.draft(new AdminService.DraftRequest(CentralConfiguration.Target.everyone(),
-                null, null, priority, null, dicom))).isInstanceOf(InvalidDocumentException.class)
+                null, null, priority, null, dicom, null))).isInstanceOf(InvalidDocumentException.class)
                 .hasMessageContaining(rule).hasMessageContaining(reason);
         CentralConfiguration signed = CentralConfiguration.draft("chu-exemple", CentralConfiguration.Target.everyone(),
                 20, clock.instant(), null, null, priority, null, dicom);
@@ -87,7 +87,7 @@ class ConfigurationServiceTest {
     @Test
     void aNegatedListOfValuesIsPublished() {
         assertThatCode(() -> admin.draft(new AdminService.DraftRequest(CentralConfiguration.Target.everyone(), null,
-                null, priority("Modality", " !MR|CT"), null, route("SeriesDescription", "*URGENT!*|A"))))
+                null, priority("Modality", " !MR|CT"), null, route("SeriesDescription", "*URGENT!*|A"), null)))
                 .doesNotThrowAnyException();
     }
 
@@ -97,14 +97,14 @@ class ConfigurationServiceTest {
         assertNotPublished(null, route("RequestAttributesSequence", "!"), "Route sortante sortie", "inutilisable");
         assertNotPublished(priority("PixelData", "!"), null, "Règle de priorité regle", "inutilisable");
         assertThatCode(() -> admin.draft(new AdminService.DraftRequest(CentralConfiguration.Target.everyone(), null,
-                null, priority("SOPClassUID", "1.2*"), null, route("Rows", "512"))))
+                null, priority("SOPClassUID", "1.2*"), null, route("Rows", "512"), null)))
                 .as("texte, identifiant ou nombre").doesNotThrowAnyException();
     }
 
     @Test
     void aTrialWithoutPriorityRulesGivesNoPriority() {
         AdminService.DraftRequest routesOnly = new AdminService.DraftRequest(CentralConfiguration.Target.everyone(),
-                null, null, null, null, route("Modality", "CT"));
+                null, null, null, null, route("Modality", "CT"), null);
         assertThat(admin.trial(routesOnly, Map.of("Modality", "CT"))).isEqualTo(new AdminService.Trial(0, null));
     }
 }

@@ -200,6 +200,7 @@ function afficher() {
       const routes = (d.dicom.outgoing || []).length + (d.dicom.incoming || []).length;
       portee("DICOM : " + noeuds + " nœud" + (noeuds > 1 ? "s" : "") + ", " + routes + " route" + (routes > 1 ? "s" : ""));
     }
+    if (d.history) portee("historique : " + d.history.keepDays + " jours" + (d.history.purgeAt ? ", purge à " + d.history.purgeAt : ""));
     texte.append(portees);
     const reprendre = element("button", "secondaire", "Reprendre comme brouillon");
     reprendre.type = "button";
@@ -215,6 +216,7 @@ function afficher() {
 function reprendreVersion(d) {
   $("priorite").value = d.priority ? JSON.stringify(d.priority, null, 2) : "";
   $("dicom").value = d.dicom ? JSON.stringify(d.dicom, null, 2) : "";
+  $("historique").value = d.history ? JSON.stringify(d.history, null, 2) : "";
   document.querySelector("input[name=cible][value=" + (d.target.all ? "toutes" : "liste") + "]").checked = true;
   for (const c of $("choix-box").querySelectorAll("input")) c.checked = !d.target.all && (d.target.boxes || []).includes(c.value);
   for (const c of $("choix-groupes").querySelectorAll("input")) c.checked = !d.target.all && (d.target.groups || []).includes(c.value);
@@ -240,6 +242,7 @@ function brouillon() {
     author: $("auteur").value, comment: $("motif").value,
     priority: lireJson("priorite", "Priorité"),
     dicom: lireJson("dicom", "Configuration DICOM"),
+    history: lireJson("historique", "Conservation de l'historique"),
   };
 }
 

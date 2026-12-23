@@ -20,6 +20,7 @@ final class ConfigurationChecks {
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
     /** AET : 1 à 16 caractères sûrs (ils servent aussi de noms de dossiers dans la box). */
     private static final Pattern AET = Pattern.compile("[A-Za-z0-9_\\-]{1,16}");
+    private static final Pattern TIME = Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]");
     /** Nœuds et routes au plus, par document. */
     static final int MAX_DICOM_ITEMS = 64;
 
@@ -37,11 +38,15 @@ final class ConfigurationChecks {
         if (c.sequence() < 1 || c.sequence() > CentralConfiguration.MAX_SEQUENCE) {
             throw new DirectoryException("Configuration : numéro de version invalide " + c.sequence());
         }
-        if (c.priority() == null && c.routing() == null && c.dicom() == null) {
-            throw new DirectoryException("Configuration vide : ni priorité, ni routage, ni configuration DICOM");
+        if (c.priority() == null && c.routing() == null && c.dicom() == null && c.history() == null) {
+            throw new DirectoryException("Configuration vide : ni priorité, ni routage, ni configuration DICOM, ni "
+                    + "conservation de l'historique");
         }
         if (c.dicom() != null) {
             checkDicom(c.dicom());
+        }
+        if (c.history() != null) {
+            checkHistory(c.history());
         }
         if (c.priority() != null) {
             Integer byDefault = c.priority().defaultPriority();
@@ -52,6 +57,19 @@ final class ConfigurationChecks {
         }
         if (c.routing() != null) {
             checkRules(c.routing().rules(), "routage", false);
+        }
+    }
+
+    private static void checkHistory(CentralConfiguration.History history) {
+        Integer days = history.keepDays();
+        if (days == null || days < CentralConfiguration.History.MIN_DAYS
+                || days > CentralConfiguration.History.MAX_DAYS) {
+            throw new DirectoryException("Historique : conservation de " + CentralConfiguration.History.MIN_DAYS + " à "
+                    + CentralConfiguration.History.MAX_DAYS + " jours (« keepDays » : " + days + ")");
+        }
+        if (history.purgeAt() != null && !TIME.matcher(history.purgeAt()).matches()) {
+            throw new DirectoryException("Historique : heure de purge invalide « " + history.purgeAt()
+                    + " » (HH:mm, de 00:00 à 23:59)");
         }
     }
 
