@@ -86,6 +86,11 @@ class NotifyingRepositoriesTest {
         assertThat(repository.countByState()).containsEntry(TransferState.RECEIVED, 1L);
         assertThat(repository.parts(transfer.id())).containsExactly(part);
         assertThat(repository.findPartByTransportFileId(9)).contains(part);
+        Transfer failed = transfer.failed("essai", now);
+        repository.update(failed);
+        assertThat(repository.findFinishedBefore(now.plusSeconds(1), 5)).containsExactly(failed);
+        repository.delete(List.of(failed.id()));
+        assertThat(repository.find(failed.id())).isEmpty();
         repository.sync();
         assertThat(transfers.syncs).isEqualTo(1);
     }

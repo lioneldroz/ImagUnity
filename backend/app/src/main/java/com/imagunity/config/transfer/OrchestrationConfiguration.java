@@ -7,6 +7,7 @@ import com.imagunity.api.transfer.NotifyingTransferRepository;
 import com.imagunity.config.FormerSettings;
 import com.imagunity.config.Lifecycle;
 import com.imagunity.config.Phases;
+import com.imagunity.configuration.CentralRules;
 import com.imagunity.configuration.ReloadablePriority;
 import com.imagunity.dicom.restore.DicomRestorer;
 import com.imagunity.domain.exam.StudyRestorer;
@@ -29,6 +30,7 @@ import com.imagunity.transport.TransportException;
 import com.imagunity.transport.TransportPort;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,6 +49,9 @@ class OrchestrationConfiguration {
 
     /** Intervalle entre deux reprises des restitutions et accusés en attente. */
     private static final Duration PENDING_EVERY = Duration.ofMinutes(1);
+    /** Intervalle entre deux regards sur l'heure de purge de l'historique, et répit entre deux lots. */
+    private static final Duration PURGE_CHECK_EVERY = Duration.ofMinutes(1);
+    private static final Duration PURGE_PAUSE = Duration.ofMillis(200);
     private static final Logger LOG = LoggerFactory.getLogger(OrchestrationConfiguration.class);
 
     /** Dépôt SQL ; chaque changement est signalé aux consoles connectées. */
@@ -145,7 +150,7 @@ class OrchestrationConfiguration {
      */
     @Bean
     SmartLifecycle orchestrationLifecycle(SendOrchestrator orchestrator, ReceiveOrchestrator receiver,
-                                          PairingService pairing, TransportPort transport) {
+                                          PairingService pairing, TransportPort transport, HistoryPurge purge) {
         PendingReceptions pending = new PendingReceptions(receiver, PENDING_EVERY);
         return new Lifecycle(Phases.ORCHESTRATION, () -> {
             pairing.start();
@@ -157,6 +162,17 @@ class OrchestrationConfiguration {
                 LOG.warn("Rattrapage des arrivées impossible : {}", e.getMessage());
             }
             pending.start();
-        }, pending::stop);
+            purge.start();
+        }, () -> {
+            purge.stop();
+            pending.stop();
+        });
+    }
+
+    /** Durée de conservation et heure de purge de la configuration centrale ; heure locale de la box. */
+    @Bean
+    HistoryPurge historyPurge(ObjectProvider<CentralRules> rules, SendOrchestrator sender, Clock clock) {
+        return new HistoryPurge(rules.getObject()::history, List.of(sender::purge), clock, ZoneId.systemDefault(),
+                PURGE_CHECK_EVERY, PURGE_PAUSE);
     }
 }

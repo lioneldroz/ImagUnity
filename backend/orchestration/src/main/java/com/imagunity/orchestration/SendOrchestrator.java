@@ -145,6 +145,23 @@ public final class SendOrchestrator {
         return result;
     }
 
+    /**
+     * Efface l'historique des transferts terminés sans changement depuis cette date, et les paquets qu'un échec gardait
+     * pour une relance. Sur le fil de l'orchestrateur : aucun de ces transferts ne peut être relancé au même moment.
+     *
+     * @param limit transferts effacés au plus, pour ne pas retenir longtemps les autres étapes
+     * @return nombre de transferts effacés ; égal à {@code limit}, il peut en rester
+     */
+    public CompletableFuture<Integer> purge(Instant before, int limit) {
+        return CompletableFuture.supplyAsync(() -> {
+            List<Transfer> old = transfers.findFinishedBefore(before, limit);
+            // Les paquets d'abord : après un arrêt entre les deux, plus rien n'indiquerait qu'ils sont à supprimer.
+            old.forEach(outbox::clear);
+            transfers.delete(old.stream().map(Transfer::id).toList());
+            return old.size();
+        }, executor);
+    }
+
     private void run(Runnable step) {
         executor.execute(() -> {
             try {

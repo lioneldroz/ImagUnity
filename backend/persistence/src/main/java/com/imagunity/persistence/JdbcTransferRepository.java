@@ -7,6 +7,7 @@ import com.imagunity.domain.transfer.TransferState;
 import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -155,6 +156,24 @@ public final class JdbcTransferRepository implements TransferRepository {
                         + "AND destination = ? ORDER BY created_at DESC")
                 .params(studyInstanceUid, calledAet, destination)
                 .query(JdbcTransferRepository::transfer).list();
+    }
+
+    @Override
+    public List<Transfer> findFinishedBefore(Instant before, int limit) {
+        return jdbc.sql("SELECT * FROM transfer t WHERE state IN ('ACKNOWLEDGED', 'FAILED') AND updated_at < :before "
+                        + "AND NOT EXISTS (SELECT 1 FROM transfer o WHERE o.study_uid = t.study_uid "
+                        + "AND o.called_aet = t.called_aet AND o.destination = t.destination "
+                        + "AND o.created_at < t.created_at AND o.updated_at >= :before AND o.state <> 'ACKNOWLEDGED') "
+                        + "ORDER BY updated_at LIMIT :limit")
+                .param("before", Sql.utc(before)).param("limit", limit)
+                .query(JdbcTransferRepository::transfer).list();
+    }
+
+    @Override
+    public void delete(List<UUID> transferIds) {
+        // Paquets et instances suivent (ON DELETE CASCADE).
+        tx.executeWithoutResult(status -> transferIds.forEach(id ->
+                jdbc.sql("DELETE FROM transfer WHERE id = ?").param(id).update()));
     }
 
     private static Transfer transfer(ResultSet rs, int row) throws SQLException {

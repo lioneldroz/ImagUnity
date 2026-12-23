@@ -1037,4 +1037,20 @@ class SendOrchestratorTest {
 
         assertThat(onDisk).containsExactly(TransferState.ACKNOWLEDGED);
     }
+
+    @Test
+    void anOldTransferIsPurgedWithThePacketsKeptForARetry() throws IOException {
+        Transfer announced = announcedTransfer();
+        assertThat(orchestrator.purge(clock.instant().plusSeconds(1), 10).join()).as("en cours").isZero();
+        receive(BOX_B, ack(announced, TransferAck.Result.FAILED, "PACS plein"));
+        assertThat(orchestrator.purge(clock.instant(), 10).join()).as("trop récent").isZero();
+        assertThat(outboxOf(announced)).isNotEmptyDirectory();
+
+        assertThat(orchestrator.purge(clock.instant().plusSeconds(1), 10).join()).isEqualTo(1);
+
+        assertThat(transfers.transfers).isEmpty();
+        assertThat(transfers.parts(announced.id())).isEmpty();
+        assertThat(outboxOf(announced)).doesNotExist();
+        assertThat(dir.resolve("outbox")).exists();
+    }
 }

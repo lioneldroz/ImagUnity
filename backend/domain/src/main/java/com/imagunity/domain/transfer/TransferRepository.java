@@ -1,5 +1,6 @@
 package com.imagunity.domain.transfer;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,4 +64,14 @@ public interface TransferRepository {
 
     /** Comme {@link #findActive}, transferts terminés compris. */
     List<Transfer> findByStudy(String studyInstanceUid, String calledAet, String destination);
+
+    /**
+     * Transferts terminés (confirmés ou en échec), sans changement depuis cette date, du plus ancien au plus récent.
+     * Un transfert plus récent qu'un autre de la même étude, encore susceptible d'être relancé, n'y est pas : sans lui,
+     * une relance remettrait chez le destinataire une version qu'il a remplacée.
+     */
+    List<Transfer> findFinishedBefore(Instant before, int limit);
+
+    /** Efface ces transferts, avec leurs paquets et leurs instances. */
+    void delete(List<UUID> transferIds);
 }

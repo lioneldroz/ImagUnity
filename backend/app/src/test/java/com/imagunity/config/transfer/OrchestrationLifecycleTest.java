@@ -16,8 +16,10 @@ import com.imagunity.transport.TransportPort;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -80,7 +82,9 @@ class OrchestrationLifecycleTest {
         ReceiveOrchestrator receiver = new ReceiveOrchestrator(null, null, transport, new PackageReader(1), null,
                 Path.of("inbox"), 1, idle, idle, Clock.systemUTC(), PeerSecurity.none());
         PairingService pairing = new PairingService(null, transport, Clock.systemUTC(), Duration.ofHours(1));
-        return new OrchestrationConfiguration().orchestrationLifecycle(sender, receiver, pairing, transport);
+        return new OrchestrationConfiguration().orchestrationLifecycle(sender, receiver, pairing, transport,
+                new HistoryPurge(Optional::empty, List.of(), Clock.systemUTC(), ZoneOffset.UTC, Duration.ofMinutes(1),
+                        Duration.ZERO));
     }
 
     @Test

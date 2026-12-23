@@ -6,6 +6,7 @@ import com.imagunity.domain.transfer.TransferRepository;
 import com.imagunity.domain.transfer.TransferState;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -117,5 +118,15 @@ public final class NotifyingTransferRepository implements TransferRepository {
     @Override
     public List<Transfer> findByStudy(String studyInstanceUid, String calledAet, String destination) {
         return delegate.findByStudy(studyInstanceUid, calledAet, destination);
+    }
+
+    @Override
+    public List<Transfer> findFinishedBefore(Instant before, int limit) {
+        return delegate.findFinishedBefore(before, limit);
+    }
+
+    @Override
+    public void delete(List<UUID> transferIds) {
+        delegate.delete(transferIds);
     }
 }

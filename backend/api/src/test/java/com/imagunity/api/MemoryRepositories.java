@@ -9,6 +9,7 @@ import com.imagunity.domain.transfer.Transfer;
 import com.imagunity.domain.transfer.TransferPart;
 import com.imagunity.domain.transfer.TransferRepository;
 import com.imagunity.domain.transfer.TransferState;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -87,6 +88,21 @@ public final class MemoryRepositories {
         public List<Transfer> findRecent(int limit) {
             return transfers.values().stream().sorted(Comparator.comparing(Transfer::updatedAt).reversed())
                     .limit(limit).toList();
+        }
+
+        @Override
+        public List<Transfer> findFinishedBefore(Instant before, int limit) {
+            return transfers.values().stream().filter(t -> t.state().isTerminal() && t.updatedAt().isBefore(before))
+                    .sorted(Comparator.comparing(Transfer::updatedAt)).limit(limit).toList();
+        }
+
+        @Override
+        public void delete(List<UUID> transferIds) {
+            transferIds.forEach(id -> {
+                transfers.remove(id);
+                parts.remove(id);
+                instances.remove(id);
+            });
         }
 
         @Override

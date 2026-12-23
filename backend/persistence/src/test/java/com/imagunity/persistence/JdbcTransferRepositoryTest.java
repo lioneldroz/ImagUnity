@@ -250,4 +250,61 @@ class JdbcTransferRepositoryTest {
                 "SELECT * FROM transfer ORDER BY updated_at DESC, created_at DESC LIMIT 50"))
                 .containsIgnoringCase("idx_transfer_recent").contains("index sorted");
     }
+
+    private Transfer finished(String study, TransferState state, Instant createdAt, Instant updatedAt) {
+        Transfer transfer = new Transfer(UUID.randomUUID(), study, "IU_TO_B", "box-b", state, 1, "groupe", 1, null,
+                createdAt, updatedAt);
+        repository.create(transfer);
+        return transfer;
+    }
+
+    @Test
+    void onlyOldFinishedTransfersAreFoundOldestFirst() {
+        Instant old = now.minus(400, ChronoUnit.DAYS);
+        Instant limit = now.minus(365, ChronoUnit.DAYS);
+        for (TransferState state : TransferState.values()) {
+            finished("2.25.1" + state.ordinal(), state, now, limit); // juste à la limite : gardés
+            if (!state.isTerminal()) {
+                finished("2.25.2" + state.ordinal(), state, old, old); // jamais terminés : gardés
+            }
+        }
+        Transfer failed = finished("2.25.3", TransferState.FAILED, old, old.plusSeconds(1));
+        Transfer acknowledged = finished("2.25.4", TransferState.ACKNOWLEDGED, old, old);
+
+        assertThat(repository.findFinishedBefore(limit, 10)).extracting(Transfer::id)
+                .containsExactly(acknowledged.id(), failed.id());
+        assertThat(repository.findFinishedBefore(limit, 1)).extracting(Transfer::id)
+                .containsExactly(acknowledged.id());
+    }
+
+    @Test
+    void aVersionSentAfterATransferThatCanStillBeRetriedIsKept() {
+        Instant old = now.minus(400, ChronoUnit.DAYS);
+        Instant limit = now.minus(365, ChronoUnit.DAYS);
+        Transfer retriable = finished("2.25.1", TransferState.FAILED, old, now);
+        Transfer correction = finished("2.25.1", TransferState.ACKNOWLEDGED, old.plusSeconds(60), old.plusSeconds(90));
+        assertThat(repository.findFinishedBefore(limit, 10)).isEmpty();
+
+        repository.delete(List.of(retriable.id()));
+        assertThat(repository.findFinishedBefore(limit, 10)).extracting(Transfer::id).containsExactly(correction.id());
+    }
+
+    @Test
+    void aTransferIsDeletedWithItsPartsAndInstances() {
+        Transfer gone = finished("2.25.1", TransferState.FAILED, now, now);
+        Transfer kept = finished("2.25.2", TransferState.FAILED, now, now);
+        for (Transfer transfer : List.of(gone, kept)) {
+            repository.saveParts(transfer.id(), List.of(part(transfer.id(), 1, 1)));
+            repository.saveInstances(transfer.id(), Map.of("2.25.9", "a".repeat(64)));
+        }
+
+        repository.delete(List.of(gone.id()));
+
+        assertThat(repository.find(gone.id())).isEmpty();
+        assertThat(repository.parts(gone.id())).isEmpty();
+        assertThat(repository.instances(gone.id())).isEmpty();
+        assertThat(repository.find(kept.id())).contains(kept);
+        assertThat(repository.parts(kept.id())).hasSize(1);
+        assertThat(repository.instances(kept.id())).hasSize(1);
+    }
 }
