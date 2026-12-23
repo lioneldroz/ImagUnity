@@ -38,7 +38,7 @@ import java.util.concurrent.Executor;
  * nouvelle tentative ; les paquets de la tentative ratée ont été écartés à l'échec. Une nouvelle annonce d'un
  * transfert déjà restitué ne déclenche qu'un nouvel accusé, et ses paquets ne sont pas retéléchargés.
  * Une nouvelle annonce reçue pendant la réception remplace la précédente, sans perdre les paquets déjà restitués.
- * Une annonce déjà reçue (même date d'émission, rejouée par le rattrapage du transport) est ignorée.
+ * Une annonce déjà reçue (même date d'émission, remise par le transport) ne fait que reprendre ce qui restait à faire.
  *
  * <p>Ce qui vient d'un partenaire n'est pas fiable :
  * <ul>
@@ -161,7 +161,9 @@ public final class ReceiveOrchestrator {
         if (existing.isPresent()) {
             InboundTransfer known = existing.get();
             if (isReplay(known, a)) {
-                return; // même annonce, rejouée après un redémarrage
+                // Même annonce, remise après un redémarrage ou une erreur : ce qui restait à faire reprend.
+                tryComplete(peer.get().name(), known.packageGroupId());
+                return;
             }
             if (known.state() == InboundTransfer.State.RESTORED) {
                 sendAck(known); // l'émetteur n'a pas eu l'accusé : il relance, on le lui renvoie

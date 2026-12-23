@@ -141,6 +141,8 @@ final class InMemoryRepositories {
     }
 
     static final class Inbound implements com.imagunity.domain.inbound.InboundRepository {
+        /** Simule une base indisponible au n-ième enregistrement de transfert à venir (0 : jamais). */
+        int failTransferSave;
         final Map<Long, com.imagunity.domain.inbound.InboundFile> files = new LinkedHashMap<>();
         final Map<String, com.imagunity.domain.inbound.InboundTransfer> transfers = new LinkedHashMap<>();
 
@@ -172,6 +174,9 @@ final class InMemoryRepositories {
 
         @Override
         public void saveTransfer(com.imagunity.domain.inbound.InboundTransfer t) {
+            if (failTransferSave > 0 && --failTransferSave == 0) {
+                throw new IllegalStateException("base indisponible");
+            }
             transfers.put(t.peerName() + "/" + t.transferId(), t);
         }
 

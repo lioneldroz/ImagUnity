@@ -93,14 +93,17 @@ final class InboundPackets {
         }
     }
 
+    /** Paquet reçu ; signalé de nouveau après une erreur, il reprend même si son arrivée est déjà enregistrée. */
     void onReceived(TransportEvent.FileReceived received) {
-        Optional<InboundFile> file = inbound.findFile(received.fileId())
-                .filter(f -> f.state() == InboundFile.State.DOWNLOADING);
+        Optional<InboundFile> file = inbound.findFile(received.fileId()).filter(f ->
+                f.state() == InboundFile.State.DOWNLOADING || f.state() == InboundFile.State.DOWNLOADED);
         if (file.isEmpty()) {
             return;
         }
-        Path path = received.path() != null ? received.path() : file.get().file();
-        inbound.saveFile(file.get().downloaded(path, clock.instant()));
+        if (file.get().state() == InboundFile.State.DOWNLOADING) {
+            Path path = received.path() != null ? received.path() : file.get().file();
+            inbound.saveFile(file.get().downloaded(path, clock.instant()));
+        }
         arrival.accept(file.get().peerName(), PacketName.groupOf(file.get().fileName()));
         discardIfAlreadyRestored(file.get());
     }

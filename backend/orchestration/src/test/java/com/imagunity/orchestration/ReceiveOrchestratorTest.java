@@ -875,4 +875,35 @@ class ReceiveOrchestratorTest {
         announce(a); // remise de nouveau par le transport
         assertThat(onDisk).containsExactly(a.transferId());
     }
+
+    // --- Événement remis après une panne de la base ---
+
+    @Test
+    void anArrivalInterruptedAfterTheFileWasSavedIsFinishedWhenItIsSignalledAgain() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        announce(announcement(parts));
+        long fileId = offer(parts.getFirst());
+        inbound.failTransferSave = 1;
+
+        assertThatThrownBy(() -> download(fileId, parts.getFirst())).hasMessageContaining("base indisponible");
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.ANNOUNCED);
+        orchestrator.onTransportEvent(new TransportEvent.FileReceived(SENDER, fileId, transport.downloads.get(fileId)));
+
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(sentAck().result()).isEqualTo(TransferAck.Result.RESTORED);
+    }
+
+    @Test
+    void anAnnouncementInterruptedAfterItWasSavedIsFinishedWhenItIsDeliveredAgain() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        download(offer(parts.getFirst()), parts.getFirst());
+        TransferAnnouncement a = announcement(parts);
+        inbound.failTransferSave = 2; // l'annonce est enregistrée, pas la restitution
+
+        assertThatThrownBy(() -> announce(a)).hasMessageContaining("base indisponible");
+        announce(a);
+
+        assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(sentAck().result()).isEqualTo(TransferAck.Result.RESTORED);
+    }
 }
