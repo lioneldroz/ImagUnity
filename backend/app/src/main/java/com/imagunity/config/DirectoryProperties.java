@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -39,25 +38,6 @@ public record DirectoryProperties(
         @DefaultValue("false") boolean identityTpm,
         String identityTpmPcrs,
         String enrollmentCode) {
-
-    /** Constructeur utilisé pour lier la configuration. */
-    @ConstructorBinding
-    public DirectoryProperties {
-    }
-
-    /** Annuaire sans phrase de passe pour l'identité (tests). */
-    public DirectoryProperties(URI url, Path organizationKey, String organizationCode, Path identityFile,
-                               Duration syncInterval) {
-        this(url, organizationKey, organizationCode, identityFile, syncInterval, null, null, false, null,
-                null);
-    }
-
-    /** Annuaire sans TPM (tests). */
-    public DirectoryProperties(URI url, Path organizationKey, String organizationCode, Path identityFile,
-                               Duration syncInterval, String identityPassphrase, String identityPassphraseFile) {
-        this(url, organizationKey, organizationCode, identityFile, syncInterval, identityPassphrase,
-                identityPassphraseFile, false, null, null);
-    }
 
     /**
      * Phrase de passe de l'identité ({@code null} : aucune).

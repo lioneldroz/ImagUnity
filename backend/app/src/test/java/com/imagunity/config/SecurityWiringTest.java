@@ -130,7 +130,7 @@ class SecurityWiringTest {
     void dicomwebAccountIsOptionalAndDistinct() {
         PasswordEncoder encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
         SecurityConfiguration configuration = new SecurityConfiguration();
-        ConsoleAccessProperties console = new ConsoleAccessProperties("operateur", "secret-operateur");
+        ConsoleAccessProperties console = TestProperties.console("operateur", "secret-operateur");
 
         assertThat(((InMemoryUserDetailsManager) configuration.accounts(
                 console, new DicomWebProperties("pacs", ""), encoder)).userExists("pacs")).isFalse();
@@ -176,13 +176,13 @@ class SecurityWiringTest {
         Assertions.assertThatThrownBy(() -> SecurityConfiguration.writeOwnerOnly(
                 dir.resolve("bloque"), "x")).isInstanceOf(UncheckedIOException.class);
         String hash = encoder.encode("secret");
-        UserDetails hashed = configuration.operator(new ConsoleAccessProperties("chef", hash), encoder)
+        UserDetails hashed = configuration.operator(TestProperties.console("chef", hash), encoder)
                 .loadUserByUsername("chef");
 
-        String braces = configuration.operator(new ConsoleAccessProperties("chef", "{Secret}2026"), encoder)
+        String braces = configuration.operator(TestProperties.console("chef", "{Secret}2026"), encoder)
                 .loadUserByUsername("chef").getPassword();
         assertThat(encoder.matches("{Secret}2026", braces)).as("mot de passe en clair commençant par {").isTrue();
-        UserDetails pacs = configuration.accounts(new ConsoleAccessProperties("chef", "x"),
+        UserDetails pacs = configuration.accounts(TestProperties.console("chef", "x"),
                 new DicomWebProperties("pacs", "{Pacs}2026"), encoder).loadUserByUsername("pacs");
         assertThat(encoder.matches("{Pacs}2026", pacs.getPassword())).isTrue();
 
@@ -193,6 +193,5 @@ class SecurityWiringTest {
                 .isNotEqualTo(SecurityConfiguration.generatedPassword());
         assertThat(configuration.operator(new ConsoleAccessProperties("x", null, dir.resolve("x.txt")), encoder)
                 .loadUserByUsername("x")).isNotNull();
-        assertThat(new ConsoleAccessProperties("y", "z").generatedPasswordFile()).isNotNull();
     }
 }

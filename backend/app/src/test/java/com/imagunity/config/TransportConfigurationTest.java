@@ -31,8 +31,7 @@ import org.springframework.context.SmartLifecycle;
 class TransportConfigurationTest {
 
     private final TransportConfiguration configuration = new TransportConfiguration();
-    private static final IuTransportProperties NO_RELAY = new IuTransportProperties(null, Path.of("x"),
-            Duration.ofHours(72), 2, Duration.ofDays(8), true, "auto");
+    private static final IuTransportProperties NO_RELAY = TestProperties.relay(null, Path.of("x"), Duration.ofHours(72), 2, Duration.ofDays(8), true, "auto");
 
     @TempDir
     Path dir;
@@ -60,8 +59,7 @@ class TransportConfigurationTest {
     void iuTransportUsesTheDirectory() throws IOException {
         // Dossier hors de @TempDir : le transport démarré peut encore y écrire en arrière-plan à la fin du test.
         Path state = Files.createTempDirectory("iu-etat-");
-        var iu = new IuTransportProperties(URI.create("http://relais:8443"), state, Duration.ofHours(72), 2,
-                Duration.ofDays(8), true, "auto");
+        var iu = TestProperties.relay(URI.create("http://relais:8443"), state, Duration.ofHours(72), 2, Duration.ofDays(8), true, "auto");
         BoxIdentity identity = new BoxIdentity(UUID.randomUUID(), HybridKeyPair.generate(),
                 HybridKemKeyPair.generate());
 
@@ -83,14 +81,13 @@ class TransportConfigurationTest {
     @Test
     void chunkSizeIsAutomaticOrOneOfTheAdmittedSizes() {
         assertThat(NO_RELAY.chunkSizeBytes()).isZero();
-        assertThat(new IuTransportProperties(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1), true, "1MB")
+        assertThat(TestProperties.relay(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1), true, "1MB")
                 .chunkSizeBytes()).isEqualTo(1024 * 1024);
-        assertThat(new IuTransportProperties(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1), true, " ")
+        assertThat(TestProperties.relay(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1), true, " ")
                 .chunkSizeBytes()).isZero();
-        assertThat(new IuTransportProperties(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1), true, null)
+        assertThat(TestProperties.relay(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1), true, null)
                 .chunkSizeBytes()).isZero();
-        assertThatThrownBy(() -> new IuTransportProperties(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1),
-                true, "beaucoup").chunkSizeBytes()).hasMessageContaining("invalide");
+        assertThatThrownBy(() -> TestProperties.relay(null, dir, Duration.ofHours(1), 1, Duration.ofDays(1), true, "beaucoup").chunkSizeBytes()).hasMessageContaining("invalide");
     }
 
     @Test

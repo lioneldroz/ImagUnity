@@ -41,18 +41,12 @@ final class AutomaticEnrollment {
     private boolean warned;
 
     /**
-     * @param code code d'enrôlement ({@code null} ou vide : aucun)
+     * @param code     code d'enrôlement ({@code null} ou vide : aucun)
+     * @param progress état de la demande, montré par la console
      * @throws IllegalArgumentException si le code est mal formé (la box refuse de démarrer)
      */
     AutomaticEnrollment(LocalDirectory directory, DirectoryClient client, BoxIdentity identity, TransportPort transport,
-                        String displayName, String code, Clock clock) {
-        this(directory, client, identity, transport, displayName, code, clock, null);
-    }
-
-    /** @param progress état de la demande, montré par la console ({@code null} : aucun) */
-    AutomaticEnrollment(LocalDirectory directory, DirectoryClient client, BoxIdentity identity, TransportPort transport,
                         String displayName, String code, Clock clock, EnrollmentProgress progress) {
-        this.progress = progress;
         this.directory = directory;
         this.client = client;
         this.identity = identity;
@@ -63,6 +57,7 @@ final class AutomaticEnrollment {
             EnrollmentCode.normalize(this.code);
         }
         this.clock = clock;
+        this.progress = progress;
     }
 
     /** Envoie la demande si la box n'est pas encore dans l'annuaire ; vrai si une demande a été envoyée. */
@@ -74,45 +69,18 @@ final class AutomaticEnrollment {
         try {
             addresses = transport.contactAddresses();
         } catch (TransportException e) {
-            if (progress != null) {
-                progress.failed(clock.instant(), "demande non envoyée, la box n'a pas d'adresse de contact : "
-                        + e.getMessage());
-            }
-            if (!warned) {
-                LOG.warn("Demande d'enrôlement non envoyée, la box n'a pas d'adresse de contact : {}", e.getMessage());
-                warned = true;
-            }
-            return false;
+            return failed("demande non envoyée, la box n'a pas d'adresse de contact : " + e.getMessage());
         }
-        EnrollmentSubmission submission = EnrollmentSubmission.of(
-                identity.enrollmentRequest(displayName, addresses, clock.instant()), code);
         try {
-            if (!client.submitEnrollment(submission)) {
-                if (progress != null) {
-                    progress.failed(clock.instant(), "demande écartée par l'annuaire : box déjà enrôlée, ou demande "
-                            + "refusée par le responsable");
-                }
-                if (!warned) {
-                    LOG.warn("Demande d'enrôlement écartée par l'annuaire : box déjà enrôlée, ou demande refusée par "
-                            + "le responsable ; nouvel essai à la lecture suivante");
-                    warned = true;
-                }
-                return false;
+            if (!client.submitEnrollment(EnrollmentSubmission.of(
+                    identity.enrollmentRequest(displayName, addresses, clock.instant()), code))) {
+                return failed("demande écartée par l'annuaire : box déjà enrôlée, ou demande refusée par le "
+                        + "responsable");
             }
         } catch (DirectoryException e) {
-            if (progress != null) {
-                progress.failed(clock.instant(), e.getMessage());
-            }
-            if (!warned) {
-                LOG.warn("Demande d'enrôlement non transmise à l'annuaire, nouvel essai à la lecture suivante : {}",
-                        e.getMessage());
-                warned = true;
-            }
-            return false;
+            return failed(e.getMessage());
         }
-        if (progress != null) {
-            progress.submitted(clock.instant());
-        }
+        progress.submitted(clock.instant());
         if (!announced) {
             LOG.info("Demande d'enrôlement transmise à l'annuaire ({}) : en attente de la signature du responsable",
                     code == null ? "sans code d'enrôlement : le responsable vérifiera l'empreinte "
@@ -120,5 +88,15 @@ final class AutomaticEnrollment {
             announced = true;
         }
         return true;
+    }
+
+    /** Raison montrée par la console à chaque échec, et journalisée une seule fois. */
+    private boolean failed(String reason) {
+        progress.failed(clock.instant(), reason);
+        if (!warned) {
+            LOG.warn("Enrôlement de la box en attente, nouvel essai à la lecture suivante : {}", reason);
+            warned = true;
+        }
+        return false;
     }
 }

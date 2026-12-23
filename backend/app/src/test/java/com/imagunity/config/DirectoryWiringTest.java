@@ -168,12 +168,9 @@ class DirectoryWiringTest {
         DirectoryConfiguration configuration = new DirectoryConfiguration();
         Path key = dir.resolve("organisation.pub.json");
 
-        assertThatThrownBy(() -> configuration.organizationKey(new DirectoryProperties(null, key, "x", key,
-                Duration.ofMinutes(5)))).hasMessageContaining("IMAGUNITY_DIRECTORY_URL");
-        assertThatThrownBy(() -> configuration.organizationKey(new DirectoryProperties(URI.create("http://x"),
-                null, "x", key, Duration.ofMinutes(5)))).hasMessageContaining("IMAGUNITY_DIRECTORY_ORGANIZATION_KEY");
-        assertThatThrownBy(() -> configuration.organizationKey(new DirectoryProperties(URI.create("http://x"),
-                key, "AAAA-BBBB", key, Duration.ofMinutes(5))))
+        assertThatThrownBy(() -> configuration.organizationKey(TestProperties.directory(null, key, "x", key))).hasMessageContaining("IMAGUNITY_DIRECTORY_URL");
+        assertThatThrownBy(() -> configuration.organizationKey(TestProperties.directory(URI.create("http://x"), null, "x", key))).hasMessageContaining("IMAGUNITY_DIRECTORY_ORGANIZATION_KEY");
+        assertThatThrownBy(() -> configuration.organizationKey(TestProperties.directory(URI.create("http://x"), key, "AAAA-BBBB", key)))
                 .hasMessageContaining(ORG_KEYS.publicKey().shortCode());
 
         Path keys = dir.resolve("autre/identite.json");
@@ -196,20 +193,17 @@ class DirectoryWiringTest {
         assertThat(KeyFiles.isProtected(fresh)).isTrue();
 
         Path phraseFile = Files.writeString(dir.resolve("phrase.txt"), "phrase de la box de test\n");
-        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), "ignorée",
-                phraseFile.toString()).passphrase()).isEqualTo(phrase);
-        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), "directe", "")
+        assertThat(TestProperties.directory(null, null, null, keys, "ignorée", phraseFile.toString()).passphrase()).isEqualTo(phrase);
+        assertThat(TestProperties.directory(null, null, null, keys, "directe", "")
                 .passphrase()).isEqualTo("directe".toCharArray());
-        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), "", null)
+        assertThat(TestProperties.directory(null, null, null, keys, "", null)
                 .passphrase()).isNull();
         Path emptyFile = Files.writeString(dir.resolve("vide.txt"), "\n");
-        DirectoryProperties empty = new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), null,
-                emptyFile.toString());
+        DirectoryProperties empty = TestProperties.directory(null, null, null, keys, null, emptyFile.toString());
         assertThatThrownBy(empty::passphrase).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("vide.txt");
         // Clés protégées par le TPM : la phrase ne sert plus, son fichier peut avoir été vidé.
-        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), null,
-                emptyFile.toString(), true, null, null).passphrase()).isNull();
+        assertThat(new DirectoryProperties(null, null, null, keys, Duration.ofMinutes(5), null, emptyFile.toString(), true, null, null).passphrase()).isNull();
     }
 
     @Test

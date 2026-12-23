@@ -6,7 +6,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
 
@@ -37,15 +36,9 @@ public record IuTransportProperties(
         List<URI> relays,
         @DefaultValue("0") int replicas) {
 
-    @ConstructorBinding
     public IuTransportProperties {
         relays = relays == null ? List.of() : relays.stream().filter(Objects::nonNull)
                 .filter(r -> !r.toString().isBlank()).toList();
-    }
-
-    public IuTransportProperties(URI relay, Path stateDir, Duration ttl, int parallel, Duration keepState,
-                                 boolean early, String chunkSize) {
-        this(relay, stateDir, ttl, parallel, keepState, early, chunkSize, List.of(), 0);
     }
 
     /** Relais configurés : {@code relays}, sinon {@code relay} ; vide si aucun (transport désactivé). */
