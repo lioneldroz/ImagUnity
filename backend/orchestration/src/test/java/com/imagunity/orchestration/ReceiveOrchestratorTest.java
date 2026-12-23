@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.domain.exam.PacsBusyException;
 import com.imagunity.domain.exam.PacsUnavailableException;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
@@ -74,6 +75,8 @@ class ReceiveOrchestratorTest {
     private final List<List<StudyRestorer.Instance>> restored = new ArrayList<>();
     private final List<Path> restoredFilesSeen = new ArrayList<>();
     private IOException restoreFailure;
+    /** Le PACS reçoit une autre étude, jusqu'à la fin de cette attente ; {@code null} : libre. */
+    private CompletableFuture<Void> busyPacs;
     private int attempts;
     private boolean pacsAnswers;
     private ReceiveOrchestrator orchestrator;
@@ -94,6 +97,9 @@ class ReceiveOrchestratorTest {
             @Override
             public void restore(UUID origin, String study, List<Instance> instances) throws IOException {
                 attempts++;
+                if (busyPacs != null) {
+                    throw new PacsBusyException("PACS_B", busyPacs);
+                }
                 if (restoreFailure != null) {
                     throw restoreFailure;
                 }
@@ -114,6 +120,10 @@ class ReceiveOrchestratorTest {
 
     /** Paquets produits par un vrai empaqueteur, comme chez l'émetteur. */
     private List<PackagePart> packages(int series, long maxPartSize) throws IOException {
+        return packages(series, maxPartSize, "sender-out");
+    }
+
+    private List<PackagePart> packages(int series, long maxPartSize, String out) throws IOException {
         List<ReceivedInstance> instances = new ArrayList<>();
         for (int s = 1; s <= series; s++) {
             Path seriesDir = Files.createDirectories(dir.resolve("sender/" + s));
@@ -125,7 +135,7 @@ class ReceiveOrchestratorTest {
         }
         ReceivedStudy study = new ReceivedStudy(STUDY, "IU_TO_B", "box-b", Set.of(), instances, clock.instant(),
                 clock.instant());
-        return new StudyPackager(new PackagingConfig(maxPartSize, 3)).pack(study, dir.resolve("sender-out"));
+        return new StudyPackager(new PackagingConfig(maxPartSize, 3)).pack(study, dir.resolve(out));
     }
 
     private TransferAnnouncement announcement(List<PackagePart> parts) {
@@ -1250,5 +1260,125 @@ class ReceiveOrchestratorTest {
 
         assertThat(inbound.transfers).isEmpty();
         assertThat(inbound.files).isEmpty();
+    }
+
+    // --- PACS occupé par une autre étude : chacun son tour ---
+
+    /** Reçoit un examen entier, en autant de paquets que de séries. */
+    private UUID receive(int series, String out) throws IOException {
+        List<PackagePart> parts = packages(series, 60, out);
+        TransferAnnouncement a = announcement(parts);
+        announce(a);
+        for (PackagePart part : parts) {
+            download(offer(part), part);
+        }
+        return a.transferId();
+    }
+
+    private void freePacs() {
+        CompletableFuture<Void> other = busyPacs;
+        busyPacs = null;
+        other.complete(null);
+    }
+
+    private InboundTransfer transfer(UUID id) {
+        return inbound.findTransfer("box-a", id).orElseThrow();
+    }
+
+    @Test
+    void aBusyPacsIsNeitherAFailureNorAStoppedPacs() throws IOException {
+        busyPacs = new CompletableFuture<>();
+        UUID id = receive(1, "un");
+        after(Duration.ofHours(30));
+        assertThat(transfer(id).state()).isEqualTo(InboundTransfer.State.ANNOUNCED);
+        assertThat(orchestrator.pacsWait(transfer(id))).isEmpty();
+        assertThat(attempts).as("pas de dépaquetage en attendant").isEqualTo(1);
+
+        freePacs();
+
+        assertThat(transfer(id).state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(attempts).isEqualTo(2);
+    }
+
+    @Test
+    void transfersWaitingForTheSamePacsTakeTurns() throws IOException {
+        busyPacs = new CompletableFuture<>();
+        UUID first = receive(2, "un");
+        UUID second = receive(2, "deux");
+        UUID third = receive(1, "trois");
+        assertThat(attempts).isEqualTo(3);
+        slowPacs = true;
+        freePacs();
+
+        assertThat(held).as("un seul appelé").hasSize(1);
+        held.remove().run();
+        assertThat(transfer(first).restoredParts()).containsExactly(1);
+        assertThat(held).hasSize(1);
+        held.remove().run();
+        assertThat(transfer(second).restoredParts()).as("un paquet chacun").containsExactly(1);
+        held.remove().run();
+        assertThat(transfer(third).state()).as("terminé sans attendre un autre tour")
+                .isEqualTo(InboundTransfer.State.RESTORED);
+        while (!held.isEmpty()) {
+            assertThat(held).hasSize(1);
+            held.remove().run();
+        }
+        assertThat(transfer(first).state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(transfer(second).state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(attempts).as("chaque paquet dépaqueté une fois, sauf les trois premiers essais").isEqualTo(3 + 5);
+    }
+
+    @Test
+    void aCalledTransferThatFindsThePacsTakenAgainKeepsItsTurn() throws IOException {
+        busyPacs = new CompletableFuture<>();
+        UUID first = receive(1, "un");
+        UUID second = receive(1, "deux");
+        slowPacs = true;
+        freePacs();
+        busyPacs = new CompletableFuture<>(); // pris entre-temps par une étude qui n'attendait pas
+        held.remove().run();
+        assertThat(held).as("aucun essai tant qu'il est pris").isEmpty();
+
+        freePacs();
+        held.remove().run();
+
+        assertThat(transfer(first).state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(transfer(second).state()).isEqualTo(InboundTransfer.State.ANNOUNCED);
+        held.remove().run();
+        assertThat(transfer(second).state()).isEqualTo(InboundTransfer.State.RESTORED);
+    }
+
+    @Test
+    void aTransferThatFailsWhileQueuedLeavesItsTurnToTheNext() throws IOException {
+        busyPacs = new CompletableFuture<>();
+        List<PackagePart> parts = packages(2, 60, "un");
+        TransferAnnouncement a = announcement(parts);
+        announce(a);
+        download(offer(parts.get(0)), parts.get(0));
+        UUID second = receive(1, "deux");
+        orchestrator.onTransportEvent(new TransportEvent.FileFailed(offer(parts.get(1)), "morceaux perdus"));
+        assertThat(transfer(a.transferId()).state()).isEqualTo(InboundTransfer.State.FAILED);
+
+        freePacs();
+
+        assertThat(transfer(second).state()).isEqualTo(InboundTransfer.State.RESTORED);
+        assertThat(transfer(a.transferId()).state()).isEqualTo(InboundTransfer.State.FAILED);
+    }
+
+    @Test
+    void aPacsStoppedWhileOthersQueueMakesThemAllWaitForIt() throws IOException {
+        busyPacs = new CompletableFuture<>();
+        UUID first = receive(1, "un");
+        UUID second = receive(1, "deux");
+        stopPacs();
+        freePacs();
+        assertThat(orchestrator.pacsWait(transfer(first))).isPresent();
+        assertThat(orchestrator.pacsWait(transfer(second))).isPresent();
+
+        startPacs();
+        after(Duration.ofMinutes(1));
+
+        assertThat(inbound.transfers.values()).extracting(InboundTransfer::state)
+                .containsOnly(InboundTransfer.State.RESTORED);
     }
 }

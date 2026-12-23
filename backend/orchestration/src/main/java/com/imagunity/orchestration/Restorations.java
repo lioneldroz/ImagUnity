@@ -1,5 +1,6 @@
 package com.imagunity.orchestration;
 
+import com.imagunity.domain.exam.PacsBusyException;
 import com.imagunity.domain.exam.PacsUnavailableException;
 import com.imagunity.domain.inbound.InboundFile;
 import com.imagunity.domain.inbound.InboundRepository;
@@ -11,10 +12,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,6 +39,9 @@ import java.util.function.Consumer;
  * <p>Un PACS injoignable ne met pas le transfert en échec : ses paquets sont gardés, et la restitution reprend au
  * retour du PACS, essayé à chaque {@link #retryWaiting}. L'échec n'est déclaré qu'au bout de {@link #PATIENCE},
  * comptée depuis le démarrage de la box : arrêtée avec son PACS, elle lui laisse le temps de revenir.
+ *
+ * <p>Plusieurs transferts peuvent être restitués en même temps, mais un PACS ne reçoit qu'une étude à la fois : ceux
+ * qui le trouvent occupé font la queue ({@link #queue}), sans retenir de fil.
  */
 final class Restorations {
 
@@ -97,6 +104,13 @@ final class Restorations {
     private final Set<Key> running = new HashSet<>();
     /** Transferts qui attendent leur PACS ; modifié sur ce même fil, lu aussi par la console. */
     private final Map<Key, Waiting> waiting = new ConcurrentHashMap<>();
+    /**
+     * Transferts qui ont trouvé leur PACS occupé, et ce PACS, dans l'ordre de passage ; même fil. Le PACS n'est connu
+     * qu'une fois le paquet déchiffré et dépaqueté : n'appeler que le suivant évite de refaire ce travail pour tous.
+     */
+    private final SequencedMap<Key, String> queue = new LinkedHashMap<>();
+    /** Transferts appelés de la queue, en restitution, et leur PACS : un seul par PACS ; même fil. */
+    private final Map<Key, String> called = new HashMap<>();
     /** PACS dont l'essai est en cours ; même fil. */
     private final Set<String> probing = new HashSet<>();
 
@@ -123,12 +137,13 @@ final class Restorations {
 
     /**
      * Poursuit la restitution du transfert de ce groupe de paquets, s'il est en cours, a un paquet à restituer et
-     * n'attend pas son PACS.
+     * n'attend pas son PACS, ni son tour.
      */
     void advance(String peerName, String groupId) {
         inbound.findTransferByGroup(peerName, groupId)
                 .filter(t -> t.state() == InboundTransfer.State.ANNOUNCED)
-                .filter(t -> !running.contains(Key.of(t)) && !waiting.containsKey(Key.of(t)))
+                .filter(t -> !running.contains(Key.of(t)) && !waiting.containsKey(Key.of(t))
+                        && !queue.containsKey(Key.of(t)))
                 .ifPresent(this::advance);
     }
 
@@ -170,7 +185,7 @@ final class Restorations {
         probing.remove(pacs);
         Instant now = clock.instant();
         Map.copyOf(waiting).forEach((key, wait) -> {
-            if (!wait.pacs().equals(pacs) || running.contains(key)) {
+            if (!wait.pacs().equals(pacs) || running.contains(key) || queue.containsKey(key)) {
                 return;
             }
             try {
@@ -212,6 +227,41 @@ final class Restorations {
     /** Le transfert a échoué : relancé, il repartira sans attendre. */
     void forget(InboundTransfer transfer) {
         waiting.remove(Key.of(transfer));
+        queue.remove(Key.of(transfer));
+    }
+
+    /** Le PACS reçoit une autre étude : ce transfert attend son tour, en tête s'il avait déjà été appelé. */
+    private void queue(InboundTransfer transfer, PacsBusyException cause, boolean wasCalled) {
+        Key key = Key.of(transfer);
+        if (wasCalled) {
+            queue.putFirst(key, cause.pacs());
+        } else {
+            queue.putLast(key, cause.pacs());
+        }
+        LOG.log(Level.DEBUG, "Transfert {0} de {1} : {2}, à son tour ensuite", transfer.transferId(),
+                transfer.peerName(), cause.getMessage());
+    }
+
+    /** Ce PACS s'est libéré : le premier transfert qui l'attend reprend, sauf si un autre a déjà été appelé. */
+    private void callNext(String pacs) {
+        while (!called.containsValue(pacs)) {
+            Optional<Key> next = queue.entrySet().stream().filter(e -> e.getValue().equals(pacs))
+                    .map(Map.Entry::getKey).findFirst();
+            if (next.isEmpty()) {
+                return;
+            }
+            Key key = next.get();
+            queue.remove(key);
+            try {
+                inbound.findTransfer(key.peerName(), key.transferId())
+                        .filter(t -> t.state() == InboundTransfer.State.ANNOUNCED).ifPresent(this::advance);
+            } catch (RuntimeException e) { // base indisponible, par exemple : repris au prochain passage
+                LOG.log(Level.ERROR, "Reprise du transfert " + key.transferId() + " impossible", e);
+            }
+            if (running.contains(key)) {
+                called.put(key, pacs);
+            }
+        }
     }
 
     private void advance(InboundTransfer transfer) {
@@ -282,13 +332,35 @@ final class Restorations {
     }
 
     private void finish(Job job, PacketRestorer.Restored result, Throwable error) {
-        running.remove(Key.of(job.transfer()));
+        Key key = Key.of(job.transfer());
+        running.remove(key);
+        String pacs = called.remove(key);
+        try {
+            finish(job, result, error, pacs);
+        } finally {
+            boolean stillBusy = false;
+            if (error instanceof PacsBusyException busy) {
+                stillBusy = busy.pacs().equals(pacs);
+                busy.free().whenComplete((nothing, e) -> executor.execute(() -> callNext(busy.pacs())));
+            }
+            if (pacs != null && !stillBusy) {
+                callNext(pacs);
+            }
+        }
+    }
+
+    /** @param pacs PACS pour lequel ce transfert avait été appelé de la queue, ou {@code null} */
+    private void finish(Job job, PacketRestorer.Restored result, Throwable error, String pacs) {
         Optional<InboundTransfer> current = inbound.findTransfer(job.transfer().peerName(),
                 job.transfer().transferId());
         // Pendant la restitution, le transfert a pu échouer (un autre paquet perdu) ou être relancé : ce résultat est
         // celui de la tentative précédente, dont les paquets ont pu être supprimés. Il ne compte pas.
         boolean overtaken = current.filter(t -> t.state() == InboundTransfer.State.ANNOUNCED)
                 .filter(t -> t.announcement().equals(job.transfer().announcement())).isEmpty();
+        if (!overtaken && error instanceof PacsBusyException busy) {
+            queue(current.get(), busy, pacs != null);
+            return;
+        }
         if (!overtaken && error instanceof PacsUnavailableException unavailable) {
             await(current.get(), unavailable);
             return;
@@ -297,6 +369,7 @@ final class Restorations {
             failure.accept(current.get(), "Restitution impossible : " + error.getMessage());
             return;
         }
+        boolean othersWait = pacs != null && queue.containsValue(pacs);
         if (!overtaken) {
             InboundTransfer transfer = current.get();
             waiting.remove(Key.of(transfer));
@@ -307,6 +380,10 @@ final class Restorations {
                     + "{5}/{3} paquet(s))", transfer.transferId(), transfer.peerName(), job.part().index(),
                     job.part().count(), result.instances(), progressed.restoredParts().size());
             packets.discardRestored(transfer.peerName(), job.part().fileName());
+            if (othersWait && progressed.restoredParts().size() < job.part().count()) {
+                queue.putLast(Key.of(transfer), pacs); // un paquet chacun, tant que d'autres attendent ce PACS
+                return;
+            }
         }
         advance(job.transfer().peerName(), job.transfer().packageGroupId());
     }
