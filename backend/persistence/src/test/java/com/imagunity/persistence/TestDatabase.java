@@ -33,8 +33,8 @@ final class TestDatabase {
 
     /**
      * Vérifie sur des copies de la base en service, comme les laisserait un arrêt brutal, que l'enregistrement n'y est
-     * qu'une fois forcé. L'écriture différée est réglée très longue, pour que le test ne dépende pas du moment. Fichiers
-     * en mémoire ({@code nioMemFS} de H2) : Windows interdit de copier le fichier d'une base ouverte.
+     * qu'une fois forcé. L'écriture différée est réglée très longue, pour que le test ne dépende pas du moment.
+     * Fichiers en mémoire ({@code nioMemFS} de H2) : Windows interdit de copier le fichier d'une base ouverte.
      *
      * @param write enregistre une ligne dans la table, et rend de quoi la forcer sur le disque
      */

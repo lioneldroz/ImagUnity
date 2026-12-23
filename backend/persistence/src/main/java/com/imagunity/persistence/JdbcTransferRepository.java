@@ -38,9 +38,11 @@ public final class JdbcTransferRepository implements TransferRepository {
     @Override
     public void create(Transfer t) {
         jdbc.sql("INSERT INTO transfer (id, study_uid, called_aet, destination, state, size_bytes, "
-                        + "package_group_id, part_count, error_message, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                        + "package_group_id, part_count, error_message, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(t.id(), t.studyInstanceUid(), t.calledAet(), t.destination(), t.state().name(), t.sizeBytes(),
-                        t.packageGroupId(), t.partCount(), t.errorMessage(), Sql.utc(t.createdAt()), Sql.utc(t.updatedAt()))
+                        t.packageGroupId(), t.partCount(), t.errorMessage(), Sql.utc(t.createdAt()),
+                        Sql.utc(t.updatedAt()))
                 .update();
     }
 
