@@ -6,11 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.imagunity.domain.exam.ReceivedFiles;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
-import java.util.Set;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import org.dcm4che3.data.UID;
 import org.dcm4che3.io.DicomOutputStream;
 import org.junit.jupiter.api.Assumptions;
@@ -201,5 +205,55 @@ class IncomingStoreTest {
         Path copy = target.resolveSibling("2.25.1.1.2.dcm");
         new IncomingStore(root, forced::add).copy(target, copy);
         assertThat(forced).endsWith(directories.toArray(Path[]::new));
+    }
+
+    @Test
+    void aSeriesDirectoryRemovedMeanwhileIsCreatedAgain() throws IOException {
+        // Le ménage d'un paquet terminé supprime les dossiers vides, celui-ci compris, juste avant la mise en place.
+        Path target = store.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1.1");
+        Path temp = Files.writeString(store.newTempFile(), "contenu");
+        AtomicInteger attempts = new AtomicInteger();
+
+        IncomingStore.inDirectory(target, () -> {
+            if (attempts.incrementAndGet() < 3) {
+                Files.delete(target.getParent());
+                Files.delete(target.getParent().getParent());
+            }
+            Files.move(temp, target);
+        });
+
+        assertThat(target).hasContent("contenu");
+        assertThat(attempts).hasValue(3);
+    }
+
+    @Test
+    void anInstanceThatIsGoneIsReported() {
+        Path target = store.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1.1");
+
+        assertThatThrownBy(() -> IncomingStore.inDirectory(target, () -> Files.move(store.newTempFile(), target)))
+                .isInstanceOf(NoSuchFileException.class);
+    }
+
+    @Test
+    void instancesStoredDuringTheCleanUpAreNeverRefused() throws Exception {
+        AtomicBoolean done = new AtomicBoolean();
+        Path series = store.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1.1").getParent();
+        Thread cleanUp = Thread.ofPlatform().start(() -> {
+            while (!done.get()) {
+                series.toFile().delete(); // sans effet s'il n'est pas vide
+                LockSupport.parkNanos(20_000); // le vrai ménage ne passe qu'une fois par dossier
+            }
+        });
+        try {
+            for (int i = 0; i < 2_000; i++) {
+                Path temp = Files.writeString(store.newTempFile(), "x");
+                Path target = store.finalPath("IU_TO_B", "box-b", "2.25.1", "2.25.1.1", "2.25.1.1." + i);
+                new IncomingStore(root, path -> { }).commit(temp, target);
+                Files.delete(target);
+            }
+        } finally {
+            done.set(true);
+            cleanUp.join();
+        }
     }
 }

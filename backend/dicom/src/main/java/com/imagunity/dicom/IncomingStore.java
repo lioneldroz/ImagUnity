@@ -6,8 +6,10 @@ import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.lang.System.Logger.Level;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -87,6 +89,9 @@ final class IncomingStore {
         }
     }
 
+    /** Essais de mise en place d'un fichier ; le ménage ne supprime un dossier qu'une fois par étude. */
+    private static final int PLACEMENT_ATTEMPTS = 10;
+
     private final Path root;
     private final DurableFiles.Flusher flusher;
     /** Dernière version attribuée ou retrouvée sur le disque. */
@@ -146,13 +151,14 @@ final class IncomingStore {
 
     /** Copie une instance reçue vers l'emplacement d'un autre partenaire (lien physique si possible). */
     void copy(Path source, Path target) throws IOException {
-        Files.createDirectories(target.getParent());
-        try {
-            Files.createLink(target, source);
-        } catch (IOException | UnsupportedOperationException e) {
-            Files.copy(source, target);
-            flusher.force(target);
-        }
+        inDirectory(target, () -> {
+            try {
+                Files.createLink(target, source);
+            } catch (IOException | UnsupportedOperationException e) {
+                Files.copy(source, target);
+                flusher.force(target);
+            }
+        });
         forceDirectories(target);
     }
 
@@ -162,9 +168,33 @@ final class IncomingStore {
     void commit(Path temp, Path target) throws IOException {
         // Contenu forcé avant la mise en place : une coupure pourrait sinon laisser un fichier vide sous ce nom.
         flusher.force(temp);
-        Files.createDirectories(target.getParent());
-        Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+        inDirectory(target, () -> Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE));
         forceDirectories(target);
+    }
+
+    /** Mise en place d'un fichier. */
+    @FunctionalInterface
+    interface Placement {
+        void run() throws IOException;
+    }
+
+    /**
+     * Crée le dossier de {@code target}, puis y met le fichier. Le ménage d'une étude déjà empaquetée supprime les
+     * dossiers vides : il peut retirer celui-ci entre les deux, auquel cas tout est repris.
+     */
+    static void inDirectory(Path target, Placement placement) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                Files.createDirectories(target.getParent());
+                placement.run();
+                return;
+            } catch (NoSuchFileException | FileAlreadyExistsException e) {
+                // FileAlreadyExistsException : dossier présent à sa création, disparu juste après.
+                if (attempt == PLACEMENT_ATTEMPTS) {
+                    throw e;
+                }
+            }
+        }
     }
 
     /**
