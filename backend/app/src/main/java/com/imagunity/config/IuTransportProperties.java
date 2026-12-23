@@ -4,9 +4,11 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.util.unit.DataSize;
 
 /**
  * Transport IU-T ({@code imagunity.transport.iu.*}). Exige l'annuaire signé : l'appairage, les clés et les adresses
@@ -37,7 +39,7 @@ public record IuTransportProperties(
 
     @ConstructorBinding
     public IuTransportProperties {
-        relays = relays == null ? List.of() : relays.stream().filter(java.util.Objects::nonNull)
+        relays = relays == null ? List.of() : relays.stream().filter(Objects::nonNull)
                 .filter(r -> !r.toString().isBlank()).toList();
     }
 
@@ -60,7 +62,7 @@ public record IuTransportProperties(
             return 0;
         }
         try {
-            return Math.toIntExact(org.springframework.util.unit.DataSize.parse(chunkSize.strip()).toBytes());
+            return Math.toIntExact(DataSize.parse(chunkSize.strip()).toBytes());
         } catch (IllegalArgumentException | ArithmeticException e) {
             throw new IllegalArgumentException("Taille de morceau IU-T invalide : " + chunkSize
                     + " (auto, 256KB, 1MB, 4MB ou 8MB)", e);

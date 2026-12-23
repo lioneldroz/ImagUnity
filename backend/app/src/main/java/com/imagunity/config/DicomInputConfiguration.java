@@ -6,6 +6,7 @@ import com.imagunity.dicom.web.StowService;
 import com.imagunity.orchestration.SendOrchestrator;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,7 +40,7 @@ class DicomInputConfiguration {
      */
     static List<String> leftoverSettings(Environment environment) {
         Binder binder = Binder.get(environment);
-        List<String> found = new java.util.ArrayList<>();
+        List<String> found = new ArrayList<>();
         if (binder.bind("imagunity.dicom.allowed-calling-aets", Bindable.setOf(String.class))
                 .map(aets -> aets.stream().anyMatch(a -> a != null && !a.isBlank())).orElse(false)) {
             found.add("imagunity.dicom.allowed-calling-aets");

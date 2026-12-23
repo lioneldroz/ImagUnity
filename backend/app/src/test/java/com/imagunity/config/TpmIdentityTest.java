@@ -12,6 +12,7 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -133,7 +134,7 @@ class TpmIdentityTest {
     void tpmModeIsSelectedByConfiguration() throws IOException {
         Path keys = dir.resolve("config/identite.json");
         DirectoryProperties properties = new DirectoryProperties(null, null, null, keys,
-                java.time.Duration.ofMinutes(5), null, null, true, "", null);
+                Duration.ofMinutes(5), null, null, true, "", null);
         // Selon la machine, un TPM est joignable ou non : dans les deux cas, c'est bien le TPM qui protège les clés,
         // et sans TPM la box ne démarre pas (jamais de repli silencieux sur des clés en clair).
         try {

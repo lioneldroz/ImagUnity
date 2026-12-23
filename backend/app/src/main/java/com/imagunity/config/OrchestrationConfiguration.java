@@ -25,6 +25,8 @@ import com.imagunity.persistence.JdbcTransferRepository;
 import com.imagunity.transport.TransportException;
 import com.imagunity.transport.TransportPort;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.sql.DataSource;
@@ -79,12 +81,12 @@ class OrchestrationConfiguration {
      * démarrage pour qu'on les retire. Lus comme Spring les lisait, y compris en variables d'environnement indexées
      * ({@code IMAGUNITY_PRIORITY_RULES_0_NAME}).
      */
-    static java.util.List<String> leftoverPrioritySettings(Environment environment) {
+    static List<String> leftoverPrioritySettings(Environment environment) {
         Binder binder = Binder.get(environment);
-        java.util.List<String> found = new java.util.ArrayList<>();
+        List<String> found = new ArrayList<>();
         // IMAGUNITY_PRIORITY_DEFAULT était repris sous ce nom exact par la configuration par défaut ;
         // IMAGUNITY_PRIORITY_FILE se lit aussi sous le nom imagunity.priority.file.
-        for (String key : java.util.List.of("IMAGUNITY_PRIORITY_DEFAULT", "imagunity.priority.default-priority",
+        for (String key : List.of("IMAGUNITY_PRIORITY_DEFAULT", "imagunity.priority.default-priority",
                 "imagunity.priority.file")) {
             String value = environment.getProperty(key);
             if (value != null && !value.isBlank()) {
@@ -104,7 +106,7 @@ class OrchestrationConfiguration {
      */
     @Bean
     ReloadablePriority seriesPriority(Clock clock, Environment environment) {
-        java.util.List<String> leftovers = leftoverPrioritySettings(environment);
+        List<String> leftovers = leftoverPrioritySettings(environment);
         if (!leftovers.isEmpty()) {
             LOG.warn("Réglages locaux de priorité ignorés, à retirer : {}. Les règles de priorité viennent désormais de "
                     + "la configuration centrale (IMAGUNITY_PRIORITY_*)", leftovers);
@@ -129,12 +131,12 @@ class OrchestrationConfiguration {
     }
 
     /** Anciens réglages locaux de la restitution (PACS et AET de la box), remplacés par la configuration centrale. */
-    static final java.util.List<String> REMOVED_RESTORE_SETTINGS = java.util.List.of("IMAGUNITY_PACS_HOST",
+    static final List<String> REMOVED_RESTORE_SETTINGS = List.of("IMAGUNITY_PACS_HOST",
             "IMAGUNITY_PACS_PORT", "IMAGUNITY_PACS_AET", "IMAGUNITY_BOX_AET", "imagunity.restore.pacs-host",
             "imagunity.restore.pacs-port", "imagunity.restore.pacs-aet", "imagunity.restore.box-aet");
 
     /** Anciens réglages de restitution encore présents : ignorés, signalés au démarrage pour qu'on les retire. */
-    static java.util.List<String> leftoverRestoreSettings(Environment environment) {
+    static List<String> leftoverRestoreSettings(Environment environment) {
         return REMOVED_RESTORE_SETTINGS.stream().filter(key -> {
             String value = environment.getProperty(key);
             return value != null && !value.isBlank();
@@ -144,7 +146,7 @@ class OrchestrationConfiguration {
     /** Restitution aux PACS des routes entrantes de la configuration centrale ({@link DirectoryConfiguration}). */
     @Bean
     StudyRestorer studyRestorer(Environment environment) {
-        java.util.List<String> leftovers = leftoverRestoreSettings(environment);
+        List<String> leftovers = leftoverRestoreSettings(environment);
         if (!leftovers.isEmpty()) {
             LOG.warn("Réglages locaux de restitution ignorés, à retirer : {}. Les PACS de restitution et l'AET de la "
                     + "box viennent désormais de la configuration centrale (routes entrantes)", leftovers);

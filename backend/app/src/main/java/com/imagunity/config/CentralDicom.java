@@ -1,6 +1,7 @@
 package com.imagunity.config;
 
 import com.imagunity.configuration.CentralRules;
+import com.imagunity.dicom.DicomEcho;
 import com.imagunity.dicom.input.CentralInput;
 import com.imagunity.dicom.input.RouteRefusedException;
 import com.imagunity.dicom.restore.DicomRestorer;
@@ -8,6 +9,7 @@ import com.imagunity.dicom.restore.DicomValidationException;
 import com.imagunity.dicom.restore.RestoreConfig;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.LocalDirectory;
+import com.imagunity.directory.NodeCheck;
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.orchestration.PairingService;
@@ -19,7 +21,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -60,7 +64,7 @@ public final class CentralDicom {
     private final Map<String, Seen> seen = new ConcurrentHashMap<>();
 
     /** Intervalle entre deux essais de connexion d'une même destination inchangée. */
-    static final Duration ECHO_EVERY = com.imagunity.directory.NodeCheck.ECHO_EVERY;
+    static final Duration ECHO_EVERY = NodeCheck.ECHO_EVERY;
 
     /** Essai de connexion DICOM : vide si l'appareil répond, sinon la raison. */
     @FunctionalInterface
@@ -83,7 +87,7 @@ public final class CentralDicom {
      */
     public CentralDicom(Supplier<Optional<DicomRouting>> routing, PeerRepository peers, LocalDirectory directory,
                         UUID self, PairingService pairing, String addressKind, Clock clock) {
-        this(routing, peers, directory, self, pairing, addressKind, clock, com.imagunity.dicom.DicomEcho::echo);
+        this(routing, peers, directory, self, pairing, addressKind, clock, DicomEcho::echo);
     }
 
     CentralDicom(Supplier<Optional<DicomRouting>> routing, PeerRepository peers, LocalDirectory directory,
@@ -262,16 +266,16 @@ public final class CentralDicom {
     }
 
     /** État des appareils de la configuration en vigueur, pour le compte rendu à l'annuaire. */
-    public List<com.imagunity.directory.NodeCheck> checks() {
+    public List<NodeCheck> checks() {
         Optional<DicomRouting> d = routing.get();
         if (d.isEmpty()) {
             return List.of();
         }
-        List<com.imagunity.directory.NodeCheck> list = new ArrayList<>();
+        List<NodeCheck> list = new ArrayList<>();
         for (DicomRouting.Node node : d.get().nodes().values()) {
             Seen o = seen.getOrDefault(node.name(), Seen.NONE);
             boolean tested = node.destination() && o.tested() != null;
-            list.add(new com.imagunity.directory.NodeCheck(node.name(), tested ? o.echoAt() : null,
+            list.add(new NodeCheck(node.name(), tested ? o.echoAt() : null,
                     tested ? o.echoError() : null, node.source() ? o.receivedAt() : null,
                     node.source() ? o.refusedAt() : null, node.source() ? o.refusedFrom() : null,
                     tested ? o.echoOkAt() : null));
@@ -293,7 +297,7 @@ public final class CentralDicom {
             return;
         }
         List<Peer> paired = peers.findAll();
-        Set<String> names = new java.util.HashSet<>();
+        Set<String> names = new HashSet<>();
         paired.forEach(p -> names.add(p.name()));
         Instant now = clock.instant();
         for (UUID box : d.get().outgoingBoxes()) {
@@ -333,7 +337,7 @@ public final class CentralDicom {
     static String uniqueName(String displayName, Set<String> taken) {
         String base = Normalizer.normalize(displayName == null ? "" : displayName, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "").replaceAll("[^A-Za-z0-9_-]+", "-").replaceAll("^-+|-+$", "")
-                .toLowerCase(java.util.Locale.ROOT);
+                .toLowerCase(Locale.ROOT);
         if (base.isEmpty()) {
             base = "box";
         }

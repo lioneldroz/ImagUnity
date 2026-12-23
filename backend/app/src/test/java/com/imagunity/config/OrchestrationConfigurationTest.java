@@ -3,7 +3,12 @@ package com.imagunity.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.imagunity.dicom.restore.DicomRestorer;
+import java.time.Clock;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.mock.env.MockEnvironment;
 
 /** Câblage de la restitution, sans contexte Spring. */
@@ -30,19 +35,18 @@ class OrchestrationConfigurationTest {
     void formerLocalPrioritySettingsAreReportedAsIgnored() {
         assertThat(OrchestrationConfiguration.leftoverPrioritySettings(new MockEnvironment())).isEmpty();
 
-        var environment = new org.springframework.core.env.StandardEnvironment();
-        String variables = org.springframework.core.env.StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
-        environment.getPropertySources().replace(variables, new org.springframework.core.env
-                .SystemEnvironmentPropertySource(variables, java.util.Map.of(
+        var environment = new StandardEnvironment();
+        String variables = StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
+        environment.getPropertySources().replace(variables, new SystemEnvironmentPropertySource(variables, Map.of(
                         "IMAGUNITY_PRIORITY_DEFAULT", "4",
                         "IMAGUNITY_PRIORITY_FILE", "/etc/imagunity/priorite.json",
                         "IMAGUNITY_PRIORITY_RULES_0_NAME", "thorax",
                         "IMAGUNITY_PRIORITY_RULES_0_PRIORITY", "1")));
-        org.springframework.boot.context.properties.source.ConfigurationPropertySources.attach(environment);
+        ConfigurationPropertySources.attach(environment);
 
         assertThat(OrchestrationConfiguration.leftoverPrioritySettings(environment)).containsExactly(
                 "IMAGUNITY_PRIORITY_DEFAULT", "imagunity.priority.file", "imagunity.priority.rules");
-        assertThat(new OrchestrationConfiguration().seriesPriority(java.time.Clock.systemUTC(), environment)
+        assertThat(new OrchestrationConfiguration().seriesPriority(Clock.systemUTC(), environment)
                 .snapshot().source()).as("ignorés : aucune règle tant que la configuration centrale n'en fixe pas")
                 .isEqualTo("aucune règle centrale");
     }

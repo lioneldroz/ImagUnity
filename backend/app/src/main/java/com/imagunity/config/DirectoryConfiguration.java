@@ -4,6 +4,9 @@ import com.imagunity.api.box.BoxProperties;
 import com.imagunity.api.directory.EnrollmentProgress;
 import com.imagunity.configuration.CentralRules;
 import com.imagunity.configuration.ReloadablePriority;
+import com.imagunity.dicom.input.DicomStoreScp;
+import com.imagunity.dicom.restore.DicomRestorer;
+import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EntryVerifier;
@@ -11,13 +14,18 @@ import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
+import com.imagunity.directory.Recognition;
+import com.imagunity.directory.RecognitionVerifier;
+import com.imagunity.directory.SignedRead;
 import com.imagunity.directory.TpmSeal;
+import com.imagunity.domain.exam.StudyRestorer;
 import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.orchestration.BoxIdentity;
 import com.imagunity.orchestration.DirectoryPacketEncryption;
 import com.imagunity.orchestration.DirectoryPeerAuthorization;
 import com.imagunity.orchestration.MessageSigner;
 import com.imagunity.orchestration.PacketEncryption;
+import com.imagunity.orchestration.PairingService;
 import com.imagunity.orchestration.PeerAuthorization;
 import com.imagunity.orchestration.PeerHandshake;
 import com.imagunity.persistence.JdbcDirectoryStore;
@@ -30,14 +38,21 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -259,13 +274,13 @@ class DirectoryConfiguration {
 
     @Bean
     LocalDirectory localDirectory(KeyFiles.OrganizationPublicKey key, JdbcDirectoryStore store, Clock clock,
-            @org.springframework.beans.factory.annotation.Value("${imagunity.directory.freshness-max-age:48h}")
+            @Value("${imagunity.directory.freshness-max-age:48h}")
             Duration freshnessMaxAge) {
         // Le cache est relu au démarrage du cycle de vie, une fois les migrations de la base faites.
         // Fédération : reconnaissances signées par le responsable et entrées des partenaires, gardées dans le même
         // cache (un identifiant de box n'appartient qu'à une organisation).
         return new LocalDirectory(new EntryVerifier(key.organization(), key.key(), store, clock), store, clock)
-                .federate(new com.imagunity.directory.RecognitionVerifier(key.organization(), key.key(), store), store)
+                .federate(new RecognitionVerifier(key.organization(), key.key(), store), store)
                 .checkFreshness(key.organization(), key.key(), freshnessMaxAge);
     }
 
@@ -310,8 +325,7 @@ class DirectoryConfiguration {
     @Bean
     DirectoryClient directoryClient(DirectoryProperties properties, BoxIdentity identity) {
         // Lectures signées par la box : elles passent la lecture réservée de l'annuaire une fois la box enrôlée.
-        return new DirectoryClient(properties.url(), Duration.ofSeconds(10)).readAs(new com.imagunity.directory
-                .SignedRead(identity.boxId().toString(), identity.keys()));
+        return new DirectoryClient(properties.url(), Duration.ofSeconds(10)).readAs(new SignedRead(identity.boxId().toString(), identity.keys()));
     }
 
     /**
@@ -348,7 +362,7 @@ class DirectoryConfiguration {
     }
 
     /** Anciens interrupteurs : annuaire facultatif, configuration locale seulement (verrouillage local). */
-    static final java.util.Map<String, String> REMOVED_SWITCHES = java.util.Map.of(
+    static final Map<String, String> REMOVED_SWITCHES = Map.of(
             "imagunity.directory.enabled", "IMAGUNITY_DIRECTORY_ENABLED",
             "imagunity.central-configuration.enabled", "IMAGUNITY_CENTRAL_CONFIGURATION");
 
@@ -378,7 +392,7 @@ class DirectoryConfiguration {
                               Environment environment) {
         refuseRemovedSwitches(environment);
         CentralRules rules = new CentralRules(identity.boxId(), key.organization(), key.key(), properties.file(),
-                clock, () -> directory.entry(identity.boxId()).map(com.imagunity.directory.BoxEntry::groups));
+                clock, () -> directory.entry(identity.boxId()).map(BoxEntry::groups));
         rules.load();
         priority.central(rules::priority);
         return rules;
@@ -390,17 +404,17 @@ class DirectoryConfiguration {
      */
     @Bean
     CentralDicom centralDicom(CentralRules rules,
-                              com.imagunity.domain.peer.PeerRepository peers, LocalDirectory directory,
-                              BoxIdentity identity, com.imagunity.orchestration.PairingService pairing,
-                              com.imagunity.transport.TransportPort transport, Clock clock,
-                              org.springframework.beans.factory.ObjectProvider<com.imagunity.dicom.input.DicomStoreScp> scp,
-                              org.springframework.beans.factory.ObjectProvider<com.imagunity.domain.exam.StudyRestorer>
+                              PeerRepository peers, LocalDirectory directory,
+                              BoxIdentity identity, PairingService pairing,
+                              TransportPort transport, Clock clock,
+                              ObjectProvider<DicomStoreScp> scp,
+                              ObjectProvider<StudyRestorer>
                                       restorer) {
         CentralDicom dicom = new CentralDicom(rules::dicom, peers, directory, identity.boxId(), pairing,
                 transport.addressKind(), clock);
         scp.ifAvailable(s -> s.central(dicom::input));
         rules.nodeChecks(dicom::checks);
-        if (restorer.getIfAvailable() instanceof com.imagunity.dicom.restore.DicomRestorer r) {
+        if (restorer.getIfAvailable() instanceof DicomRestorer r) {
             r.router(dicom::router);
         }
         return dicom;
@@ -452,7 +466,7 @@ class DirectoryConfiguration {
                         identity, enrollment, dicom, tests);
                 s.scheduleWithFixedDelay(sync, 0, properties.syncInterval().toMillis(), TimeUnit.MILLISECONDS);
                 // Réveil par l'annuaire : une lecture tout de suite, une seule en attente à la fois.
-                java.util.concurrent.atomic.AtomicBoolean pending = new java.util.concurrent.atomic.AtomicBoolean();
+                AtomicBoolean pending = new AtomicBoolean();
                 Runnable wake = () -> {
                     if (pending.compareAndSet(false, true)) {
                         try {
@@ -460,7 +474,7 @@ class DirectoryConfiguration {
                                 pending.set(false);
                                 sync.run();
                             });
-                        } catch (java.util.concurrent.RejectedExecutionException e) {
+                        } catch (RejectedExecutionException e) {
                             pending.set(false); // box en cours d'arrêt
                         }
                     }
@@ -513,13 +527,13 @@ class DirectoryConfiguration {
      * révocations ni de configurations reçues jusqu'au redémarrage de la box).
      */
     static void synchronizeAll(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
-                               java.util.concurrent.Executor executor, CentralRules rules, BoxIdentity identity,
+                               Executor executor, CentralRules rules, BoxIdentity identity,
                                AutomaticEnrollment enrollment) {
         synchronizeAll(directory, client, handshake, executor, rules, identity, enrollment, null);
     }
 
     static void synchronizeAll(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
-                               java.util.concurrent.Executor executor, CentralRules rules, BoxIdentity identity,
+                               Executor executor, CentralRules rules, BoxIdentity identity,
                                AutomaticEnrollment enrollment, CentralDicom dicom) {
         synchronizeAll(directory, client, handshake, executor, rules, identity, enrollment, dicom, null);
     }
@@ -529,7 +543,7 @@ class DirectoryConfiguration {
      * rendu part aussitôt en la nommant.
      */
     static void synchronizeAll(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
-                               java.util.concurrent.Executor executor, CentralRules rules, BoxIdentity identity,
+                               Executor executor, CentralRules rules, BoxIdentity identity,
                                AutomaticEnrollment enrollment, CentralDicom dicom, TestRequests tests) {
         try {
             synchronize(directory, client, handshake, executor);
@@ -546,7 +560,7 @@ class DirectoryConfiguration {
         if (rules != null) {
             try {
                 rules.synchronizeWith(client, identity.keys(), dicom == null ? () -> { } : () -> {
-                    java.util.Optional<String> asked = tests == null ? java.util.Optional.empty() : tests.next(client);
+                    Optional<String> asked = tests == null ? Optional.empty() : tests.next(client);
                     dicom.checkDestinations(asked.isPresent());
                     asked.ifPresent(rules::answered);
                 });
@@ -564,7 +578,7 @@ class DirectoryConfiguration {
     }
 
     static void synchronize(LocalDirectory directory, DirectoryClient client, PeerHandshake handshake,
-                            java.util.concurrent.Executor executor) {
+                            Executor executor) {
         client.reading(() -> read(directory, client));
         executor.execute(handshake::greetUnbound);
     }
@@ -580,7 +594,7 @@ class DirectoryConfiguration {
         }
         if (directory.federated()) {
             directory.synchronizeRecognitions(client::fetchRecognitions);
-            for (com.imagunity.directory.Recognition r : directory.activeRecognitions()) {
+            for (Recognition r : directory.activeRecognitions()) {
                 String partner = r.partner().fingerprint();
                 directory.synchronizePartnerFreshness(partner, () -> client.fetchPartnerFreshness(partner));
                 directory.synchronizePartner(partner, () -> client.fetchPartnerEntries(partner));

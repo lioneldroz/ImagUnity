@@ -2,20 +2,29 @@ package com.imagunity.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.Base64;
 import java.util.UUID;
+import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -71,7 +80,7 @@ class SecurityWiringTest {
         assertThat(api.headers().firstValue("Content-Security-Policy")).hasValue(
                 SecurityConfiguration.CONTENT_SECURITY_POLICY);
         // La console n'est dans le jar que s'il a été construit avec elle (sans -Dconsole.skip=true).
-        org.junit.jupiter.api.Assumptions.assumeTrue(getClass().getResource("/static/index.html") != null,
+        Assumptions.assumeTrue(getClass().getResource("/static/index.html") != null,
                 "box construite sans console");
         HttpResponse<String> console = send(request("/")
                 .header("Authorization", basic("operateur", "mot-de-passe-de-test")));
@@ -123,14 +132,14 @@ class SecurityWiringTest {
         SecurityConfiguration configuration = new SecurityConfiguration();
         ConsoleAccessProperties console = new ConsoleAccessProperties("operateur", "secret-operateur");
 
-        assertThat(((org.springframework.security.provisioning.InMemoryUserDetailsManager) configuration.accounts(
+        assertThat(((InMemoryUserDetailsManager) configuration.accounts(
                 console, new DicomWebProperties("pacs", ""), encoder)).userExists("pacs")).isFalse();
-        assertThat(((org.springframework.security.provisioning.InMemoryUserDetailsManager) configuration.accounts(
+        assertThat(((InMemoryUserDetailsManager) configuration.accounts(
                 console, new DicomWebProperties("pacs", null), encoder)).userExists("pacs")).isFalse();
         String hash = encoder.encode("pacs");
         assertThat(configuration.accounts(console, new DicomWebProperties("pacs", hash), encoder)
                 .loadUserByUsername("pacs").getPassword()).isEqualTo(hash);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> configuration.accounts(console,
+        Assertions.assertThatThrownBy(() -> configuration.accounts(console,
                 new DicomWebProperties("operateur", "autre"), encoder)).hasMessageContaining("distinct");
     }
 
@@ -139,33 +148,33 @@ class SecurityWiringTest {
         assertThat(send(request("/actuator/health")).statusCode()).isEqualTo(200);
     }
 
-    @org.junit.jupiter.api.io.TempDir
-    java.nio.file.Path dir;
+    @TempDir
+    Path dir;
 
-    private static String readString(java.nio.file.Path file) {
+    private static String readString(Path file) {
         try {
-            return java.nio.file.Files.readString(file);
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            return Files.readString(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
     @Test
-    void passwordIsGeneratedWhenMissingAndHashesAreKept() throws java.io.IOException {
+    void passwordIsGeneratedWhenMissingAndHashesAreKept() throws IOException {
         PasswordEncoder encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
         SecurityConfiguration configuration = new SecurityConfiguration();
 
-        java.nio.file.Path file = dir.resolve("donnees/mot-de-passe-console.txt");
+        Path file = dir.resolve("donnees/mot-de-passe-console.txt");
         UserDetails generated = configuration.operator(new ConsoleAccessProperties("operateur", " ", file), encoder)
                 .loadUserByUsername("operateur");
         String written = readString(file).strip();
         assertThat(encoder.matches(written, generated.getPassword())).as("mot de passe écrit dans le fichier").isTrue();
-        assertThat(java.nio.file.Files.getPosixFilePermissions(file)).containsExactlyInAnyOrder(
-                java.nio.file.attribute.PosixFilePermission.OWNER_READ,
-                java.nio.file.attribute.PosixFilePermission.OWNER_WRITE);
-        java.nio.file.Files.createDirectories(dir.resolve("bloque"));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> SecurityConfiguration.writeOwnerOnly(
-                dir.resolve("bloque"), "x")).isInstanceOf(java.io.UncheckedIOException.class);
+        assertThat(Files.getPosixFilePermissions(file)).containsExactlyInAnyOrder(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE);
+        Files.createDirectories(dir.resolve("bloque"));
+        Assertions.assertThatThrownBy(() -> SecurityConfiguration.writeOwnerOnly(
+                dir.resolve("bloque"), "x")).isInstanceOf(UncheckedIOException.class);
         String hash = encoder.encode("secret");
         UserDetails hashed = configuration.operator(new ConsoleAccessProperties("chef", hash), encoder)
                 .loadUserByUsername("chef");

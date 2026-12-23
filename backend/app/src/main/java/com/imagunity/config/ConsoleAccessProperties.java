@@ -2,6 +2,7 @@ package com.imagunity.config;
 
 import java.nio.file.Path;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
@@ -17,7 +18,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record ConsoleAccessProperties(@DefaultValue("operateur") String user, String password,
                                       @DefaultValue("./data/mot-de-passe-console.txt") Path generatedPasswordFile) {
 
-    @org.springframework.boot.context.properties.bind.ConstructorBinding
+    @ConstructorBinding
     public ConsoleAccessProperties {
     }
 

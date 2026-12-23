@@ -13,6 +13,7 @@ import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SerialMemory;
@@ -26,6 +27,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -78,7 +80,7 @@ class AutomaticEnrollmentTest {
         try {
             assertThat(progress.view().submittedAt()).as("pas encore envoyée").isNull();
             assertThat(enrollment.submitIfNeeded()).isTrue();
-            java.time.Instant first = progress.view().submittedAt();
+            Instant first = progress.view().submittedAt();
             assertThat(first).isNotNull();
             assertThat(progress.view().error()).isNull();
             assertThat(progress.view().organization()).isEqualTo("chu-exemple");
@@ -168,11 +170,11 @@ class AutomaticEnrollmentTest {
                 new DirectoryProperties(null, null, null, null, Duration.ofMinutes(5), null, null, false, null,
                         "ABCD-1234"), clock, null))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("IMAGUNITY_DIRECTORY_ENROLLMENT_CODE");
-        java.nio.file.Path keyFile = java.nio.file.Files.createTempDirectory("box").resolve("organisation.pub.json");
-        com.imagunity.directory.KeyFiles.writeOrganizationPublic(keyFile, "chu-exemple", ORG_KEYS.publicKey());
+        Path keyFile = Files.createTempDirectory("box").resolve("organisation.pub.json");
+        KeyFiles.writeOrganizationPublic(keyFile, "chu-exemple", ORG_KEYS.publicKey());
         EnrollmentProgress progress = new DirectoryConfiguration().enrollmentProgress(
-                com.imagunity.directory.KeyFiles.readOrganizationPublic(keyFile),
-                new DirectoryProperties(java.net.URI.create("https://annuaire.example"), null, null, null,
+                KeyFiles.readOrganizationPublic(keyFile),
+                new DirectoryProperties(URI.create("https://annuaire.example"), null, null, null,
                         Duration.ofMinutes(5), null, null, false, null, " "));
         assertThat(progress.view().codeProvided()).as("code vide : aucun").isFalse();
         assertThat(progress.view().directoryUrl()).isEqualTo("https://annuaire.example");

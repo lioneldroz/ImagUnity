@@ -3,34 +3,48 @@ package com.imagunity.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.configuration.CentralRules;
 import com.imagunity.dicom.input.CentralInput;
 import com.imagunity.dicom.input.RouteRefusedException;
 import com.imagunity.dicom.restore.DicomValidationException;
 import com.imagunity.dicom.restore.RestoreConfig;
+import com.imagunity.directory.CentralConfiguration;
+import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.LocalDirectory;
+import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TestRequest;
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
+import com.imagunity.orchestration.BoxIdentity;
 import com.imagunity.orchestration.PairingService;
 import com.imagunity.rules.DicomRouting;
 import com.imagunity.transport.DisabledTransport;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;
 import com.imagunity.transport.TransportPort;
+import com.sun.net.httpserver.HttpServer;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,6 +52,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
 import org.dcm4che3.data.VR;
@@ -210,7 +226,7 @@ class CentralDicomTest {
     void devicesAreTestedAndWhatTheBoxSeesIsReported() throws Exception {
         AtomicReference<Optional<DicomRouting>> current = new AtomicReference<>(Optional.empty());
         List<String> echoes = new ArrayList<>();
-        Set<String> failing = new java.util.HashSet<>(Set.of("PACS_IRM"));
+        Set<String> failing = new HashSet<>(Set.of("PACS_IRM"));
         CentralDicom dicom = new CentralDicom(current::get, repository, directory(), SELF,
                 new PairingService(repository, new DisabledTransport(), clock, Duration.ofMinutes(5)), "iu",
                 clock, (host, port, called, calling) -> {
@@ -232,7 +248,7 @@ class CentralDicomTest {
         input.callingAllowed("CT_URG", InetAddress.getLoopbackAddress());
         input.callingAllowed("PACS_NORD", InetAddress.getByName("10.9.9.9"));
 
-        Map<String, com.imagunity.directory.NodeCheck> checks = new java.util.HashMap<>();
+        Map<String, NodeCheck> checks = new HashMap<>();
         dicom.checks().forEach(c -> checks.put(c.node(), c));
         assertThat(checks.get("pacs-nord").echoOk()).isTrue();
         assertThat(checks.get("pacs-nord").refusedFrom()).isEqualTo("10.9.9.9");
@@ -246,17 +262,17 @@ class CentralDicomTest {
         String before = checks.get("pacs-irm").state();
 
         // pacs-nord tombe : l'échec est daté, le dernier succès reste celui d'avant.
-        java.time.Instant success = checks.get("pacs-nord").echoOkAt();
+        Instant success = checks.get("pacs-nord").echoOkAt();
         failing.add("PACS_NORD");
         clock.now = clock.now.plusSeconds(60);
         dicom.checkDestinations(true);
-        com.imagunity.directory.NodeCheck down = dicom.checks().stream().filter(c -> c.node().equals("pacs-nord"))
+        NodeCheck down = dicom.checks().stream().filter(c -> c.node().equals("pacs-nord"))
                 .findFirst().orElseThrow();
         assertThat(down.echoError()).isEqualTo("connexion refusée");
         assertThat(down.echoAt()).isEqualTo(clock.now);
         assertThat(down.echoOkAt()).as("dernier succès gardé").isEqualTo(success);
         failing.remove("PACS_NORD");
-        assertThat(new com.imagunity.directory.NodeCheck("x", clock.now, null, null, null, null).echoOkAt())
+        assertThat(new NodeCheck("x", clock.now, null, null, null, null).echoOkAt())
                 .as("compte rendu d'une box antérieure : succès = dernier essai").isEqualTo(clock.now);
 
         clock.now = clock.now.plus(CentralDicom.ECHO_EVERY);
@@ -274,30 +290,30 @@ class CentralDicomTest {
 
     @Test
     void aTestRequestFromTheResponsibleIsAnsweredInTheNextReport() throws Exception {
-        java.nio.file.Path file = java.nio.file.Files.createTempDirectory("box").resolve("configuration-centrale.json");
-        com.imagunity.configuration.CentralRules rules = new com.imagunity.configuration.CentralRules(SELF,
+        Path file = Files.createTempDirectory("box").resolve("configuration-centrale.json");
+        CentralRules rules = new CentralRules(SELF,
                 ORG.id(), ORG_KEYS.publicKey(), file, clock, Optional::empty);
-        com.imagunity.directory.CentralConfiguration.Dicom d = new com.imagunity.directory.CentralConfiguration.Dicom(
-                "IMAGUNITY_NORD", List.of(new com.imagunity.directory.CentralConfiguration.Node("pacs", "PACS",
+        CentralConfiguration.Dicom d = new CentralConfiguration.Dicom(
+                "IMAGUNITY_NORD", List.of(new CentralConfiguration.Node("pacs", "PACS",
                 "10.2.0.15", 104, false, true)), List.of(), List.of());
-        String configuration = ORG.signConfiguration(com.imagunity.directory.CentralConfiguration.draft(ORG.id(),
-                com.imagunity.directory.CentralConfiguration.Target.of(List.of(SELF)), 1, clock.now, null, null, null,
+        String configuration = ORG.signConfiguration(CentralConfiguration.draft(ORG.id(),
+                CentralConfiguration.Target.of(List.of(SELF)), 1, clock.now, null, null, null,
                 null, d)).toJson();
         AtomicReference<String> request = new AtomicReference<>();
         List<String> reports = new CopyOnWriteArrayList<>();
-        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
-                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        HttpServer server = HttpServer.create(
+                new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
             String body = path.equals("/directory/v1/configurations")
                     ? "{\"organization\":\"chu-exemple\",\"configurations\":[" + configuration + "]}"
                     : path.equals("/directory/v1/test-requests/" + SELF) ? request.get() : null;
             if (path.equals("/directory/v1/configurations/reports")) {
-                reports.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets
+                reports.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets
                         .UTF_8));
                 body = "";
             }
-            byte[] bytes = body == null ? new byte[0] : body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] bytes = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(body == null ? 404 : bytes.length == 0 ? 201 : 200,
                     bytes.length == 0 ? -1 : bytes.length);
             if (bytes.length > 0) {
@@ -307,8 +323,8 @@ class CentralDicomTest {
         });
         server.start();
         try {
-            com.imagunity.directory.DirectoryClient client = new com.imagunity.directory.DirectoryClient(
-                    java.net.URI.create("http://127.0.0.1:" + server.getAddress().getPort()), Duration.ofSeconds(2));
+            DirectoryClient client = new DirectoryClient(
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), Duration.ofSeconds(2));
             List<String> echoes = new ArrayList<>();
             CentralDicom dicom = new CentralDicom(rules::dicom, repository, directory(), SELF,
                     new PairingService(repository, new DisabledTransport(), clock, Duration.ofMinutes(5)), "iu",
@@ -318,7 +334,7 @@ class CentralDicomTest {
                     });
             rules.nodeChecks(dicom::checks);
             TestRequests tests = new TestRequests(SELF, ORG.id(), ORG_KEYS.publicKey(), clock);
-            com.imagunity.orchestration.BoxIdentity identity = new com.imagunity.orchestration.BoxIdentity(SELF,
+            BoxIdentity identity = new BoxIdentity(SELF,
                     HybridKeyPair.generate());
             DirectoryConfiguration.synchronizeAll(null, client, null, Runnable::run, rules, identity, null, dicom,
                     tests);
@@ -329,7 +345,7 @@ class CentralDicomTest {
             assertThat(echoes).as("rien de neuf").hasSize(1);
             assertThat(reports).hasSize(1);
 
-            String id = com.imagunity.directory.TestRequest.verify(org(request, clock.now), ORG.id(),
+            String id = TestRequest.verify(org(request, clock.now), ORG.id(),
                     ORG_KEYS.publicKey(), clock.now).id();
             DirectoryConfiguration.synchronizeAll(null, client, null, Runnable::run, rules, identity, null, dicom,
                     tests);
@@ -341,8 +357,8 @@ class CentralDicomTest {
         }
     }
 
-    private static com.imagunity.directory.SignedDocument org(AtomicReference<String> holder, Instant now) {
-        com.imagunity.directory.SignedDocument signed = ORG.signTestRequest(SELF, now);
+    private static SignedDocument org(AtomicReference<String> holder, Instant now) {
+        SignedDocument signed = ORG.signTestRequest(SELF, now);
         holder.set(signed.toJson());
         return signed;
     }
@@ -350,7 +366,7 @@ class CentralDicomTest {
     @Test
     void everyBoxNamedByARouteIsAskedEvenWhenOthersDoNotAnswer() {
         // Cinq box actives, toutes éteintes : chacune est demandée à son tour, puis redemandée après le délai.
-        List<UUID> off = java.util.stream.Stream.generate(UUID::randomUUID).limit(5).toList();
+        List<UUID> off = Stream.generate(UUID::randomUUID).limit(5).toList();
         LocalDirectory local = directory();
         local.synchronize(() -> off.stream().map(box -> entry(box, "Hôpital", true, clock.now)).toList());
         DicomRouting routes = DicomRouting.compile("IMAGUNITY_NORD", List.of(), List.of(new DicomRouting.RouteSpec(
@@ -401,7 +417,7 @@ class CentralDicomTest {
     }
 
     /** Transport qui ne fait que noter les connexions demandées. */
-    private static TransportPort transport(java.util.function.Consumer<String> connect) {
+    private static TransportPort transport(Consumer<String> connect) {
         return new TransportPort() {
             @Override
             public String contactAddress() {
@@ -418,16 +434,16 @@ class CentralDicomTest {
             }
 
             @Override
-            public long sendFile(PeerId peer, java.nio.file.Path file) {
+            public long sendFile(PeerId peer, Path file) {
                 return 0;
             }
 
             @Override
-            public void receiveFile(long fileId, java.nio.file.Path target) {
+            public void receiveFile(long fileId, Path target) {
             }
 
             @Override
-            public void addListener(java.util.function.Consumer<TransportEvent> listener) {
+            public void addListener(Consumer<TransportEvent> listener) {
             }
 
             @Override

@@ -11,6 +11,8 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.Recognition;
+import com.imagunity.directory.RecognitionVerifier;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.domain.exam.ReceivedInstance;
@@ -23,6 +25,7 @@ import com.imagunity.domain.transfer.TransferState;
 import com.imagunity.orchestration.BoxIdentity;
 import com.imagunity.orchestration.PeerAuthorization;
 import com.imagunity.orchestration.PeerHandshake;
+import com.imagunity.orchestration.SendOrchestrator;
 import com.imagunity.transport.DisabledTransport;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -38,6 +41,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -108,7 +112,7 @@ class DirectoryWiringTest {
     @Autowired
     private PeerAuthorization authorization;
     @Autowired
-    private com.imagunity.orchestration.SendOrchestrator sendOrchestrator;
+    private SendOrchestrator sendOrchestrator;
     @Autowired
     private TransferRepository transfers;
     @Autowired
@@ -306,7 +310,7 @@ class DirectoryWiringTest {
         };
         LocalDirectory local = new LocalDirectory(new EntryVerifier("chu-exemple", ORG_KEYS.publicKey(),
                 SerialMemory.inMemory(), Clock.systemUTC()), none, Clock.systemUTC());
-        List<Runnable> greeted = new java.util.ArrayList<>();
+        List<Runnable> greeted = new ArrayList<>();
         PeerHandshake handshake = new PeerHandshake(new InMemoryPeers(), new DisabledTransport(), identity, local,
                 Runnable::run, Clock.systemUTC(),
                 Duration.ofHours(1));
@@ -321,18 +325,18 @@ class DirectoryWiringTest {
 
     @Test
     void synchronizationAlsoReadsRecognitionsAndPartnerEntries() throws Exception {
-        com.imagunity.directory.Organization org = new com.imagunity.directory.Organization("chu-exemple", ORG_KEYS);
-        com.imagunity.directory.Organization partner = new com.imagunity.directory.Organization("bourgogne-fc",
+        Organization org = new Organization("chu-exemple", ORG_KEYS);
+        Organization partner = new Organization("bourgogne-fc",
                 HybridKeyPair.generate());
         String relay = "https://relais.bourgogne-fc.example";
-        com.imagunity.directory.Recognition.Partner p = new com.imagunity.directory.Recognition.Partner(partner.id(),
+        Recognition.Partner p = new Recognition.Partner(partner.id(),
                 partner.publicKey().encoded(), "https://annuaire.bourgogne-fc.example", List.of(relay));
         Instant now = Instant.now();
-        SignedDocument recognition = org.recognize(p, new com.imagunity.directory.Recognition.Scope(List.of("*"),
+        SignedDocument recognition = org.recognize(p, new Recognition.Scope(List.of("*"),
                 List.of("*")), now, Duration.ofDays(90));
         UUID foreign = UUID.randomUUID();
-        SignedDocument entry = partner.enroll(com.imagunity.directory.EnrollmentRequest.create(HybridKeyPair.generate(),
-                foreign, "Box de Bourgogne", java.util.Map.of("iu", relay + "/iu/v1/queues/q"), now), now,
+        SignedDocument entry = partner.enroll(EnrollmentRequest.create(HybridKeyPair.generate(),
+                foreign, "Box de Bourgogne", Map.of("iu", relay + "/iu/v1/queues/q"), now), now,
                 Duration.ofDays(30), 1);
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/directory/v1/", exchange -> {
@@ -341,7 +345,7 @@ class DirectoryWiringTest {
                     + recognition.toJson() + "]}" : path.contains("/partners/")
                     ? "{\"organization\":\"bourgogne-fc\",\"entries\":[" + entry.toJson() + "]}"
                     : "{\"organization\":\"chu-exemple\",\"entries\":[]}";
-            byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, bytes.length);
             exchange.getResponseBody().write(bytes);
             exchange.close();
@@ -360,7 +364,7 @@ class DirectoryWiringTest {
         try {
             LocalDirectory local = new LocalDirectory(new EntryVerifier("chu-exemple", ORG_KEYS.publicKey(),
                     SerialMemory.inMemory(), Clock.systemUTC()), none, Clock.systemUTC())
-                    .federate(new com.imagunity.directory.RecognitionVerifier("chu-exemple", ORG_KEYS.publicKey(),
+                    .federate(new RecognitionVerifier("chu-exemple", ORG_KEYS.publicKey(),
                             SerialMemory.inMemory()), SerialMemory.inMemory());
             PeerHandshake handshake = new PeerHandshake(new InMemoryPeers(), new DisabledTransport(), identity, local,
                     Runnable::run, Clock.systemUTC(),
@@ -378,9 +382,9 @@ class DirectoryWiringTest {
     @Test
     void anEntryReadWhileTheDatabaseIsDownIsReadAgain() throws Exception {
         UUID box = UUID.randomUUID();
-        SignedDocument entry = new com.imagunity.directory.Organization("chu-exemple", ORG_KEYS).enroll(
-                com.imagunity.directory.EnrollmentRequest.create(HybridKeyPair.generate(), box, "Box",
-                        java.util.Map.of(), Instant.now()), Instant.now(), Duration.ofDays(30), 1);
+        SignedDocument entry = new Organization("chu-exemple", ORG_KEYS).enroll(
+                EnrollmentRequest.create(HybridKeyPair.generate(), box, "Box",
+                        Map.of(), Instant.now()), Instant.now(), Duration.ofDays(30), 1);
         // Lecture par différence : l'entrée n'est servie que par une lecture complète (since=0).
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/directory/v1/entries", exchange -> {

@@ -3,6 +3,7 @@ package com.imagunity.config;
 import com.imagunity.api.directory.EnrollmentProgress;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.DirectoryException;
+import com.imagunity.directory.EnrollmentCode;
 import com.imagunity.directory.EnrollmentSubmission;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.orchestration.BoxIdentity;
@@ -59,7 +60,7 @@ final class AutomaticEnrollment {
         this.displayName = displayName;
         this.code = code == null || code.isBlank() ? null : code;
         if (this.code != null) {
-            com.imagunity.directory.EnrollmentCode.normalize(this.code);
+            EnrollmentCode.normalize(this.code);
         }
         this.clock = clock;
     }

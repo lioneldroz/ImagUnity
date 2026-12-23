@@ -16,13 +16,21 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -112,10 +120,10 @@ class OrchestrationWiringTest {
         String base = "http://127.0.0.1:" + environment.getProperty("local.server.port");
         HttpClient http = HttpClient.newHttpClient();
         // Flux SSE ouvert avant le transfert : il doit en recevoir les changements d'état.
-        HttpResponse<java.util.stream.Stream<String>> stream = http.send(
+        HttpResponse<Stream<String>> stream = http.send(
                 authorized(URI.create(base + "/api/v1/events")).build(),
                 HttpResponse.BodyHandlers.ofLines());
-        java.util.concurrent.BlockingQueue<String> lines = new java.util.concurrent.LinkedBlockingQueue<>();
+        BlockingQueue<String> lines = new LinkedBlockingQueue<>();
         Thread.ofVirtual().start(() -> stream.body().forEach(lines::add));
 
         peers.save(new Peer("box-b", 5, "box-b", Instant.now()));
@@ -150,10 +158,10 @@ class OrchestrationWiringTest {
         assertThat(inbound.statusCode()).isEqualTo(200);
         assertThat(inbound.body()).isEqualTo("[]");
 
-        java.util.List<String> received = new java.util.ArrayList<>();
-        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(10).toNanos();
+        List<String> received = new ArrayList<>();
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (System.nanoTime() < deadline && received.stream().noneMatch(l -> l.contains("\"FAILED\""))) {
-            String line = lines.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+            String line = lines.poll(100, TimeUnit.MILLISECONDS);
             if (line != null) {
                 received.add(line);
             }
@@ -191,8 +199,8 @@ class OrchestrationWiringTest {
 
     /** Requête avec le compte opérateur de test et l'en-tête de la console. */
     private static HttpRequest.Builder authorized(URI uri) {
-        String credentials = java.util.Base64.getEncoder()
-                .encodeToString("operateur:mot-de-passe-de-test".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String credentials = Base64.getEncoder()
+                .encodeToString("operateur:mot-de-passe-de-test".getBytes(StandardCharsets.UTF_8));
         return HttpRequest.newBuilder(uri).header("Authorization", "Basic " + credentials)
                 .header(SecurityConfiguration.CONSOLE_HEADER, "1");
     }

@@ -8,18 +8,26 @@ import com.imagunity.dicom.input.StudyListener;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.orchestration.PeerSecurity;
+import com.imagunity.orchestration.SendOrchestrator;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.util.unit.DataSize;
 
@@ -30,8 +38,8 @@ class DicomInputConfigurationTest {
     private static final StudyListener HANDLED = study -> CompletableFuture.completedFuture(null);
 
     private static final DicomLimitsProperties LIMITS = new DicomLimitsProperties(
-            org.springframework.util.unit.DataSize.ofGigabytes(4), 32, java.time.Duration.ofMinutes(2),
-            java.time.Duration.ofSeconds(10), java.util.Set.of("127.0.0.1"));
+            DataSize.ofGigabytes(4), 32, Duration.ofMinutes(2),
+            Duration.ofSeconds(10), Set.of("127.0.0.1"));
 
 
     @TempDir
@@ -60,16 +68,15 @@ class DicomInputConfigurationTest {
 
     @Test
     void formerSettingsGivenAsEnvironmentVariablesAreFoundToo() {
-        var environment = new org.springframework.core.env.StandardEnvironment();
-        String variables = org.springframework.core.env.StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
+        var environment = new StandardEnvironment();
+        String variables = StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
         // Remplace les variables de la machine par celles-ci, lues comme le serait box.env.
-        environment.getPropertySources().replace(variables, new org.springframework.core.env
-                .SystemEnvironmentPropertySource(variables, java.util.Map.of(
+        environment.getPropertySources().replace(variables, new SystemEnvironmentPropertySource(variables, Map.of(
                         "IMAGUNITY_DICOM_ALLOWED_CALLING_AETS", "PACS_SITE_A",
                         "IMAGUNITY_DICOM_ROUTES_0_CALLED_AET", "IU_TO_B",
                         "IMAGUNITY_DICOM_ROUTING_AET", "IU_AUTO",
                         "IMAGUNITY_DICOM_RULES_0_NAME", "irm")));
-        org.springframework.boot.context.properties.source.ConfigurationPropertySources.attach(environment);
+        ConfigurationPropertySources.attach(environment);
 
         assertThat(DicomInputConfiguration.leftoverSettings(environment)).containsExactly(
                 "imagunity.dicom.allowed-calling-aets", "imagunity.dicom.routes", "imagunity.dicom.routing-aet",
@@ -91,7 +98,7 @@ class DicomInputConfigurationTest {
 
     @Test
     void lifecycleFailsWhenPortIsTaken() throws IOException {
-        try (ServerSocket taken = new ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+        try (ServerSocket taken = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             DicomStoreScp scp = configuration.dicomStoreScp(properties(taken.getLocalPort()), LIMITS, HANDLED,
                     new MockEnvironment());
             SmartLifecycle lifecycle = configuration.dicomInputLifecycle(scp);
@@ -109,9 +116,9 @@ class DicomInputConfigurationTest {
         Instant now = Instant.now();
         ReceivedStudy study = new ReceivedStudy("2.25.1", "IU_TO_B", "box-b", Set.of("ORTHANC_A"),
                 List.of(new ReceivedInstance("1.2", "2.25.1.1.1", "2.25.1.1", "1.2", Path.of("x.dcm"), 10)), now, now);
-        List<Runnable> scheduled = new java.util.ArrayList<>();
-        var orchestrator = new com.imagunity.orchestration.SendOrchestrator(null, null, null, null, storage,
-                scheduled::add, java.time.Clock.systemUTC(), PeerSecurity.none());
+        List<Runnable> scheduled = new ArrayList<>();
+        var orchestrator = new SendOrchestrator(null, null, null, null, storage,
+                scheduled::add, Clock.systemUTC(), PeerSecurity.none());
 
         configuration.studyListener(orchestrator).studyReceived(study);
 

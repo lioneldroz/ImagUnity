@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Set;
@@ -138,12 +140,12 @@ class SecurityConfiguration {
         }
     }
 
-    private static java.nio.file.attribute.FileAttribute<?>[] ownerOnly(Path directory) {
+    private static FileAttribute<?>[] ownerOnly(Path directory) {
         if (directory.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-            return new java.nio.file.attribute.FileAttribute<?>[] {java.nio.file.attribute.PosixFilePermissions
-                    .asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))};
+            return new FileAttribute<?>[] {PosixFilePermissions
+                    .asFileAttribute(PosixFilePermissions.fromString("rw-------"))};
         }
-        return new java.nio.file.attribute.FileAttribute<?>[0];
+        return new FileAttribute<?>[0];
     }
 
     static String generatedPassword() {

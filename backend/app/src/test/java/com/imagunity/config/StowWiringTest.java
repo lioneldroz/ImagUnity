@@ -2,7 +2,10 @@ package com.imagunity.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.dicom.input.CentralInput;
+import com.imagunity.dicom.input.DicomStoreScp;
 import java.io.ByteArrayOutputStream;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -12,6 +15,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.dcm4che3.data.Attributes;
 import org.dcm4che3.data.Tag;
@@ -54,13 +59,13 @@ class StowWiringTest {
     private Environment environment;
 
     @Autowired
-    private com.imagunity.dicom.input.DicomStoreScp scp;
+    private DicomStoreScp scp;
 
     /** Entrée DICOM de la configuration centrale, simulée : tout dépôt sur IU_TO_B part pour box-b. */
-    private static final class Input implements com.imagunity.dicom.input.CentralInput {
+    private static final class Input implements CentralInput {
 
         @Override
-        public boolean callingAllowed(String callingAet, java.net.InetAddress from) {
+        public boolean callingAllowed(String callingAet, InetAddress from) {
             return false;
         }
 
@@ -70,8 +75,8 @@ class StowWiringTest {
         }
 
         @Override
-        public java.util.List<String> destinations(String source, String calledAet, Attributes dataset) {
-            return java.util.List.of("box-b");
+        public List<String> destinations(String source, String calledAet, Attributes dataset) {
+            return List.of("box-b");
         }
     }
 
@@ -92,7 +97,7 @@ class StowWiringTest {
 
     @Test
     void pacsDepositsAnInstanceOverHttp() throws Exception {
-        java.util.Optional<com.imagunity.dicom.input.CentralInput> input = java.util.Optional.of(new Input());
+        Optional<CentralInput> input = Optional.of(new Input());
         scp.central(() -> input);
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         body.writeBytes("--limite\r\nContent-Type: application/dicom\r\n\r\n".getBytes(StandardCharsets.US_ASCII));

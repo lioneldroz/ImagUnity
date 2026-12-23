@@ -1,6 +1,8 @@
 package com.imagunity.config;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -62,9 +64,9 @@ public record DirectoryProperties(
      *
      * @throws IllegalStateException si son fichier est vide : la clé de la box serait écrite en clair
      */
-    char[] passphrase() throws java.io.IOException {
+    char[] passphrase() throws IOException {
         if (identityPassphraseFile != null && !identityPassphraseFile.isBlank()) {
-            String content = java.nio.file.Files.readString(Path.of(identityPassphraseFile)).strip();
+            String content = Files.readString(Path.of(identityPassphraseFile)).strip();
             if (content.isEmpty() && !identityTpm) {
                 throw new IllegalStateException("Fichier de phrase de passe vide : " + identityPassphraseFile
                         + " (IMAGUNITY_DIRECTORY_IDENTITY_PASSPHRASE_FILE)");
