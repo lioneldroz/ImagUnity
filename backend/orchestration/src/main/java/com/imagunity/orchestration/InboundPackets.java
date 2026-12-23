@@ -11,6 +11,8 @@ import java.lang.System.Logger.Level;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -22,6 +24,9 @@ import java.util.function.BiConsumer;
 final class InboundPackets {
 
     private static final System.Logger LOG = System.getLogger(InboundPackets.class.getName());
+
+    /** Garde d'un paquet arrivé après l'échec de son transfert, au cas où l'émetteur relance. */
+    private static final Duration KEEP_FAILED = Duration.ofDays(8);
 
     private final InboundRepository inbound;
     private final TransportPort transport;
@@ -180,6 +185,27 @@ final class InboundPackets {
         inbound.findTransferByGroup(file.peerName(), PacketName.groupOf(file.fileName()))
                 .filter(t -> t.state() == InboundTransfer.State.ANNOUNCED)
                 .ifPresent(t -> failure.accept(t, reason));
+    }
+
+    /**
+     * Supprime les paquets arrivés après l'échec de leur transfert, si aucune relance ne les a utilisés depuis
+     * {@link #KEEP_FAILED} : ils resteraient sinon sur le disque.
+     */
+    void discardAbandoned() {
+        Instant limit = clock.instant().minus(KEEP_FAILED);
+        List<InboundFile> abandoned = inbound.findFiles(InboundFile.State.DOWNLOADED).stream()
+                .filter(f -> f.updatedAt().isBefore(limit))
+                .filter(f -> inbound.findTransferByGroup(f.peerName(), PacketName.groupOf(f.fileName()))
+                        .filter(t -> t.state() == InboundTransfer.State.FAILED && t.updatedAt().isBefore(limit))
+                        .isPresent())
+                .toList();
+        if (abandoned.isEmpty()) {
+            return;
+        }
+        abandoned.forEach(f -> inbound.saveFile(f.with(InboundFile.State.FAILED, clock.instant())));
+        inbound.sync(); // la base ne doit plus compter sur ces fichiers, même après un arrêt brutal
+        abandoned.forEach(f -> LocalFiles.delete(f.file()));
+        LOG.log(Level.INFO, "{0} paquet(s) de transferts en échec, jamais relancés, supprimé(s)", abandoned.size());
     }
 
     /** Écarte les paquets reçus d'un transfert en échec : une relance repartira de paquets neufs. */

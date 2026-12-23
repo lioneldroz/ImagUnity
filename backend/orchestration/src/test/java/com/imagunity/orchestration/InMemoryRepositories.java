@@ -173,6 +173,12 @@ final class InMemoryRepositories {
         }
 
         @Override
+        public List<com.imagunity.domain.inbound.InboundFile> findFiles(
+                com.imagunity.domain.inbound.InboundFile.State state) {
+            return files.values().stream().filter(f -> f.state() == state).toList();
+        }
+
+        @Override
         public void saveTransfer(com.imagunity.domain.inbound.InboundTransfer t) {
             if (failTransferSave > 0 && --failTransferSave == 0) {
                 throw new IllegalStateException("base indisponible");

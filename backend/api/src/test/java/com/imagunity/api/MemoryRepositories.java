@@ -144,6 +144,11 @@ public final class MemoryRepositories {
         }
 
         @Override
+        public List<InboundFile> findFiles(InboundFile.State state) {
+            return files.values().stream().filter(f -> f.state() == state).toList();
+        }
+
+        @Override
         public void saveTransfer(InboundTransfer t) {
             transfers.put(t.transferId(), t);
         }

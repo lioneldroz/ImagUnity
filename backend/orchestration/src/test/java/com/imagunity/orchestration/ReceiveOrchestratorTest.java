@@ -1146,4 +1146,38 @@ class ReceiveOrchestratorTest {
         }
         assertThat(onlyTransfer().state()).isEqualTo(InboundTransfer.State.RESTORED);
     }
+
+    @Test
+    void aPacketReceivedAfterTheFailureIsRemovedIfTheTransferIsNotSentAgain() throws IOException {
+        List<PackagePart> parts = packages(2, 60);
+        announce(announcement(parts));
+        long first = offer(parts.get(0));
+        long second = offer(parts.get(1));
+        orchestrator.onTransportEvent(new TransportEvent.FileFailed(first, "morceaux perdus"));
+        after(Duration.ofDays(1));
+        download(second, parts.get(1));
+        Path packet = transport.downloads.get(second);
+
+        after(Duration.ofDays(8).minusSeconds(1));
+        assertThat(packet).as("une relance peut encore s'en servir").exists();
+        after(Duration.ofHours(1));
+
+        assertThat(packet).doesNotExist();
+        assertThat(inbound.files.get(second).state()).isEqualTo(InboundFile.State.FAILED);
+    }
+
+    @Test
+    void aPacketThatWaitsForItsAnnouncementOrItsPacsIsKept() throws IOException {
+        List<PackagePart> parts = packages(1, PackagingConfig.DEFAULT_MAX_PART_SIZE);
+        long fileId = offer(parts.getFirst());
+        download(fileId, parts.getFirst());
+
+        after(Duration.ofDays(9));
+        assertThat(transport.downloads.get(fileId)).as("pas encore annoncé").exists();
+
+        stopPacs();
+        announce(announcement(parts));
+        after(Duration.ofHours(1));
+        assertThat(transport.downloads.get(fileId)).as("attend le PACS").exists();
+    }
 }

@@ -12,6 +12,7 @@ import com.imagunity.transport.TransportPort;
 import java.lang.System.Logger.Level;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -62,6 +63,8 @@ public final class ReceiveOrchestrator {
 
     private static final System.Logger LOG = System.getLogger(ReceiveOrchestrator.class.getName());
 
+    private static final Duration CLEANUP_EVERY = Duration.ofHours(1);
+
     private final InboundRepository inbound;
     private final PeerRepository peers;
     private final TransportPort transport;
@@ -73,6 +76,7 @@ public final class ReceiveOrchestrator {
     private final Restorations restorations;
     /** Transferts dont l'accusé attend, déjà signalés dans le journal. */
     private final Set<UUID> delayedAcks = new HashSet<>();
+    private Instant nextCleanup = Instant.MIN;
 
     /**
      * @param executor  fil des étapes, à un seul fil
@@ -112,7 +116,17 @@ public final class ReceiveOrchestrator {
             restorations.retryWaiting();
             inbound.findTransfers(InboundTransfer.State.ANNOUNCED).forEach(this::resumeRestoration);
             inbound.findAwaitingAck().forEach(this::resumeAck);
+            cleanUp();
         });
+    }
+
+    /** Une fois par heure : rien n'y presse. */
+    private void cleanUp() {
+        Instant now = clock.instant();
+        if (!now.isBefore(nextCleanup)) {
+            nextCleanup = now.plus(CLEANUP_EVERY);
+            packets.discardAbandoned();
+        }
     }
 
     private void resumeRestoration(InboundTransfer transfer) {

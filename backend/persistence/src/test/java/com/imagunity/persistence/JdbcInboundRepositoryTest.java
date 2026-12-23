@@ -46,6 +46,9 @@ class JdbcInboundRepositoryTest {
         assertThat(repository.findFiles("box-a", "g-1-of-1.tar.zst"))
                 .extracting(InboundFile::transportFileId).containsExactly(2L, 1L);
         assertThat(repository.findFiles("box-a", "autre")).isEmpty();
+        assertThat(repository.findFiles(InboundFile.State.DOWNLOADED)).as("du plus ancien au plus récent")
+                .extracting(InboundFile::transportFileId).containsExactly(3L, 2L);
+        assertThat(repository.findFiles(InboundFile.State.CONSUMED)).isEmpty();
     }
 
     @Test

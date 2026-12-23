@@ -43,6 +43,11 @@ public final class NotifyingInboundRepository implements InboundRepository {
     }
 
     @Override
+    public List<InboundFile> findFiles(InboundFile.State state) {
+        return delegate.findFiles(state);
+    }
+
+    @Override
     public Optional<InboundTransfer> findTransfer(String peerName, UUID transferId) {
         return delegate.findTransfer(peerName, transferId);
     }

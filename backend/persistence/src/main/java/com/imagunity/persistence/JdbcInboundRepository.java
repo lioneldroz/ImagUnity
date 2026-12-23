@@ -52,6 +52,12 @@ public final class JdbcInboundRepository implements InboundRepository {
     }
 
     @Override
+    public List<InboundFile> findFiles(InboundFile.State state) {
+        return jdbc.sql("SELECT * FROM inbound_file WHERE state = ? ORDER BY updated_at, transport_file_id")
+                .param(state.name()).query(JdbcInboundRepository::file).list();
+    }
+
+    @Override
     public void saveTransfer(InboundTransfer t) {
         jdbc.sql("MERGE INTO inbound_transfer (transfer_id, peer_name, package_group_id, study_uid, part_count, "
                         + "announcement, state, error_message, created_at, updated_at, restored_instances, ack_sent, "

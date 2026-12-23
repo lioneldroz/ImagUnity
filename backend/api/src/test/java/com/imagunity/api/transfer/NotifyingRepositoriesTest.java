@@ -107,6 +107,7 @@ class NotifyingRepositoriesTest {
         });
         assertThat(notifying.findFile(3)).contains(file);
         assertThat(notifying.findFiles("box-a", "g-1-of-1.tar.zst")).containsExactly(file);
+        assertThat(notifying.findFiles(file.state())).containsExactly(file);
         assertThat(notifying.findTransfer("box-a", transfer.transferId())).contains(transfer);
         assertThat(notifying.findTransferByGroup("box-a", "g")).contains(transfer);
         assertThat(notifying.findTransfers(InboundTransfer.State.ANNOUNCED)).containsExactly(transfer);

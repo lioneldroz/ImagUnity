@@ -33,7 +33,7 @@ import java.util.function.Consumer;
  * qu'un paquet en restitution à la fois.
  *
  * <p>Un PACS injoignable ne met pas le transfert en échec : ses paquets sont gardés, et la restitution reprend au
- * retour du PACS, essayé à chaque {@link #retryWaiting}. L'échec n'est déclaré qu'au bout de {@link #PATIENCE}. L'attente est
+ * retour du PACS, essayé à chaque {@link #retryWaiting}. L'échec n'est déclaré qu'au bout de {@link #PATIENCE},
  * comptée depuis le démarrage de la box : arrêtée avec son PACS, elle lui laisse le temps de revenir.
  */
 final class Restorations {

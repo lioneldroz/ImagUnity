@@ -15,6 +15,8 @@ public interface InboundRepository {
     /** Fichiers d'un partenaire portant ce nom, du plus récent au plus ancien. */
     List<InboundFile> findFiles(String peerName, String fileName);
 
+    List<InboundFile> findFiles(InboundFile.State state);
+
     void saveTransfer(InboundTransfer transfer);
 
     Optional<InboundTransfer> findTransfer(String peerName, UUID transferId);
