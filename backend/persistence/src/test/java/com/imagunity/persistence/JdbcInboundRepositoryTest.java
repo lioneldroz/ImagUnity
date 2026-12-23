@@ -127,4 +127,12 @@ class JdbcInboundRepositoryTest {
             assertThat(TestDatabase.countAfterStop(base, "-apres", "inbound_transfer")).isEqualTo(1);
         }
     }
+
+    /** La console relit les derniers transferts sans cesse, et la table n'est jamais purgée. */
+    @Test
+    void recentTransfersAreReadFromAnIndex() {
+        assertThat(TestDatabase.plan(TestDatabase.migrated(),
+                "SELECT * FROM inbound_transfer ORDER BY updated_at DESC, created_at DESC LIMIT 50"))
+                .containsIgnoringCase("idx_inbound_transfer_recent").contains("index sorted");
+    }
 }

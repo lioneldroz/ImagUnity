@@ -261,4 +261,12 @@ class JdbcTransferRepositoryTest {
 
         assertThat(repository.instances(transfer.id())).isEqualTo(instances);
     }
+
+    /** La console relit les derniers transferts sans cesse, et la table n'est jamais purgée. */
+    @Test
+    void recentTransfersAreReadFromAnIndex() {
+        assertThat(TestDatabase.plan(TestDatabase.migrated(),
+                "SELECT * FROM transfer ORDER BY updated_at DESC, created_at DESC LIMIT 50"))
+                .containsIgnoringCase("idx_transfer_recent").contains("index sorted");
+    }
 }

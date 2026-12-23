@@ -11,6 +11,7 @@ import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.h2.jdbcx.JdbcDataSource;
 import org.h2.store.fs.FileUtils;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Base H2 en mémoire, schéma créé par les vraies migrations Flyway. */
 final class TestDatabase {
@@ -40,5 +41,10 @@ final class TestDatabase {
             rows.next();
             return rows.getInt(1);
         }
+    }
+
+    /** Plan d'exécution de cette requête : quels index elle emploie. */
+    static String plan(DataSource database, String query) {
+        return JdbcClient.create(database).sql("EXPLAIN " + query).query(String.class).single();
     }
 }
