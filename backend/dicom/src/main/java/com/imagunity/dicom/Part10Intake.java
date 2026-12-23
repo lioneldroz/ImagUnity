@@ -55,16 +55,6 @@ final class Part10Intake {
     /** Refuse les nouveaux dépôts, puis attend la fin de ceux en cours, au plus {@code timeout}. */
     void close(Duration timeout) {
         accepting = false;
-        awaitDeposits(timeout);
-    }
-
-    /** Vrai si les dépôts sont admis. */
-    boolean accepting() {
-        return accepting;
-    }
-
-    /** Attend la fin des dépôts STOW-RS en cours, au plus {@code timeout}. */
-    private void awaitDeposits(Duration timeout) {
         try {
             if (gate.writeLock().tryLock(timeout.toNanos(), TimeUnit.NANOSECONDS)) {
                 gate.writeLock().unlock();
@@ -76,6 +66,11 @@ final class Part10Intake {
             Thread.currentThread().interrupt();
             LOG.log(Level.WARNING, "Entrée DICOM : attente des dépôts STOW-RS interrompue");
         }
+    }
+
+    /** Vrai si les dépôts sont admis. */
+    boolean accepting() {
+        return accepting;
     }
 
     /**
@@ -130,34 +125,42 @@ final class Part10Intake {
             throw refused(Status.OutOfResources, e.getMessage());
         }
         Path temp = store.newTempFile();
-        Attributes fmi;
+        SopIds ids;
         try {
-            try (OutputStream out = Files.newOutputStream(temp)) {
-                part10.transferTo(disk.limit(out, maxInstanceSize.getAsLong()));
-            }
-            try (DicomInputStream in = DicomFiles.open(temp)) {
-                fmi = in.readFileMetaInformation();
-            }
-        } catch (IOException | RuntimeException e) {
+            ids = receive(part10, temp);
+        } catch (RefusedInstanceException e) {
             InstanceIntake.deleteQuietly(temp);
-            if (e instanceof DicomServiceException cause) {
-                throw refused(cause.getStatus(), cause.getMessage()); // espace disque insuffisant
-            }
-            throw refused(Status.CannotUnderstand, "Fichier DICOM illisible : " + e.getMessage());
-        }
-        if (fmi == null) {
-            InstanceIntake.deleteQuietly(temp);
-            throw refused(Status.CannotUnderstand, "Pas un fichier DICOM Part 10 (méta-informations)");
-        }
-        SopIds ids = SopIds.of(fmi);
-        if (!ids.valid()) {
-            InstanceIntake.deleteQuietly(temp);
-            throw refused(Status.CannotUnderstand, "UID des méta-informations invalide");
+            throw e;
         }
         try {
             return intake.accept(new Deposit(c.get(), source, calledAet.trim(), studyUid), temp, ids);
         } catch (DicomServiceException e) {
             throw new RefusedInstanceException(e.getStatus(), e.getMessage(), ids.sopClassUid(), ids.sopInstanceUid());
+        }
+    }
+
+    /** Écrit l'instance dans {@code temp} et lit ses identifiants ; refusée, {@code temp} reste à supprimer. */
+    private SopIds receive(InputStream part10, Path temp) throws RefusedInstanceException {
+        try {
+            try (OutputStream out = Files.newOutputStream(temp)) {
+                part10.transferTo(disk.limit(out, maxInstanceSize.getAsLong()));
+            }
+            Attributes fmi;
+            try (DicomInputStream in = DicomFiles.open(temp)) {
+                fmi = in.readFileMetaInformation();
+            }
+            if (fmi == null) {
+                throw refused(Status.CannotUnderstand, "Pas un fichier DICOM Part 10 (méta-informations)");
+            }
+            SopIds ids = SopIds.of(fmi);
+            if (!ids.valid()) {
+                throw refused(Status.CannotUnderstand, "UID des méta-informations invalide");
+            }
+            return ids;
+        } catch (DicomServiceException e) {
+            throw refused(e.getStatus(), e.getMessage()); // l'un des refus ci-dessus, ou espace disque insuffisant
+        } catch (IOException | RuntimeException e) {
+            throw refused(Status.CannotUnderstand, "Fichier DICOM illisible : " + e.getMessage());
         }
     }
 }
