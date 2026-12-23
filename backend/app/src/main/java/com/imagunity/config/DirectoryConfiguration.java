@@ -8,10 +8,7 @@ import com.imagunity.dicom.input.DicomStoreScp;
 import com.imagunity.dicom.restore.DicomRestorer;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.DirectoryClient;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EntryVerifier;
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Recognition;
@@ -31,15 +28,9 @@ import com.imagunity.orchestration.PeerHandshake;
 import com.imagunity.persistence.JdbcDirectoryStore;
 import com.imagunity.transport.TransportPort;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Base64;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -90,180 +81,11 @@ class DirectoryConfiguration {
     /** Identité de la box : créée au premier démarrage, puis relue. */
     @Bean
     BoxIdentity boxIdentity(DirectoryProperties properties) throws IOException {
-        if (properties.identityTpm()) {
-            return loadOrCreateIdentity(properties.identityFile(), properties.passphrase(),
-                    new TpmSeal(properties.identityFile(), properties.identityTpmPcrs()));
-        }
-        return loadOrCreateIdentity(properties.identityFile(), properties.passphrase());
-    }
-
-    /**
-     * Identité de la box protégée par un secret scellé dans son TPM : secret tiré et scellé au premier démarrage, puis
-     * descellé à chaque démarrage. Des clés existantes (en clair, ou chiffrées par la phrase de passe {@code previous})
-     * sont chiffrées sur place par ce secret ; la phrase de passe ne sert alors plus.
-     *
-     * @throws IllegalStateException si le TPM refuse de desceller le secret, ou si des clés chiffrées par une autre
-     *                               phrase de passe ne peuvent pas être migrées
-     */
-    static BoxIdentity loadOrCreateIdentity(Path keysFile, char[] previous, TpmSeal tpm) throws IOException {
-        char[] secret;
-        if (tpm.exists()) {
-            try {
-                secret = new String(tpm.unseal(), StandardCharsets.UTF_8).strip().toCharArray();
-            } catch (IOException e) {
-                throw new IllegalStateException("Le TPM refuse de desceller le secret des clés de la box (autre TPM, "
-                        + "ou état de démarrage modifié) : " + e.getMessage(), e);
-            }
-        } else {
-            byte[] random = new byte[32];
-            new SecureRandom().nextBytes(random);
-            secret = Base64.getEncoder().encodeToString(random).toCharArray();
-            tpm.seal(new String(secret).getBytes(StandardCharsets.UTF_8));
-            LOG.info("Secret des clés de la box tiré et scellé dans le TPM");
-        }
-        migrateToTpm(keysFile, previous, secret, false);
-        migrateToTpm(encryptionFileOf(keysFile), previous, secret, true);
-        BoxIdentity identity = loadOrCreateIdentity(keysFile, secret);
-        LOG.info("Clés de la box protégées par le TPM");
-        return identity;
-    }
-
-    /** Chiffre par le secret du TPM des clés en clair, ou chiffrées par la phrase de passe précédente. */
-    private static void migrateToTpm(Path file, char[] previous, char[] secret, boolean encryption)
-            throws IOException {
-        if (!Files.exists(file)) {
-            return;
-        }
-        if (!KeyFiles.isProtected(file)) {
-            KeyFiles.reprotect(file, null, secret);
-            LOG.info("Clés {} désormais protégées par le TPM", file.getFileName());
-            return;
-        }
-        try {
-            if (encryption) {
-                KeyFiles.readEncryptionPrivate(file, secret);
-            } else {
-                KeyFiles.readPrivate(file, secret);
-            }
-            return; // déjà sous le secret du TPM
-        } catch (DirectoryException e) {
-            if (previous == null) {
-                throw new IllegalStateException("Clés " + file.getFileName() + " chiffrées par une phrase de passe : "
-                        + "la fournir une dernière fois (IMAGUNITY_DIRECTORY_IDENTITY_PASSPHRASE_FILE) pour les "
-                        + "placer sous la protection du TPM", e);
-            }
-        }
-        KeyFiles.reprotect(file, previous, secret);
-        LOG.warn("Clés {} désormais protégées par le TPM : la phrase de passe précédente ne sert plus, son secret "
-                + "peut être retiré de la configuration", file.getFileName());
-    }
-
-    static BoxIdentity loadOrCreateIdentity(Path keysFile) throws IOException {
-        return loadOrCreateIdentity(keysFile, null);
-    }
-
-    /**
-     * Identité de la box : créée au premier démarrage (chiffrée si une phrase de passe est fournie), puis relue. Une
-     * identité en clair est chiffrée sur place dès qu'une phrase de passe est fournie.
-     *
-     * @throws IllegalStateException si l'identité est protégée et qu'aucune phrase de passe n'est fournie
-     */
-    static BoxIdentity loadOrCreateIdentity(Path keysFile, char[] passphrase) throws IOException {
-        Path idFile = Path.of(keysFile + ".id");
-        if (Files.exists(keysFile)) {
-            if (!Files.exists(idFile)) {
-                throw new IllegalStateException("Identifiant de la box absent (" + idFile + ") à côté de ses clés : "
-                        + "le restaurer depuis une sauvegarde (il figure aussi dans l'entrée d'annuaire de la box)");
-            }
-            HybridKeyPair keys = readKeys(keysFile, passphrase);
-            UUID boxId = UUID.fromString(Files.readString(idFile, StandardCharsets.UTF_8).strip());
-            Path encryptionFile = encryptionFileOf(keysFile);
-            HybridKemKeyPair encryption;
-            if (Files.exists(encryptionFile)) {
-                encryption = readEncryption(encryptionFile, passphrase);
-            } else {
-                encryption = HybridKemKeyPair.generate();
-                KeyFiles.writeEncryptionPrivate(encryptionFile, encryption, passphrase);
-                LOG.warn("Clés de chiffrement de la box créées : faire réémettre son entrée d'annuaire par le "
-                        + "responsable, à partir d'une nouvelle demande d'enrôlement (console, onglet Annuaire)");
-            }
-            BoxIdentity identity = new BoxIdentity(boxId, keys, encryption);
-            LOG.info("Identité de la box {} ({})", identity.boxId(), identity.keys().publicKey().shortCode());
-            return identity;
-        }
-        // Création : l'identifiant d'abord, puis les clés, chaque fichier écrit d'un coup. Après un arrêt pendant la
-        // création, on repart de l'identifiant déjà écrit (la box n'a pas encore pu être enrôlée sans ses clés).
-        UUID boxId;
-        if (Files.exists(idFile)) {
-            boxId = UUID.fromString(Files.readString(idFile, StandardCharsets.UTF_8).strip());
-            setAside(encryptionFileOf(keysFile), keysFile);
-        } else {
-            boxId = UUID.randomUUID();
-            Path parent = idFile.toAbsolutePath().getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            KeyFiles.writeNew(idFile, boxId.toString());
-        }
-        BoxIdentity identity = new BoxIdentity(boxId, HybridKeyPair.generate(), HybridKemKeyPair.generate());
-        KeyFiles.writeEncryptionPrivate(encryptionFileOf(keysFile), identity.encryption(), passphrase);
-        KeyFiles.writePrivate(keysFile, identity.keys(), passphrase);
-        if (passphrase == null) {
-            warnUnprotected();
-        }
-        LOG.info("Identité de la box créée : {} ({}) — à faire enrôler par le responsable", identity.boxId(),
-                identity.keys().publicKey().shortCode());
-        return identity;
-    }
-
-    /**
-     * Met de côté des clés de chiffrement trouvées sans la clé de signature : création interrompue, ou clé de signature
-     * perdue. Dans ce second cas, une sauvegarde peut la rendre, et ces clés resservent alors.
-     */
-    private static void setAside(Path encryptionFile, Path keysFile) throws IOException {
-        if (!Files.exists(encryptionFile)) {
-            return;
-        }
-        Path kept = Path.of(encryptionFile + ".ancien");
-        for (int i = 2; Files.exists(kept); i++) {
-            kept = Path.of(encryptionFile + ".ancien-" + i);
-        }
-        Files.move(encryptionFile, kept);
-        LOG.warn("Clé de signature de la box absente ({}) alors que son identifiant existe : nouvelles clés créées, à "
-                + "faire enrôler par le responsable. Si une sauvegarde contient cette clé, arrêter la box et la "
-                + "restaurer avec les clés de chiffrement mises de côté ({})", keysFile, kept);
-    }
-
-    /** Clés de chiffrement de la box, à côté de sa clé de signature. */
-    static Path encryptionFileOf(Path keysFile) {
-        return Path.of(keysFile + ".chiffrement");
-    }
-
-    private static HybridKeyPair readKeys(Path keysFile, char[] passphrase) throws IOException {
-        boolean protectedKey = KeyFiles.isProtected(keysFile);
-        if (protectedKey && passphrase == null) {
-            throw new IllegalStateException("Identité de la box protégée par phrase de passe : la fournir par "
-                    + "IMAGUNITY_DIRECTORY_IDENTITY_PASSPHRASE_FILE (ou ..._PASSPHRASE)");
-        }
-        if (!protectedKey && passphrase != null) {
-            KeyFiles.protect(keysFile, passphrase);
-            LOG.info("Identité de la box désormais protégée par phrase de passe");
-        } else if (!protectedKey) {
-            warnUnprotected();
-        }
-        return KeyFiles.readPrivate(keysFile, passphrase);
-    }
-
-    private static HybridKemKeyPair readEncryption(Path file, char[] passphrase) throws IOException {
-        if (!KeyFiles.isProtected(file) && passphrase != null) {
-            KeyFiles.protect(file, passphrase);
-            LOG.info("Clés de chiffrement de la box désormais protégées par phrase de passe");
-        }
-        return KeyFiles.readEncryptionPrivate(file, passphrase);
-    }
-
-    private static void warnUnprotected() {
-        LOG.warn("Clé de la box NON protégée par phrase de passe : fournir IMAGUNITY_DIRECTORY_IDENTITY_PASSPHRASE_FILE");
+        BoxIdentityFiles files = new BoxIdentityFiles(properties.identityFile());
+        return properties.identityTpm()
+                ? files.loadOrCreate(properties.passphrase(),
+                        new TpmSeal(properties.identityFile(), properties.identityTpmPcrs()))
+                : files.loadOrCreate(properties.passphrase());
     }
 
     @Bean

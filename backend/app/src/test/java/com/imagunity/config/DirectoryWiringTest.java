@@ -177,22 +177,22 @@ class DirectoryWiringTest {
                 .hasMessageContaining(ORG_KEYS.publicKey().shortCode());
 
         Path keys = dir.resolve("autre/identite.json");
-        BoxIdentity created = DirectoryConfiguration.loadOrCreateIdentity(keys);
-        BoxIdentity reloaded = DirectoryConfiguration.loadOrCreateIdentity(keys);
+        BoxIdentity created = new BoxIdentityFiles(keys).loadOrCreate(null);
+        BoxIdentity reloaded = new BoxIdentityFiles(keys).loadOrCreate(null);
         assertThat(reloaded.boxId()).isEqualTo(created.boxId());
         assertThat(reloaded.keys().publicKey().fingerprint()).isEqualTo(created.keys().publicKey().fingerprint());
 
         // Identité en clair, puis phrase de passe fournie : chiffrée sur place, même identité.
         char[] phrase = "phrase de la box de test".toCharArray();
-        BoxIdentity migrated = DirectoryConfiguration.loadOrCreateIdentity(keys, phrase);
+        BoxIdentity migrated = new BoxIdentityFiles(keys).loadOrCreate(phrase);
         assertThat(migrated.boxId()).isEqualTo(created.boxId());
         assertThat(KeyFiles.isProtected(keys)).isTrue();
-        assertThat(DirectoryConfiguration.loadOrCreateIdentity(keys, phrase).boxId()).isEqualTo(created.boxId());
-        assertThatThrownBy(() -> DirectoryConfiguration.loadOrCreateIdentity(keys, null))
+        assertThat(new BoxIdentityFiles(keys).loadOrCreate(phrase).boxId()).isEqualTo(created.boxId());
+        assertThatThrownBy(() -> new BoxIdentityFiles(keys).loadOrCreate(null))
                 .hasMessageContaining("IMAGUNITY_DIRECTORY_IDENTITY_PASSPHRASE_FILE");
 
         Path fresh = dir.resolve("neuve/identite.json");
-        DirectoryConfiguration.loadOrCreateIdentity(fresh, phrase);
+        new BoxIdentityFiles(fresh).loadOrCreate(phrase);
         assertThat(KeyFiles.isProtected(fresh)).isTrue();
 
         Path phraseFile = Files.writeString(dir.resolve("phrase.txt"), "phrase de la box de test\n");
@@ -219,26 +219,26 @@ class DirectoryWiringTest {
         Files.createDirectories(keys.getParent());
         UUID id = UUID.randomUUID();
         Files.writeString(Path.of(keys + ".id"), id.toString());
-        Path encryption = DirectoryConfiguration.encryptionFileOf(keys);
+        Path encryption = new BoxIdentityFiles(keys).encryptionFile();
         Files.writeString(encryption, "clés précédentes");
 
-        BoxIdentity resumed = DirectoryConfiguration.loadOrCreateIdentity(keys);
+        BoxIdentity resumed = new BoxIdentityFiles(keys).loadOrCreate(null);
 
         assertThat(resumed.boxId()).isEqualTo(id);
-        assertThat(DirectoryConfiguration.loadOrCreateIdentity(keys).encryption().publicKey().fingerprint())
+        assertThat(new BoxIdentityFiles(keys).loadOrCreate(null).encryption().publicKey().fingerprint())
                 .isEqualTo(resumed.encryption().publicKey().fingerprint());
 
         // Clé de signature perdue : les clés de chiffrement qui l'accompagnaient sont mises de côté, jamais effacées.
         assertThat(Path.of(encryption + ".ancien")).hasContent("clés précédentes");
         String lost = Files.readString(encryption);
         Files.delete(keys);
-        assertThat(DirectoryConfiguration.loadOrCreateIdentity(keys).boxId()).isEqualTo(id);
+        assertThat(new BoxIdentityFiles(keys).loadOrCreate(null).boxId()).isEqualTo(id);
         assertThat(Path.of(encryption + ".ancien")).hasContent("clés précédentes");
         assertThat(Path.of(encryption + ".ancien-2")).hasContent(lost);
 
         // Clés sans identifiant (fichier perdu) : refus explicite, rien n'est recréé.
         Files.delete(Path.of(keys + ".id"));
-        assertThatThrownBy(() -> DirectoryConfiguration.loadOrCreateIdentity(keys))
+        assertThatThrownBy(() -> new BoxIdentityFiles(keys).loadOrCreate(null))
                 .hasMessageContaining("Identifiant de la box absent");
     }
 
@@ -246,24 +246,24 @@ class DirectoryWiringTest {
     void encryptionKeysAreCreatedProtectedAndMigrated() throws IOException {
         char[] phrase = "phrase de la box de test".toCharArray();
         Path fresh = dir.resolve("chiffree/identite.json");
-        BoxIdentity created = DirectoryConfiguration.loadOrCreateIdentity(fresh, phrase);
-        Path encryption = DirectoryConfiguration.encryptionFileOf(fresh);
+        BoxIdentity created = new BoxIdentityFiles(fresh).loadOrCreate(phrase);
+        Path encryption = new BoxIdentityFiles(fresh).encryptionFile();
         assertThat(KeyFiles.isProtected(encryption)).isTrue();
-        assertThat(DirectoryConfiguration.loadOrCreateIdentity(fresh, phrase).encryption().publicKey().fingerprint())
+        assertThat(new BoxIdentityFiles(fresh).loadOrCreate(phrase).encryption().publicKey().fingerprint())
                 .isEqualTo(created.encryption().publicKey().fingerprint());
 
         // Identité antérieure au chiffrement applicatif : ses clés de chiffrement sont créées au démarrage.
         Path older = dir.resolve("ancienne/identite.json");
-        BoxIdentity before = DirectoryConfiguration.loadOrCreateIdentity(older);
-        Files.delete(DirectoryConfiguration.encryptionFileOf(older));
-        BoxIdentity after = DirectoryConfiguration.loadOrCreateIdentity(older);
+        BoxIdentity before = new BoxIdentityFiles(older).loadOrCreate(null);
+        Files.delete(new BoxIdentityFiles(older).encryptionFile());
+        BoxIdentity after = new BoxIdentityFiles(older).loadOrCreate(null);
         assertThat(after.boxId()).isEqualTo(before.boxId());
-        assertThat(Files.exists(DirectoryConfiguration.encryptionFileOf(older))).isTrue();
-        assertThat(KeyFiles.isProtected(DirectoryConfiguration.encryptionFileOf(older))).isFalse();
+        assertThat(Files.exists(new BoxIdentityFiles(older).encryptionFile())).isTrue();
+        assertThat(KeyFiles.isProtected(new BoxIdentityFiles(older).encryptionFile())).isFalse();
 
         // Phrase de passe fournie ensuite : les deux fichiers sont chiffrés sur place.
-        BoxIdentity migrated = DirectoryConfiguration.loadOrCreateIdentity(older, phrase);
-        assertThat(KeyFiles.isProtected(DirectoryConfiguration.encryptionFileOf(older))).isTrue();
+        BoxIdentity migrated = new BoxIdentityFiles(older).loadOrCreate(phrase);
+        assertThat(KeyFiles.isProtected(new BoxIdentityFiles(older).encryptionFile())).isTrue();
         assertThat(migrated.encryption().publicKey().fingerprint())
                 .isEqualTo(after.encryption().publicKey().fingerprint());
 

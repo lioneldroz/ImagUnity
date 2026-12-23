@@ -95,38 +95,36 @@ class TpmIdentityTest {
 
         // Box neuve : secret tiré, scellé ; clés créées sous ce secret.
         Path fresh = dir.resolve("neuve/identite.json");
-        BoxIdentity created = DirectoryConfiguration.loadOrCreateIdentity(fresh, null, new TpmSeal(fresh, "", tpm));
+        BoxIdentity created = new BoxIdentityFiles(fresh).loadOrCreate(null, new TpmSeal(fresh, "", tpm));
         assertThat(KeyFiles.isProtected(fresh)).isTrue();
-        assertThat(KeyFiles.isProtected(DirectoryConfiguration.encryptionFileOf(fresh))).isTrue();
-        assertThat(DirectoryConfiguration.loadOrCreateIdentity(fresh, null, new TpmSeal(fresh, "", tpm)).boxId())
+        assertThat(KeyFiles.isProtected(new BoxIdentityFiles(fresh).encryptionFile())).isTrue();
+        assertThat(new BoxIdentityFiles(fresh).loadOrCreate(null, new TpmSeal(fresh, "", tpm)).boxId())
                 .isEqualTo(created.boxId());
 
         // Box existante, clés sous phrase de passe : migrées, puis la phrase ne sert plus.
         Path older = dir.resolve("ancienne/identite.json");
-        BoxIdentity before = DirectoryConfiguration.loadOrCreateIdentity(older, phrase);
-        assertThatThrownBy(() -> DirectoryConfiguration.loadOrCreateIdentity(older, null, new TpmSeal(older, "", tpm)))
+        BoxIdentity before = new BoxIdentityFiles(older).loadOrCreate(phrase);
+        assertThatThrownBy(() -> new BoxIdentityFiles(older).loadOrCreate(null, new TpmSeal(older, "", tpm)))
                 .hasMessageContaining("la fournir une dernière fois");
-        BoxIdentity migrated = DirectoryConfiguration.loadOrCreateIdentity(older, phrase, new TpmSeal(older, "", tpm));
+        BoxIdentity migrated = new BoxIdentityFiles(older).loadOrCreate(phrase, new TpmSeal(older, "", tpm));
         assertThat(migrated.boxId()).isEqualTo(before.boxId());
         assertThat(migrated.encryption().publicKey().fingerprint())
                 .isEqualTo(before.encryption().publicKey().fingerprint());
         assertThatThrownBy(() -> KeyFiles.readPrivate(older, phrase)).hasMessageContaining("incorrecte");
-        assertThat(DirectoryConfiguration.loadOrCreateIdentity(older, null, new TpmSeal(older, "", tpm)).boxId())
+        assertThat(new BoxIdentityFiles(older).loadOrCreate(null, new TpmSeal(older, "", tpm)).boxId())
                 .isEqualTo(before.boxId());
 
         // Box existante en clair.
         Path clear = dir.resolve("claire/identite.json");
-        DirectoryConfiguration.loadOrCreateIdentity(clear);
-        DirectoryConfiguration.loadOrCreateIdentity(clear, null, new TpmSeal(clear, "", tpm));
+        new BoxIdentityFiles(clear).loadOrCreate(null);
+        new BoxIdentityFiles(clear).loadOrCreate(null, new TpmSeal(clear, "", tpm));
         assertThat(KeyFiles.isProtected(clear)).isTrue();
 
         // Fichiers de clés copiés sur une autre box : son TPM refuse.
-        assertThatThrownBy(() -> DirectoryConfiguration.loadOrCreateIdentity(older, phrase,
-                new TpmSeal(older, "", new FakeTpm("tpm-c")))).hasMessageContaining("Le TPM refuse de desceller");
+        assertThatThrownBy(() -> new BoxIdentityFiles(older).loadOrCreate(phrase, new TpmSeal(older, "", new FakeTpm("tpm-c")))).hasMessageContaining("Le TPM refuse de desceller");
         FakeTpm broken = new FakeTpm("tpm-d");
         broken.broken = true;
-        assertThatThrownBy(() -> DirectoryConfiguration.loadOrCreateIdentity(dir.resolve("x/identite.json"), null,
-                new TpmSeal(dir.resolve("x/identite.json"), "", broken))).hasMessageContaining("TPM injoignable");
+        assertThatThrownBy(() -> new BoxIdentityFiles(dir.resolve("x/identite.json")).loadOrCreate(null, new TpmSeal(dir.resolve("x/identite.json"), "", broken))).hasMessageContaining("TPM injoignable");
     }
 
 
@@ -169,9 +167,8 @@ class TpmIdentityTest {
                 return TpmSeal.exec(withTcti, input);
             };
             Path keys = dir.resolve("reel/identite.json");
-            BoxIdentity created = DirectoryConfiguration.loadOrCreateIdentity(keys, null,
-                    new TpmSeal(keys, "sha256:7", runner));
-            assertThat(DirectoryConfiguration.loadOrCreateIdentity(keys, null, new TpmSeal(keys, "sha256:7", runner))
+            BoxIdentity created = new BoxIdentityFiles(keys).loadOrCreate(null, new TpmSeal(keys, "sha256:7", runner));
+            assertThat(new BoxIdentityFiles(keys).loadOrCreate(null, new TpmSeal(keys, "sha256:7", runner))
                     .boxId()).isEqualTo(created.boxId());
             // TPM en verrouillage anti-force brute (un seul essai admis, puis un mauvais mot de passe) : la box
             // rouvre quand même son identité, ses objets étant exclus de cette protection.
@@ -192,12 +189,11 @@ class TpmIdentityTest {
                     }
                 }
             }
-            assertThat(DirectoryConfiguration.loadOrCreateIdentity(keys, null, new TpmSeal(keys, "sha256:7", runner))
+            assertThat(new BoxIdentityFiles(keys).loadOrCreate(null, new TpmSeal(keys, "sha256:7", runner))
                     .boxId()).as("malgré le verrouillage").isEqualTo(created.boxId());
             // État de démarrage modifié (PCR 7 étendu) : le TPM refuse de desceller.
             runner.run(List.of("tpm2_pcrextend", "7:sha256=" + "00".repeat(31) + "01"), null);
-            assertThatThrownBy(() -> DirectoryConfiguration.loadOrCreateIdentity(keys, null,
-                    new TpmSeal(keys, "sha256:7", runner))).hasMessageContaining("Le TPM refuse de desceller");
+            assertThatThrownBy(() -> new BoxIdentityFiles(keys).loadOrCreate(null, new TpmSeal(keys, "sha256:7", runner))).hasMessageContaining("Le TPM refuse de desceller");
         } finally {
             swtpm.destroy();
         }
