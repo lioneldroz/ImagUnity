@@ -37,12 +37,13 @@ class TransferTest {
 
     @Test
     void failureKeepsReasonAndRetryClearsIt() {
-        Transfer failed = Transfer.received("2.25.1", "IU_TO_B", "box-b", 500, t0).failed("relais injoignable", t1);
+        Transfer failed = Transfer.received("2.25.1", "IU_TO_B", "box-b", 500, t0).packaged("g", 1, t0)
+                .failed("relais injoignable", t1);
 
         assertThat(failed.state()).isEqualTo(TransferState.FAILED);
         assertThat(failed.errorMessage()).isEqualTo("relais injoignable");
 
-        Transfer retried = failed.moveTo(TransferState.RECEIVED, t1);
+        Transfer retried = failed.moveTo(TransferState.PACKAGED, t1);
         assertThat(retried.errorMessage()).isNull();
     }
 
@@ -100,5 +101,16 @@ class TransferTest {
                 .hasMessage("transferId");
         assertThatThrownBy(() -> new TransferPart(id, 1, 1, null, 1, "x", null, false)).hasMessage("file");
         assertThatThrownBy(() -> new TransferPart(id, 1, 1, Path.of("p"), 1, null, null, false)).hasMessage("sha256");
+    }
+
+    @Test
+    void aFailureHasAReasonAndAPackagedTransferItsPackets() {
+        Transfer received = Transfer.received("2.25.1", "IU_TO_B", "box-b", 500, t0);
+
+        assertThatThrownBy(() -> received.moveTo(TransferState.FAILED, t1)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> received.failed(null, t1)).hasMessage("reason");
+        assertThatThrownBy(() -> received.moveTo(TransferState.PACKAGED, t1)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> received.failed("disque plein", t1).moveTo(TransferState.PACKAGED, t1))
+                .as("échec avant l'empaquetage : rien à relancer").isInstanceOf(IllegalStateException.class);
     }
 }

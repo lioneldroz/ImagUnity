@@ -53,14 +53,16 @@ public record Transfer(
     }
 
     /**
-     * Passe à l'état {@code next} ; le message d'erreur est effacé, sauf vers {@link TransferState#FAILED}
-     * (utiliser {@link #failed}).
+     * Passe à l'état {@code next} ; le message d'erreur est effacé.
      *
-     * @throws IllegalStateException si la transition n'est pas autorisée
+     * @throws IllegalStateException si la transition n'est pas autorisée, ou s'il lui manque quelque chose : la cause
+     *                               d'un échec (utiliser {@link #failed}), les paquets d'un transfert empaqueté (utiliser
+     *                               {@link #packaged} la première fois)
      */
     public Transfer moveTo(TransferState next, Instant now) {
-        if (!state.canTransitionTo(next)) {
-            throw new IllegalStateException("Transition interdite : " + state + " → " + next);
+        requireTransition(next);
+        if (next == TransferState.FAILED || next == TransferState.PACKAGED && packageGroupId == null) {
+            throw new IllegalStateException("Transition incomplète : " + state + " → " + next);
         }
         return new Transfer(id, studyInstanceUid, calledAet, destination, next, sizeBytes, packageGroupId,
                 partCount, null, createdAt, now);
@@ -68,15 +70,21 @@ public record Transfer(
 
     /** Passe à l'état {@link TransferState#FAILED} avec sa cause. */
     public Transfer failed(String reason, Instant now) {
-        Transfer moved = moveTo(TransferState.FAILED, now);
-        return new Transfer(id, studyInstanceUid, calledAet, destination, moved.state(), sizeBytes, packageGroupId,
-                partCount, reason, createdAt, now);
+        requireTransition(TransferState.FAILED);
+        return new Transfer(id, studyInstanceUid, calledAet, destination, TransferState.FAILED, sizeBytes,
+                packageGroupId, partCount, Objects.requireNonNull(reason, "reason"), createdAt, now);
     }
 
     /** Enregistre le résultat de l'empaquetage et passe à {@link TransferState#PACKAGED}. */
     public Transfer packaged(String groupId, int parts, Instant now) {
-        Transfer moved = moveTo(TransferState.PACKAGED, now);
-        return new Transfer(id, studyInstanceUid, calledAet, destination, moved.state(), sizeBytes, groupId, parts,
-                null, createdAt, now);
+        requireTransition(TransferState.PACKAGED);
+        return new Transfer(id, studyInstanceUid, calledAet, destination, TransferState.PACKAGED, sizeBytes,
+                Objects.requireNonNull(groupId, "groupId"), parts, null, createdAt, now);
+    }
+
+    private void requireTransition(TransferState next) {
+        if (!state.canTransitionTo(next)) {
+            throw new IllegalStateException("Transition interdite : " + state + " → " + next);
+        }
     }
 }

@@ -46,7 +46,8 @@ class TransferStateTest {
 
     @Test
     void failedTransferCanBeResumed() {
-        assertThat(TransferState.FAILED.canTransitionTo(TransferState.UPLOADED)).isTrue();
-        assertThat(TransferState.FAILED.canTransitionTo(TransferState.ACKNOWLEDGED)).isFalse();
+        assertThat(TransferState.values()).filteredOn(TransferState.FAILED::canTransitionTo)
+                .as("seule reprise : confier de nouveau les paquets au transport")
+                .containsExactly(TransferState.PACKAGED);
     }
 }

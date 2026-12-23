@@ -23,7 +23,7 @@ public enum TransferState {
     ANNOUNCED,
     /** Le destinataire a confirmé que l'examen est arrivé complet et identique. */
     ACKNOWLEDGED,
-    /** Le transfert a échoué ; il peut être relancé depuis l'étape en cause. */
+    /** Le transfert a échoué ; s'il a été empaqueté, il peut être relancé avec les mêmes paquets. */
     FAILED;
 
     /** Vrai si l'état est final et n'évoluera plus sans intervention. */
@@ -43,7 +43,7 @@ public enum TransferState {
             case UPLOADED -> Set.of(ANNOUNCED, FAILED);
             case ANNOUNCED -> Set.of(ACKNOWLEDGED, FAILED);
             case ACKNOWLEDGED -> Set.of();
-            case FAILED -> Set.of(RECEIVED, PACKAGED, UPLOADED, ANNOUNCED);
+            case FAILED -> Set.of(PACKAGED);
         };
     }
 }
