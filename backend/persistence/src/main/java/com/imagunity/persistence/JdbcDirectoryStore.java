@@ -52,9 +52,7 @@ public final class JdbcDirectoryStore implements SerialMemory, EntryCache {
 
     @Override
     public void record(UUID boxId, long serial) {
-        jdbc.sql("MERGE INTO directory_serial (box_id, serial) KEY (box_id) VALUES (?, "
-                        + "GREATEST(?, COALESCE((SELECT serial FROM directory_serial WHERE box_id = ?), 0)))")
-                .params(boxId, serial, boxId).update();
+        record(boxId, serial, null);
     }
 
     @Override

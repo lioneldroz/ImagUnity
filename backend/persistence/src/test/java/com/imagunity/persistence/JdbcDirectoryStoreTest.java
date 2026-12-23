@@ -85,4 +85,19 @@ class JdbcDirectoryStoreTest {
 
         assertThat(store.entries()).containsExactly(readable);
     }
+
+    @Test
+    void aHigherSerialWithoutDigestForgetsTheDigestOfThePreviousOne() {
+        UUID box = UUID.randomUUID();
+        store.record(box, 1, "d1");
+
+        store.record(box, 2);
+        assertThat(store.digest(box)).as("empreinte du n° 1").isEmpty();
+
+        store.record(box, 2, "d2");
+        store.record(box, 1);
+        store.record(box, 2);
+        assertThat(store.highest(box)).hasValue(2);
+        assertThat(store.digest(box)).hasValue("d2");
+    }
 }
