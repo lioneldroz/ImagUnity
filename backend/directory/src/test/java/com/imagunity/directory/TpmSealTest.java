@@ -166,7 +166,6 @@ class TpmSealTest {
                 .hasMessageContaining("integrity check failed");
     }
 
-
     @Test
     void commandsAreRunWithTheirInputAndErrors() throws IOException {
         assertThat(new String(TpmSeal.exec(List.of("cat"), "entrée".getBytes(StandardCharsets.UTF_8)),
@@ -182,7 +181,18 @@ class TpmSealTest {
                 .hasMessageContaining("tpm:warn(2.0)").hasMessageContaining("verrouillage anti-force brute");
     }
 
+    @Test
+    void anInterruptedCommandIsStoppedAtOnce() {
+        Thread.currentThread().interrupt();
 
+        assertThatThrownBy(() -> TpmSeal.exec(List.of("sleep", "30"), null)).hasMessage("sleep interrompu");
+        assertThat(Thread.interrupted()).as("l'interruption reste visible de l'appelant").isTrue();
+    }
+
+    @Test
+    void noSecretIsAnnouncedBeforeOneIsSealed() throws IOException {
+        assertThat(new TpmSeal(dir.resolve("identite.json"), "").exists()).isFalse();
+    }
 
     @Test
     void weakPcrBindingsAreReported() {

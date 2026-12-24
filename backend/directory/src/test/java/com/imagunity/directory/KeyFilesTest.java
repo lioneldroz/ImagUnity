@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,6 +42,21 @@ class KeyFilesTest {
                 .isInstanceOf(FileAlreadyExistsException.class);
         try (var files = java.nio.file.Files.list(dir)) {
             assertThat(files).as("aucun fichier temporaire laissé").containsExactly(file);
+        }
+    }
+
+    /** Support sans droits POSIX ni liens (clé USB, par exemple) : l'archive ZIP en tient lieu. */
+    @Test
+    void aKeyIsWrittenOnAMediumWithoutLinksNorPosixRights() throws IOException {
+        HybridKeyPair keys = HybridKeyPair.generate();
+        try (FileSystem medium = FileSystems.newFileSystem(dir.resolve("support.zip"), Map.of("create", "true"))) {
+            Path file = medium.getPath("/cle.json");
+
+            KeyFiles.writePrivate(file, keys);
+
+            assertThat(KeyFiles.readPrivate(file).publicKey().fingerprint()).isEqualTo(keys.publicKey().fingerprint());
+            assertThat(medium.getPath("/cle.json.nouveau")).doesNotExist();
+            assertThatThrownBy(() -> KeyFiles.writePrivate(file, keys)).isInstanceOf(FileAlreadyExistsException.class);
         }
     }
 
