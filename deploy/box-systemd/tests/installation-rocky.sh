@@ -85,10 +85,16 @@ echo "== Démarrage de la box sous imagunity"
 install -d -m 0700 -o imagunity -g imagunity /var/lib/imagunity-box
 # Annuaire obligatoire : clé d'un responsable fictif et son empreinte, service injoignable (la box démarre quand même).
 install -m 0644 /essai/organisation.pub.json /tmp/organisation.pub.json
+CODE_ORGANISATION=PBAU-XI7K-JC4H-LQQU-WJ3U-UHRN
+# Commande du guide d'installation (§ 4), depuis le jar de la box.
+java -cp /opt/imagunity/imagunity-box.jar -Dloader.main=com.imagunity.directory.OrganizationFingerprint \
+    org.springframework.boot.loader.launch.PropertiesLauncher /tmp/organisation.pub.json \
+    | grep -q -- "$CODE_ORGANISATION" || { echo "ÉCHEC : empreinte du responsable non affichée" >&2; exit 1; }
+echo "ok : empreinte du responsable affichée depuis la box"
 runuser -u imagunity -- env LANG=C.UTF-8 IMAGUNITY_DATA_DIR=/var/lib/imagunity-box SERVER_ADDRESS=127.0.0.1 \
     IMAGUNITY_DICOM_BIND_ADDRESS=127.0.0.1 IMAGUNITY_CONSOLE_PASSWORD=essai IMAGUNITY_BOX_NAME=box-rocky \
     IMAGUNITY_DIRECTORY_URL=http://127.0.0.1:9 IMAGUNITY_DIRECTORY_ORGANIZATION_KEY=/tmp/organisation.pub.json \
-    IMAGUNITY_DIRECTORY_ORGANIZATION_CODE=PBAU-XI7K-JC4H-LQQU-WJ3U-UHRN \
+    IMAGUNITY_DIRECTORY_ORGANIZATION_CODE="$CODE_ORGANISATION" \
     /opt/imagunity/bin/demarrer.sh > /tmp/box.log 2>&1 &
 for _ in $(seq 1 60); do
     curl -sf http://127.0.0.1:8080/actuator/health | grep -q '"UP"' && break

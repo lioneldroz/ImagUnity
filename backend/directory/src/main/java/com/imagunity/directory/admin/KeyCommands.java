@@ -6,6 +6,7 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.KeyProtection;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationFingerprint;
 import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -43,8 +44,7 @@ final class KeyCommands extends AdminCommand {
     }
 
     int fingerprint() throws IOException {
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(Path.of(require("cle-publique")));
-        out.println("Organisation « " + key.organization() + " » : " + key.key().shortCode());
+        out.println(OrganizationFingerprint.describe(Path.of(require("cle-publique"))));
         return 0;
     }
 

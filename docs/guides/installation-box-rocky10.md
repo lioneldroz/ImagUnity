@@ -159,8 +159,8 @@ Relancé plus tard avec une nouvelle archive, il remplace le lanceur et les scri
 install -m 0644 /chemin/organisation.pub.json /etc/imagunity/organisation.pub.json
 install -m 0644 /chemin/editeur.pub.json      /etc/imagunity/editeur.pub.json
 # Empreinte du responsable (à comparer avec celle dictée) :
-java -cp /opt/imagunity/imagunity-box.jar -Dloader.main=com.imagunity.directory.DirectoryAdmin \
-    org.springframework.boot.loader.launch.PropertiesLauncher empreinte --cle-publique /etc/imagunity/organisation.pub.json
+java -cp /opt/imagunity/imagunity-box.jar -Dloader.main=com.imagunity.directory.OrganizationFingerprint \
+    org.springframework.boot.loader.launch.PropertiesLauncher /etc/imagunity/organisation.pub.json
 ```
 
 ## 5. Faire confiance à l'autorité interne du site central (si besoin)
