@@ -199,6 +199,14 @@ test.describe('thème clair seulement', () => {
   });
 });
 
+test('12.7 : aucun élément ne porte le nom d\'un onglet, qui sert d\'adresse', async ({ page }) => {
+  await ouvrir(page);
+  // Le navigateur y placerait le départ du clavier, au milieu de la page.
+  const noms = await page.locator('[data-onglet]').evaluateAll((boutons) => boutons.map((b) => b.dataset.onglet));
+  expect(noms).toEqual(['box', 'brouillon', 'versions']);
+  for (const nom of noms) await expect(page.locator(`[id="${nom}"]`), nom).toHaveCount(0);
+});
+
 test('12.2 et 12.6 : onglets, page courante signalée, focus sur le titre, adresse retenue', async ({ page }) => {
   await ouvrir(page);
   const menu = page.getByRole('navigation', { name: 'Sections' });
@@ -215,7 +223,7 @@ test('12.2 et 12.6 : onglets, page courante signalée, focus sur le titre, adres
 test('recherche dans les box et reprise d\'une version comme brouillon', async ({ page }) => {
   await ouvrir(page);
   await page.getByRole('searchbox', { name: 'Rechercher' }).fill('urgences');
-  await expect(page.locator('#box tr:visible')).toHaveCount(1);
+  await expect(page.locator('#lignes-box tr:visible')).toHaveCount(1);
   await onglet(page, 'versions');
   await page.getByRole('button', { name: 'Reprendre comme brouillon la version n° 3' }).click();
   await expect(page.locator('#onglet-brouillon')).toBeVisible();

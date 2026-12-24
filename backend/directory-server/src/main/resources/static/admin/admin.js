@@ -56,6 +56,8 @@ function cellule(ligne, contenu, sousLigne) {
 
 // --- Onglets ---
 
+// Le nom d'un onglet sert d'adresse (#box) : aucun élément ne doit le porter comme identifiant, sinon le navigateur y
+// place le départ du clavier et la touche Tab saute le lien d'évitement (RGAA 12.7).
 const ONGLETS = ["box", "brouillon", "versions"];
 
 function ongletActif(nom, focaliser) {
@@ -112,13 +114,13 @@ function afficherIndicateurs(demandes) {
 
 function filtrerBox() {
   const q = $("recherche").value.trim().toLowerCase();
-  for (const tr of $("box").querySelectorAll("tr[data-texte]")) tr.hidden = !!q && !tr.dataset.texte.includes(q);
+  for (const tr of $("lignes-box").querySelectorAll("tr[data-texte]")) tr.hidden = !!q && !tr.dataset.texte.includes(q);
 }
 
 function afficher() {
   $("organisation").textContent = etat.organization;
   $("prochaine").textContent = "n° " + etat.nextSequence;
-  const corps = $("box");
+  const corps = $("lignes-box");
   corps.replaceChildren();
   const choix = $("choix-box");
   const coches = new Set([...choix.querySelectorAll("input:checked")].map((c) => c.value));
@@ -170,7 +172,7 @@ function afficher() {
     groupes.appendChild(label);
   }
 
-  const versions = $("versions");
+  const versions = $("liste-versions");
   versions.replaceChildren();
   if (!etat.documents.length) {
     versions.append(element("li", "discret", "Aucune version publiée : les box refusent les envois DICOM et ne restituent rien."));
