@@ -24,7 +24,7 @@ Le code source de ces composants est disponible auprès de leurs auteurs. ImagUn
 | ch.qos.logback:logback-core | 1.6.8 | EPL-2.0 | EPL-2.0 OR LGPL-2.1-only |
 | com.fasterxml.jackson.core:jackson-annotations | 2.21 | Apache-2.0 |  |
 | com.fasterxml:classmate | 1.8.0 | Apache-2.0 |  |
-| com.github.luben:zstd-jni | 1.5.7-26 | BSD-2-Clause |  |
+| com.github.luben:zstd-jni | 1.6.0-2 | BSD-2-Clause |  |
 | com.h2database:h2 | 2.4.240 | MPL-2.0 | MPL-2.0 OR EPL-1.0 |
 | com.zaxxer:HikariCP | 7.1.0 | Apache-2.0 |  |
 | commons-codec:commons-codec | 1.22.1 | Apache-2.0 |  |

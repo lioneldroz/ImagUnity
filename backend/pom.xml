@@ -55,7 +55,7 @@
              bases existantes. -->
         <h2.version>2.4.240</h2.version>
         <dcm4che.version>5.36.0</dcm4che.version>
-        <zstd-jni.version>1.5.7-26</zstd-jni.version>
+        <zstd-jni.version>1.6.0-2</zstd-jni.version>
         <commons-compress.version>1.28.0</commons-compress.version>
         <jacoco.version>0.8.16</jacoco.version>
         <awssdk.version>2.57.7</awssdk.version>
