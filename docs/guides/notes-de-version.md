@@ -7,6 +7,12 @@
 - **Spring Boot 4.2.1** (au lieu de 4.1.4), avec les composants qui l'accompagnent. À déployer : service d'annuaire, relais et box. Aucun réglage à changer.
   - La base H2 de la box reste en version 2.4.240 : la suivante n'ouvre pas toujours une base laissée par une coupure de courant.
 
+- **Autres bibliothèques** : dcm4che 5.36.0 (échanges DICOM) et zstd 1.6.0 (compression) dans la box, SDK S3 2.61.1 dans le relais. Aucun réglage à changer.
+  - Des box de versions différentes continuent d'échanger : les paquets compressés se relisent dans les deux sens.
+  - À essayer sur une première box avec le PACS du site, et sur un relais de recette si les morceaux sont gardés en S3 : ces deux échanges ne sont que simulés dans les essais.
+
+- **Administration de l'annuaire au clavier**. À déployer : service d'annuaire. Avec un navigateur récent, la première touche Tab sautait le lien « Aller au contenu » et le menu ; elle commence de nouveau par lui.
+
 - **Historique des transferts : durée de conservation**. À déployer dans cet ordre : service d'annuaire, outil du responsable, puis box.
   - La box efface chaque jour les transferts terminés plus anciens que la durée fixée dans la configuration centrale : 30 jours à 20 ans, **un an par défaut**, à 3 h par défaut. Avant, la base grossissait sans fin. Les transferts en cours et les examens dans les PACS ne sont jamais touchés.
   - **À faire avant de mettre à jour les box**, si un an ne convient pas : publier la durée voulue pour chacune. Une box mise à jour sans durée publiée efface, dès son premier démarrage, tout ce qui dépasse un an. Les box pas encore à jour ignorent ce réglage.
