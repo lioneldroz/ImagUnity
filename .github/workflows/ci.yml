@@ -15,6 +15,9 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CYCLONEDX_MAVEN_VERSION: 2.9.3   # la même que dans vulnerabilites.yml, qui lit le cache Maven enregistré ici
+
 jobs:
   backend:
     name: Backend (Java 25)
@@ -49,6 +52,12 @@ jobs:
         # -B    : mode batch (logs propres, sans couleurs ni interactivité)
         # -ntp  : no-transfer-progress (n'affiche pas les barres de téléchargement)
         # verify: compile, lance les tests unitaires ET d'intégration, vérifie le package
+      - name: Outil CycloneDX (pour le cache)
+        # Nomenclature refaite par la tâche « licences » et par vulnerabilites.yml, qui lisent le cache sans l'enregistrer :
+        # sans cette étape, elles téléchargeraient l'outil à chaque passage.
+        run: >
+          sh ./mvnw -B -ntp "org.cyclonedx:cyclonedx-maven-plugin:${CYCLONEDX_MAVEN_VERSION}:makeAggregateBom"
+          -DoutputFormat=json -DoutputName=sbom.cdx
 
   frontend:
     name: Frontend (React)
@@ -128,7 +137,7 @@ jobs:
       - name: Nomenclature du backend (CycloneDX)
         working-directory: backend
         run: >
-          sh ./mvnw -B -ntp org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom
+          sh ./mvnw -B -ntp "org.cyclonedx:cyclonedx-maven-plugin:${CYCLONEDX_MAVEN_VERSION}:makeAggregateBom"
           -DoutputFormat=json -DoutputName=sbom.cdx
       - name: Contrôle des licences et de NOTICE.md
         run: >
