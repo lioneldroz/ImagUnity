@@ -70,9 +70,10 @@ CHOIX=$(cat /run/imagunity-choix/choix)
 echo "choix : $CHOIX"
 [ "$(printf '%s' "$CHOIX" | cut -f3)" = 1 ] || { echo "ÉCHEC : version n° 1 attendue" >&2; exit 1; }
 attendu /var/lib/imagunity-maj/etat.json 644 imagunity-maj:imagunity-maj
+attendu /var/lib/imagunity-maj/etat.copie.json 644 imagunity-maj:imagunity-maj
 
 echo "== Droits de la box (compte imagunity)"
-for f in /var/lib/imagunity-maj/etat.json /opt/imagunity/imagunity-release.jar /run/imagunity-choix/choix; do
+for f in /var/lib/imagunity-maj/etat.json /var/lib/imagunity-maj/etat.copie.json /opt/imagunity/imagunity-release.jar /run/imagunity-choix/choix; do
     if runuser -u imagunity -- sh -c "echo x >> '$f'" 2>/dev/null; then echo "ÉCHEC : $f modifiable par la box" >&2; exit 1; fi
 done
 for f in /etc/imagunity/box.env /etc/imagunity/phrase-box; do

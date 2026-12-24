@@ -1,7 +1,6 @@
 package com.imagunity.release;
 
 import com.imagunity.directory.DirectoryException;
-import com.imagunity.directory.Json;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
@@ -9,7 +8,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Duration;
@@ -26,6 +24,7 @@ import java.util.stream.Stream;
  *
  * <pre>
  * &lt;dossier&gt;/etat.json                       dernière version exécutée (anti-retour en arrière)
+ * &lt;dossier&gt;/etat.copie.json                 second exemplaire, si le premier est abîmé
  * &lt;dossier&gt;/versions/&lt;n°&gt;/manifeste.json     version installée : manifeste signé
  * &lt;dossier&gt;/versions/&lt;n°&gt;/&lt;artefact&gt;         et son artefact
  * &lt;dossier&gt;/depot/                          dépôt manuel : &lt;artefact&gt; et &lt;artefact&gt;.manifeste.json
@@ -40,14 +39,13 @@ public final class ReleaseStore {
 
     /** Suffixe du manifeste signé d'un artefact. */
     public static final String MANIFEST_SUFFIX = ".manifeste.json";
-    private static final String STATE = "etat.json";
 
     private final Path dir;
     private final ReleaseVerifier verifier;
     private final Clock clock;
     private final Consumer<String> log;
-    private final DurableFiles.Flusher flusher;
     private final InstalledVersions versions;
+    private final ExecutedVersion executed;
 
     /**
      * @param log messages pour l'exploitant
@@ -62,8 +60,8 @@ public final class ReleaseStore {
         this.verifier = verifier;
         this.clock = clock;
         this.log = log;
-        this.flusher = flusher;
         this.versions = new InstalledVersions(dir, verifier, flusher);
+        this.executed = new ExecutedVersion(dir, flusher);
     }
 
     /**
@@ -88,13 +86,9 @@ public final class ReleaseStore {
     private record Candidate(ReleaseManifest manifest, Path jar, String origin) {
     }
 
-    public Optional<Installed> installed() throws IOException {
-        Path file = dir.resolve(STATE);
-        if (!Files.exists(file)) {
-            return Optional.empty();
-        }
-        return Optional.of(Json.read(Files.readString(file, StandardCharsets.UTF_8), Installed.class,
-                "État des mises à jour"));
+    /** @throws ReleaseException si l'état est illisible */
+    public Optional<Installed> installed() {
+        return executed.read().installed();
     }
 
     /** Plus haut numéro parmi les versions installées (chacune vérifiée avant son installation), ou 0. */
@@ -183,15 +177,22 @@ public final class ReleaseStore {
     public Choice choose(Path bundled) throws IOException {
         Candidate best = candidates(bundled).stream().max(Comparator.comparingLong(c -> c.manifest().sequence()))
                 .orElseThrow(() -> new ReleaseException("Aucune version signée valide : la box ne démarre pas"));
-        Optional<Installed> installed = installed();
+        ExecutedVersion.Read state = executed.read();
+        Optional<Installed> installed = state.installed();
         if (installed.isPresent() && best.manifest().sequence() < installed.get().sequence()) {
             throw new ReleaseException("Retour en arrière refusé : la box a déjà exécuté la version "
                     + installed.get().version() + " (n° " + installed.get().sequence() + "), la plus récente des "
                     + "versions valides est " + best.manifest().label());
         }
         if (installed.isEmpty() || best.manifest().sequence() > installed.get().sequence()) {
-            save(new Installed(best.manifest().sequence(), best.manifest().version(), clock.instant()));
+            executed.save(new Installed(best.manifest().sequence(), best.manifest().version(), clock.instant()));
             log.accept("Passage à la version " + best.manifest().label());
+        } else if (!state.intact()) {
+            executed.save(installed.get());
+        }
+        if (!state.unreadable().isEmpty()) {
+            log.accept("État des mises à jour illisible, rétabli d'après son autre exemplaire : "
+                    + String.join(", ", state.unreadable()));
         }
         for (Path version : versions.all()) {
             if (InstalledVersions.sequence(version) < best.manifest().sequence()) {
@@ -223,17 +224,6 @@ public final class ReleaseStore {
             }
         }
         return candidates;
-    }
-
-    /** Enregistre la version exécutée. */
-    private void save(Installed state) throws IOException {
-        Files.createDirectories(dir);
-        Path temporary = dir.resolve(STATE + ".nouveau");
-        Files.writeString(temporary, Json.write(state), StandardCharsets.UTF_8);
-        // Forcé avant d'être renommé : un état vide après une coupure de courant empêcherait la box de démarrer.
-        flusher.force(temporary);
-        Files.move(temporary, dir.resolve(STATE), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        flusher.force(dir);
     }
 
     private Optional<Candidate> readInstalled(Path version) {

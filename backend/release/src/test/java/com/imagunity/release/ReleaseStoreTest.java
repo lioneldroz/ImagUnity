@@ -172,7 +172,7 @@ class ReleaseStoreTest {
 
         forced.clear();
         durable.choose(dir.resolve("absent.jar"));
-        assertThat(forced).containsExactly("etat.json.nouveau", "");
+        assertThat(forced).containsExactly("etat.json.nouveau", "", "etat.copie.json.nouveau", "");
     }
 
     @Test
@@ -348,5 +348,57 @@ class ReleaseStoreTest {
         assertThat(depot.resolve("refusees/box.jar")).exists();
         assertThat(depot.resolve("refusees/autre.jar" + ReleaseStore.MANIFEST_SUFFIX)).exists();
         assertThat(store().highestInstalled()).isZero();
+    }
+
+    @Test
+    void anUnreadableStateIsRepairedFromItsCopy() throws IOException {
+        installed("3", "0.3.0", 3);
+        store().choose(dir.resolve("absent.jar"));
+        Path state = dir.resolve("maj/etat.json");
+        Path copy = dir.resolve("maj/etat.copie.json");
+        String expected = Files.readString(state);
+        assertThat(copy).hasContent(expected);
+
+        for (Path damaged : List.of(state, copy)) {
+            for (String content : new String[] {"", "{\"sequence\":", "{}"}) {
+                Files.writeString(damaged, content);
+                messages.clear();
+                assertThat(store().installed()).get().extracting(ReleaseStore.Installed::sequence).isEqualTo(3L);
+                store().choose(dir.resolve("absent.jar"));
+                assertThat(messages).anyMatch(m -> m.contains("rétabli")
+                        && m.contains(damaged.getFileName().toString()));
+                assertThat(damaged).hasContent(expected);
+            }
+        }
+
+        Files.delete(copy); // box installée avant la seconde copie
+        messages.clear();
+        store().choose(dir.resolve("absent.jar"));
+        assertThat(copy).hasContent(expected);
+        assertThat(messages).noneMatch(m -> m.contains("rétabli"));
+    }
+
+    @Test
+    void theHighestCopyOfTheStateForbidsRollbacks() throws IOException {
+        installed("5", "0.5.0", 5);
+        store().choose(dir.resolve("absent.jar"));
+        installed("3", "0.3.0", 3);
+        InstalledVersions.delete(dir.resolve("maj/versions/5"));
+        Files.writeString(dir.resolve("maj/etat.json"),
+                "{\"sequence\":3,\"version\":\"0.3.0\",\"at\":\"" + NOW + "\"}");
+
+        assertThatThrownBy(() -> store().choose(dir.resolve("absent.jar"))).isInstanceOf(ReleaseException.class)
+                .hasMessageContaining("Retour en arrière refusé").hasMessageContaining("n° 5");
+    }
+
+    @Test
+    void anUnreadableStateWithoutACopyIsRefusedWithInstructions() throws IOException {
+        installed("3", "0.3.0", 3);
+        Files.writeString(dir.resolve("maj/etat.json"), "");
+        Files.writeString(dir.resolve("maj/etat.copie.json"), "{");
+
+        assertThatThrownBy(() -> store().choose(dir.resolve("absent.jar"))).isInstanceOf(ReleaseException.class)
+                .hasMessageContaining("illisible").hasMessageContaining("supprimer etat.json et etat.copie.json");
+        assertThat(dir.resolve("maj/versions/3")).as("rien n'est supprimé").exists();
     }
 }
