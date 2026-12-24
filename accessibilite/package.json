@@ -8,8 +8,8 @@
     "html": "html-validate --config .htmlvalidate.json ../backend/directory-server/src/main/resources/static/admin/index.html ../backend/directory-admin/src/main/resources/com/imagunity/directory/admin/interface/index.html"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.66.0",
     "axe-core": "4.14.1",
-    "html-validate": "11.21.1"
+    "html-validate": "11.29.0"
   }
 }
