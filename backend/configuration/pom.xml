@@ -17,6 +17,10 @@
     <dependencies>
         <dependency>
             <groupId>com.imagunity</groupId>
+            <artifactId>imagunity-domain</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.imagunity</groupId>
             <artifactId>imagunity-rules</artifactId>
         </dependency>
         <dependency>
