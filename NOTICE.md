@@ -38,7 +38,7 @@ Le code source de ces composants est disponible auprès de leurs auteurs. ImagUn
 | jakarta.validation:jakarta.validation-api | 3.1.1 | Apache-2.0 |  |
 | npm:@tanstack/query-core | 5.108.8 | MIT |  |
 | npm:@tanstack/react-query | 5.108.8 | MIT |  |
-| npm:@types/react | 19.3.0 | MIT |  |
+| npm:@types/react | 19.3.4 | MIT |  |
 | npm:csstype | 3.2.3 | MIT |  |
 | npm:react | 19.3.1 | MIT |  |
 | npm:react-dom | 19.3.1 | MIT |  |
