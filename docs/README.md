@@ -1,5 +1,7 @@
 # Documentation d'ImagUnity
 
+**Vous découvrez ImagUnity ?** Commencez par le [tutoriel](tutoriel/README.md) : l'idée, les composants, le voyage d'un examen, les cas d'usage et la technique, expliqués simplement, avec un [glossaire](tutoriel/glossaire.md).
+
 ## Guides : installer, livrer, mettre à jour
 
 | Document | Pour qui |
