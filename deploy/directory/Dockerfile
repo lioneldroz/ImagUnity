@@ -1,8 +1,10 @@
 # Service d'annuaire de l'organisation. Contexte de build : ../backend
+# Étape identique, à la lettre près, dans les images du relais et de l'annuaire : Docker la réutilise pour la seconde,
+# et Maven ne télécharge qu'une fois leurs dépendances, presque toutes communes.
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /src
 COPY . .
-RUN sh ./mvnw -B -ntp -DskipTests -pl directory-server -am package
+RUN sh ./mvnw -B -ntp -DskipTests -pl relay,directory-server -am package
 
 # Java d'exécution : celui d'Ubuntu 24.04, corrigé pour CVE-2026-114938 (« java4shell ») depuis 25.0.5.1, quand
 # l'image eclipse-temurin:25-jre ne l'est pas encore. La construction échoue si le Java installé est plus ancien.
