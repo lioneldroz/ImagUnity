@@ -11,6 +11,7 @@ import com.imagunity.protocol.FileDescription;
 import com.imagunity.protocol.OpaqueIds;
 import com.imagunity.transport.TransportException;
 import com.imagunity.transport.iu.relay.CapabilityKeys;
+import com.imagunity.transport.iu.relay.RelayRefusedException;
 import com.imagunity.transport.iu.relay.Retry;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
@@ -103,6 +105,12 @@ public final class IuFileUploader {
                     chunks.stream().map(c -> indexes.contains(c.index()) ? c.uploadedNow() : c).toList(), paddingKey);
         }
 
+        /** Avec ces morceaux de nouveau à téléverser : le relais les a perdus. */
+        public UploadState withLost(Set<Integer> indexes) {
+            return new UploadState(transferId, fileName, relay, chunkSize, size, digest, expiresAt,
+                    chunks.stream().map(c -> indexes.contains(c.index()) ? c.with(false) : c).toList(), paddingKey);
+        }
+
         UploadState with(ChunkState chunk) {
             List<ChunkState> updated = new ArrayList<>(chunks);
             updated.set(chunk.index(), chunk);
@@ -148,7 +156,11 @@ public final class IuFileUploader {
         }
 
         ChunkState uploadedNow() {
-            return new ChunkState(index, digest, senderId, senderKey, recipientId, retrievalKey, true);
+            return with(true);
+        }
+
+        private ChunkState with(boolean uploaded) {
+            return new ChunkState(index, digest, senderId, senderKey, recipientId, retrievalKey, uploaded);
         }
     }
 
@@ -268,6 +280,42 @@ public final class IuFileUploader {
         return new FileDescription(Suite.ID, first.transferId(), early ? FileDescription.EARLY : FileDescription.COMPLETE,
                 first.fileName(), first.chunkSize(), first.chunks().size(), first.size(), first.digest(), chunks,
                 first.expiresAt());
+    }
+
+    /**
+     * Ce qu'un relais garde d'un envoi terminé.
+     *
+     * @param awaited morceaux que le destinataire n'a pas encore retirés
+     * @param lost    rang de ceux, parmi eux, dont le relais a perdu le contenu
+     */
+    public record Remaining(int awaited, Set<Integer> lost) {
+    }
+
+    /**
+     * Demande au relais l'état de chaque morceau de l'envoi, sans nouvel essai. Un morceau qu'il ne connaît plus a été
+     * retiré par le destinataire, ou a expiré.
+     */
+    public Remaining remaining(UploadState state) throws IOException {
+        int awaited = 0;
+        Set<Integer> lost = new TreeSet<>();
+        for (ChunkState chunk : state.chunks()) {
+            IuFileClient.State held;
+            try {
+                held = client.state(chunk.senderId(), CapabilityKeys.decode(chunk.senderKey()));
+            } catch (RelayRefusedException e) {
+                if (e.status() == 404) {
+                    continue;
+                }
+                throw e;
+            }
+            if (held.recipientsAcked() < held.recipients()) {
+                awaited++;
+                if (!held.uploaded()) {
+                    lost.add(chunk.index());
+                }
+            }
+        }
+        return new Remaining(awaited, lost);
     }
 
     /** Retire du relais tous les morceaux de l'envoi (après l'accusé du destinataire, ou abandon). */

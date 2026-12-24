@@ -49,7 +49,7 @@ final class OutgoingFiles {
      *
      * @param patient patience habituelle : téléversement, retrait, relais unique
      * @param quick   patience courte ({@link #PICK_PATIENCE}) : choix des relais d'un envoi
-     * @param once    un seul essai : relais écarté récemment
+     * @param once    un seul essai : relais écarté récemment, ou morceaux perdus (vérifiés de temps en temps)
      */
     private record Uploaders(IuFileUploader patient, IuFileUploader quick, IuFileUploader once) {
     }
@@ -71,6 +71,7 @@ final class OutgoingFiles {
     private final Semaphore sending;
     /** Fichiers envoyés dont le retrait des relais a été demandé, à faire dès la fin de leur envoi. */
     private final Set<Long> discarding = ConcurrentHashMap.newKeySet();
+    private final LostChunks lostChunks;
     private int fragmentSize = DescriptionFragment.SIZE;
 
     OutgoingFiles(IuTransport.Settings settings, IuStore store, MessageSealer sealer, IuOutbox outbox,
@@ -93,6 +94,7 @@ final class OutgoingFiles {
         }
         // Équitable : les paquets partent dans l'ordre où ils sont confiés (les prioritaires d'abord).
         this.sending = new Semaphore(settings.parallel(), true);
+        this.lostChunks = new LostChunks(store, state -> uploadersFor(state).map(Uploaders::once), this::resend, clock);
     }
 
     /** Reprend les envois interrompus par l'arrêt de la box. */
@@ -100,6 +102,8 @@ final class OutgoingFiles {
         for (IuStore.Outgoing outgoing : store.outgoing()) {
             if (!outgoing.ended()) {
                 launchUpload(outgoing);
+            } else if (outgoing.failure() == null) {
+                lostChunks.watch(outgoing.fileId());
             }
         }
     }
@@ -191,6 +195,7 @@ final class OutgoingFiles {
                             new TransportEvent.FileSent(new PeerId(outgoing.peerId()), outgoing.fileId()));
                 }
                 store.save(outgoing.announcedNow());
+                lostChunks.watch(outgoing.fileId());
             } finally {
                 release.run();
             }
@@ -392,9 +397,36 @@ final class OutgoingFiles {
         }
     }
 
+    /** Renvoie les morceaux que leurs relais ont perdus ; en échec, la prochaine vérification recommencera. */
+    private void resend(IuStore.Outgoing outgoing, List<IuFileUploader.UploadState> lost) {
+        transfers.launch(outgoing.fileId(), () -> {
+            try {
+                sending.acquire();
+                try {
+                    for (IuFileUploader.UploadState copy : lost) {
+                        uploadersFor(copy).orElseThrow().once().uploadChunks(Path.of(outgoing.path()), copy,
+                                (state, chunk) -> { }, total -> { });
+                        LOG.log(Level.INFO, "Envoi IU-T {0} : morceaux perdus renvoyés à {1}", outgoing.fileId(),
+                                copy.relay());
+                    }
+                } finally {
+                    sending.release();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (IOException | RuntimeException e) {
+                LOG.log(Level.WARNING, "Envoi IU-T {0} : morceaux perdus pas encore renvoyés : {1}",
+                        outgoing.fileId(), Retry.reason(e));
+            }
+        }, () -> discardIfAsked(outgoing.fileId()));
+    }
+
     private Optional<IuFileUploader> uploaderFor(IuFileUploader.UploadState state) {
-        URI relay = RelayUrl.normalize(URI.create(state.relay()));
-        return Optional.ofNullable(uploaders.get(relay)).map(Uploaders::patient);
+        return uploadersFor(state).map(Uploaders::patient);
+    }
+
+    private Optional<Uploaders> uploadersFor(IuFileUploader.UploadState state) {
+        return Optional.ofNullable(uploaders.get(RelayUrl.normalize(URI.create(state.relay()))));
     }
 
     /** Retire une copie de son relais (au mieux). */
@@ -426,6 +458,7 @@ final class OutgoingFiles {
         // Retenu même si le fichier est encore en cours d'envoi (une copie lente sur un autre relais, après l'annonce
         // anticipée) : le retrait est alors fait dès la fin de l'envoi, au lieu d'être oublié.
         discarding.add(fileId);
+        lostChunks.forget(fileId);
         launchDiscard(fileId);
     }
 
@@ -448,6 +481,11 @@ final class OutgoingFiles {
                 store.deleteOutgoing(fileId);
             });
         }, () -> discardIfAsked(fileId));
+    }
+
+    /** Fichiers envoyés dont les morceaux sont encore à surveiller. */
+    LostChunks lostChunks() {
+        return lostChunks;
     }
 
     /** Pour les tests : débit estimé de la liaison. */

@@ -138,6 +138,7 @@ public final class IuTransport implements TransportPort {
     private volatile boolean closed;
     private Duration cleanupEvery = CLEANUP_EVERY;
     private Duration redeliverEvery = REDELIVER_EVERY;
+    private Duration lostChunksEvery = Duration.ofMinutes(1);
 
     public IuTransport(Settings settings, UUID boxId, HybridKeyPair identity, HybridKemKeyPair keys,
                        IuDirectory directory, HttpClient http, Clock clock, Retry retry) {
@@ -179,6 +180,7 @@ public final class IuTransport implements TransportPort {
             incoming.offerAgain();
             fileEvents.emitAgain();
         }));
+        background.add(repeat("iu-perdus", lostChunksEvery, outgoing.lostChunks()::check));
         outbox.start();
         outgoing.resume();
         incoming.resume();
@@ -330,6 +332,12 @@ public final class IuTransport implements TransportPort {
     /** Pour les tests : remises plus rapprochées des messages pas encore traités (avant {@link #start()}). */
     void redeliverEvery(Duration every) {
         this.redeliverEvery = every;
+    }
+
+    /** Pour les tests : recherches plus rapprochées des morceaux perdus (avant {@link #start()}). */
+    void lostChunksEvery(Duration every) {
+        this.lostChunksEvery = every;
+        outgoing.lostChunks().every(every);
     }
 
     /** Pour les tests : envois et réceptions en cours. */

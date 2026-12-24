@@ -27,6 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -94,6 +95,14 @@ class IuTransportRelaysTest {
         <T extends TransportEvent> List<T> all(Class<T> type) {
             return events.stream().filter(type::isInstance).map(type::cast).toList();
         }
+    }
+
+    /** Relais dont les morceaux sont rangés dans ce dossier. */
+    private URI relay(Path storage) throws Exception {
+        String name = "relais-" + UUID.randomUUID();
+        ConfigurableApplicationContext relay = RelayHarness.relay(name, storage, name);
+        relays.add(relay);
+        return RelayHarness.url(relay);
     }
 
     private URI relay() throws Exception {
@@ -416,5 +425,97 @@ class IuTransportRelaysTest {
         TransportEvent.FileOffered offered = b.await(TransportEvent.FileOffered.class);
         b.transport().receiveFile(offered.fileId(), dir.resolve("recu/paquet-4.iu1"));
         assertThat(Files.mismatch(packet, b.await(TransportEvent.FileReceived.class).path())).isEqualTo(-1);
+    }
+
+    // --- Morceaux perdus par le relais après la fin de l'envoi ---
+
+    /** Supprime le contenu de morceaux gardés par un relais, comme un disque remplacé ; rend leur nombre. */
+    private static int lose(Path storage, int limit) throws Exception {
+        try (Stream<Path> files = Files.walk(storage)) {
+            List<Path> chunks = files.filter(f -> Files.isRegularFile(f) && f.getFileName().toString().length() == 43)
+                    .limit(limit).toList();
+            for (Path chunk : chunks) {
+                Files.delete(chunk);
+            }
+            return chunks.size();
+        }
+    }
+
+    @Test
+    void chunksLostByTheRelayAreSentAgainToTheWaitingRecipient() throws Exception {
+        Path storage = dir.resolve("stockage");
+        URI relay = relay(storage);
+        Box a = a(List.of(relay), 0);
+        Box b = b(List.of(relay));
+        PeerId[] peers = pair(a, b);
+        Path packet = randomFile(dir.resolve("envoi/perdu.iu1"), 5_000_000);
+        long fileId = a.transport().sendFile(peers[0], packet);
+        uploaded(a, fileId);
+        LostChunks lostChunks = a.transport().outgoing().lostChunks();
+        assertThat(lose(storage, 1)).isEqualTo(1);
+        lostChunks.check(); // trop tôt : l'envoi vient de finir
+        TransportEvent.FileOffered offered = b.await(TransportEvent.FileOffered.class);
+        b.transport().receiveFile(offered.fileId(), dir.resolve("recu/perdu.iu1"));
+        Thread.sleep(500);
+        assertThat(b.all(TransportEvent.FileReceived.class)).as("il attend").isEmpty();
+        assertThat(lostChunks.watched()).containsExactly(fileId);
+
+        lostChunks.check(fileId);
+
+        assertThat(Files.mismatch(packet, b.await(TransportEvent.FileReceived.class).path())).isEqualTo(-1);
+        assertThat(a.all(TransportEvent.FileSent.class)).as("un seul envoi").hasSize(1);
+        assertThat(b.all(TransportEvent.FileOffered.class)).as("sans nouvelle annonce").hasSize(1);
+        lostChunks.check(fileId);
+        assertThat(lostChunks.watched()).as("tout est retiré").isEmpty();
+    }
+
+    @Test
+    void lostChunksAreLookedForInTheBackgroundEvenAfterARestart() throws Exception {
+        Path storage = dir.resolve("stockage");
+        URI relay = relay(storage);
+        Box a = a(List.of(relay), 0);
+        Box b = b(List.of(relay));
+        PeerId[] peers = pair(a, b);
+        Path packet = randomFile(dir.resolve("envoi/perdu-2.iu1"), 1_000_000);
+        long fileId = a.transport().sendFile(peers[0], packet);
+        uploaded(a, fileId);
+        a.transport().close();
+        assertThat(lose(storage, 100)).isPositive();
+
+        IuTransport restarted = new IuTransport(new IuTransport.Settings(List.of(relay), dir.resolve("a"),
+                Duration.ofHours(1), 2, Duration.ofDays(8), true, 0, 0), RelayHarness.A, RelayHarness.A_KEYS,
+                RelayHarness.A_KEM, directory, http, Clock.systemUTC(), quick);
+        opened.add(restarted);
+        restarted.lostChunksEvery(Duration.ofMillis(100));
+        restarted.start();
+
+        TransportEvent.FileOffered offered = b.await(TransportEvent.FileOffered.class);
+        b.transport().receiveFile(offered.fileId(), dir.resolve("recu/perdu-2.iu1"));
+        assertThat(Files.mismatch(packet, b.await(TransportEvent.FileReceived.class).path())).isEqualTo(-1);
+        restarted.discardSentFile(fileId);
+        assertThat(restarted.outgoing().lostChunks().watched()).as("retiré : plus rien à surveiller").isEmpty();
+    }
+
+    @Test
+    void anUnreachableRelayIsAskedAgainLaterAndAMissingPacketIsForgotten() throws Exception {
+        URI relay = relay();
+        Box a = a(List.of(relay), 0);
+        Box b = b(List.of(relay));
+        PeerId[] peers = pair(a, b);
+        Path packet = randomFile(dir.resolve("envoi/perdu-3.iu1"), 300_000);
+        long fileId = a.transport().sendFile(peers[0], packet);
+        uploaded(a, fileId);
+        LostChunks lostChunks = a.transport().outgoing().lostChunks();
+        for (int i = 0; i < 100 && lostChunks.watched().isEmpty(); i++) {
+            Thread.sleep(20);
+        }
+        relays.getFirst().close();
+
+        lostChunks.check(fileId);
+        assertThat(lostChunks.watched()).containsExactly(fileId);
+
+        Files.delete(packet);
+        lostChunks.check(fileId);
+        assertThat(lostChunks.watched()).as("plus rien à renvoyer").isEmpty();
     }
 }
