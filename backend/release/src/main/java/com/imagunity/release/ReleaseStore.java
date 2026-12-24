@@ -106,7 +106,7 @@ public final class ReleaseStore {
 
     /** Installe les versions déposées à la main dans {@code depot/} ; les pièces refusées sont mises de côté. */
     public void importDepot() throws IOException {
-        new ManualDeposit(dir.resolve("depot"), verifier, versions, log).install();
+        new ManualDeposit(dir.resolve("depot"), verifier, versions, clock, log).install();
     }
 
     /**

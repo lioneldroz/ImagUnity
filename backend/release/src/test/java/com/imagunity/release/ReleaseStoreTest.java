@@ -296,4 +296,57 @@ class ReleaseStoreTest {
         new ReleaseStore(dir.resolve("vide"), null, null, messages::add).removeLeftovers();
         assertThat(messages).hasSize(2).allMatch(m -> m.startsWith("Reste d'une installation interrompue supprimé"));
     }
+
+    /** Fichier dont la dernière modification remonte à ce délai. */
+    private static void age(Path file, Duration age) throws IOException {
+        Files.setLastModifiedTime(file, FileTime.from(NOW.minus(age)));
+    }
+
+    @Test
+    void aCopyInProgressIsNotRefusedEvenAtItsFinalSize() throws IOException {
+        Path depot = Files.createDirectories(dir.resolve("maj/depot"));
+        Path jar = Files.writeString(depot.resolve("box.jar"), "logiciel 0.2.0");
+        Path manifestFile = Path.of(jar + ReleaseStore.MANIFEST_SUFFIX);
+        String complete = manifest(jar, "0.2.0", 2).toJson();
+
+        Files.writeString(manifestFile, complete.substring(0, 100)); // manifeste à moitié copié
+        age(manifestFile, Duration.ofMinutes(1));
+        store().importDepot();
+        assertThat(messages).singleElement().asString().contains("laissée dans le dépôt").contains("illisible");
+
+        messages.clear();
+        Files.writeString(manifestFile, complete);
+        age(manifestFile, Duration.ofDays(1)); // date de l'original gardée par la copie
+        Files.write(jar, new byte["logiciel 0.2.0".length()]); // place réservée, contenu à venir
+        age(jar, Duration.ofMinutes(1));
+        store().importDepot();
+        assertThat(messages).singleElement().asString().contains("laissée dans le dépôt").contains("contenu");
+        assertThat(depot.resolve("refusees")).doesNotExist();
+        assertThat(store().highestInstalled()).isZero();
+
+        Files.writeString(jar, "logiciel 0.2.0");
+        age(jar, Duration.ZERO);
+        store().importDepot();
+        assertThat(store().highestInstalled()).as("copie finie : installée sans délai").isEqualTo(2);
+    }
+
+    @Test
+    void aBadVersionIsRefusedOnceItNoLongerChanges() throws IOException {
+        Path depot = Files.createDirectories(dir.resolve("maj/depot"));
+        Path jar = Files.writeString(depot.resolve("box.jar"), "logiciel 0.2.0");
+        Path manifestFile = Path.of(jar + ReleaseStore.MANIFEST_SUFFIX);
+        Files.writeString(manifestFile, manifest(jar, "0.2.0", 2).toJson());
+        Files.writeString(jar, "logiciel 9.9.9"); // même taille
+        Path unreadable = Files.writeString(depot.resolve("autre.jar" + ReleaseStore.MANIFEST_SUFFIX), "{");
+        for (Path file : List.of(jar, manifestFile, unreadable)) {
+            age(file, ManualDeposit.STILL);
+        }
+
+        store().importDepot();
+
+        assertThat(messages).hasSize(2).allMatch(m -> m.contains("refusée"));
+        assertThat(depot.resolve("refusees/box.jar")).exists();
+        assertThat(depot.resolve("refusees/autre.jar" + ReleaseStore.MANIFEST_SUFFIX)).exists();
+        assertThat(store().highestInstalled()).isZero();
+    }
 }

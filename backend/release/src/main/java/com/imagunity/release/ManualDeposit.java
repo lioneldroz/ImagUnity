@@ -3,11 +3,14 @@ package com.imagunity.release;
 import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -16,18 +19,27 @@ import java.util.stream.Stream;
  * Dépôt manuel, pour une box sans accès sortant : l'exploitant y copie {@code <artefact>} et
  * {@code <artefact>.manifeste.json}. Une version valide est installée ; une version refusée est rangée dans
  * {@code refusees/}, pour examen ; une version encore incomplète (copie en cours) reste en place.
+ *
+ * <p>Une copie en cours n'est pas toujours plus courte que l'original : certains outils donnent au fichier sa taille
+ * finale dès le début. Un contenu incorrect n'est donc refusé qu'une fois les fichiers inchangés depuis {@link #STILL}.
  */
 final class ManualDeposit {
+
+    /** Sans changement depuis ce délai, une copie est finie, ou abandonnée. */
+    static final Duration STILL = Duration.ofMinutes(10);
 
     private final Path depot;
     private final ReleaseVerifier verifier;
     private final InstalledVersions versions;
+    private final Clock clock;
     private final Consumer<String> log;
 
-    ManualDeposit(Path depot, ReleaseVerifier verifier, InstalledVersions versions, Consumer<String> log) {
+    ManualDeposit(Path depot, ReleaseVerifier verifier, InstalledVersions versions, Clock clock,
+                  Consumer<String> log) {
         this.depot = depot;
         this.verifier = verifier;
         this.versions = versions;
+        this.clock = clock;
         this.log = log;
     }
 
@@ -48,8 +60,16 @@ final class ManualDeposit {
         String name = manifestFile.getFileName().toString();
         Path artifact = depot.resolve(name.substring(0, name.length() - ReleaseStore.MANIFEST_SUFFIX.length()));
         try {
-            SignedDocument document = SignedDocument.fromJson(Files.readString(manifestFile,
-                    StandardCharsets.UTF_8));
+            SignedDocument document;
+            try {
+                document = SignedDocument.fromJson(Files.readString(manifestFile, StandardCharsets.UTF_8));
+            } catch (CharacterCodingException | DirectoryException e) {
+                if (justChanged(manifestFile)) {
+                    left(name, "manifeste encore illisible");
+                    return;
+                }
+                throw e;
+            }
             ReleaseManifest manifest = verifier.verifyManifest(document);
             if (!manifest.artifact().name().equals(artifact.getFileName().toString())) {
                 throw new ReleaseException("Manifeste d'un autre artefact : " + manifest.artifact().name());
@@ -61,7 +81,15 @@ final class ManualDeposit {
                         + " octets sur " + manifest.artifact().size());
                 return;
             }
-            versions.install(document, artifact);
+            try {
+                versions.install(document, artifact);
+            } catch (ReleaseVerifier.DifferentContentException e) {
+                if (justChanged(artifact) || justChanged(manifestFile)) {
+                    left(name, "contenu encore différent de la version signée");
+                    return;
+                }
+                throw e;
+            }
             Files.delete(manifestFile);
             Files.delete(artifact);
             log.accept("Version " + manifest.label() + " déposée : installée");
@@ -69,6 +97,18 @@ final class ManualDeposit {
             log.accept("Version déposée refusée (" + name + ") : " + e.getMessage());
             setAside(manifestFile, artifact);
         }
+    }
+
+    private void left(String name, String reason) {
+        log.accept("Version déposée incomplète (" + name + "), laissée dans le dépôt : " + reason
+                + ", et modifiée il y a moins de " + STILL.toMinutes()
+                + " minutes ; copie en cours ? Relue à la prochaine vérification");
+    }
+
+    /** Vrai si ce fichier vient d'être modifié, d'après sa date (un peu en avance, elle vient d'une autre horloge). */
+    private boolean justChanged(Path file) throws IOException {
+        Duration age = Duration.between(Files.getLastModifiedTime(file).toInstant(), clock.instant());
+        return age.abs().compareTo(STILL) < 0;
     }
 
     /**

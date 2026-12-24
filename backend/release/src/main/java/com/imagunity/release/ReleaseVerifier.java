@@ -44,9 +44,19 @@ public final class ReleaseVerifier {
             throw new ReleaseException("Artefact différent du manifeste signé (taille) : " + artifact);
         }
         if (!sha256(artifact).equals(manifest.artifact().sha256())) {
-            throw new ReleaseException("Artefact différent du manifeste signé (empreinte) : " + artifact);
+            throw new DifferentContentException(artifact);
         }
         return manifest;
+    }
+
+    /** Artefact de la bonne taille, mais dont le contenu n'est pas celui qui a été signé. */
+    static final class DifferentContentException extends ReleaseException {
+
+        private static final long serialVersionUID = 1L;
+
+        private DifferentContentException(Path artifact) {
+            super("Artefact différent du manifeste signé (empreinte) : " + artifact);
+        }
     }
 
     static String sha256(Path file) throws IOException {
