@@ -1,7 +1,7 @@
 package com.imagunity.directory.admin;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.JavaRuntimeCheck;
+import com.imagunity.directory.TrustException;
 import java.io.Console;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -112,7 +112,7 @@ public final class AdminTool {
             };
         } catch (AdminCommand.MissingOptionException e) {
             return usage(e.getMessage());
-        } catch (DirectoryException | IllegalArgumentException | IOException e) {
+        } catch (TrustException | IllegalArgumentException | IOException e) {
             terminal.err().println("Erreur : " + e.getMessage());
             return 1;
         }

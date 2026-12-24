@@ -51,7 +51,7 @@ public record OrganizationPublicKey(String suite, String organization, HybridPub
     /**
      * Clé lue depuis le contenu d'un fichier {@code .pub.json} (collé dans l'interface locale).
      *
-     * @throws DirectoryException ou IllegalArgumentException si le contenu est illisible ou invalide
+     * @throws TrustException ou IllegalArgumentException si le contenu est illisible ou invalide
      */
     public static OrganizationPublicKey parse(String json) {
         OrganizationPublicKey key = Json.read(json, OrganizationPublicKey.class, "Clé publique d'organisation");

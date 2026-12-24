@@ -56,7 +56,7 @@ final class PartnerBoxes {
      * Retient une reconnaissance publiée par le responsable.
      *
      * @param save vrai pour la garder en cache
-     * @throws DirectoryException si elle ne se vérifie pas
+     * @throws TrustException si elle ne se vérifie pas
      */
     void recognize(SignedDocument document, boolean save) {
         Recognition recognition = recognitionVerifier.verify(document);
@@ -74,7 +74,7 @@ final class PartnerBoxes {
      * Retient l'entrée d'une box de ce partenaire.
      *
      * @param save vrai pour la garder en cache
-     * @throws DirectoryException si elle ne se vérifie pas, ou si une autre organisation tient cet identifiant
+     * @throws TrustException si elle ne se vérifie pas, ou si une autre organisation tient cet identifiant
      */
     void accept(Recognition recognition, SignedDocument document, boolean save) {
         String partner = recognition.partner().fingerprint();
@@ -82,12 +82,12 @@ final class PartnerBoxes {
         UUID boxId = entry.boxId();
         if (local.test(boxId)) {
             collision(boxId, partner, LocalDirectory.LOCAL);
-            throw new DirectoryException("Identifiant de box " + boxId + " déjà tenu par une box de l'organisation");
+            throw new TrustException("Identifiant de box " + boxId + " déjà tenu par une box de l'organisation");
         }
         Box held = boxes.get(boxId);
         if (held != null && !held.partner().equals(partner)) {
             collision(boxId, partner, held.partner());
-            throw new DirectoryException("Identifiant de box " + boxId + " déjà tenu par une autre organisation");
+            throw new TrustException("Identifiant de box " + boxId + " déjà tenu par une autre organisation");
         }
         if (save) {
             cache.save(boxId, entry.serial(), document, clock.instant());

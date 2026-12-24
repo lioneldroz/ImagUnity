@@ -1,10 +1,10 @@
 package com.imagunity.config.directory;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.TpmSeal;
+import com.imagunity.directory.TrustException;
 import com.imagunity.orchestration.BoxIdentity;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -90,7 +90,7 @@ final class BoxIdentityFiles {
         try {
             reader.read(file, secret);
             return; // déjà sous le secret du TPM
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             if (previous == null) {
                 throw new IllegalStateException("Clés " + file.getFileName() + " chiffrées par une phrase de passe : "
                         + "la fournir une dernière fois (IMAGUNITY_DIRECTORY_IDENTITY_PASSPHRASE_FILE) pour les "

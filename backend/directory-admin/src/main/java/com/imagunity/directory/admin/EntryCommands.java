@@ -1,7 +1,6 @@
 package com.imagunity.directory.admin;
 
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EnrollmentSubmission;
 import com.imagunity.directory.EntryVerifier;
@@ -11,6 +10,7 @@ import com.imagunity.directory.Organization;
 import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directory.admin.PublishedDirectory.Published;
 import java.io.IOException;
 import java.net.http.HttpResponse;
@@ -133,7 +133,7 @@ final class EntryCommands extends AdminCommand {
             long serial;
             try {
                 serial = calls.nextSerial(request.boxId(), organization.id(), organization.publicKey());
-            } catch (DirectoryException e) {
+            } catch (TrustException e) {
                 err.println("Demande de la box " + request.boxId() + " laissée de côté : " + e.getMessage());
                 skipped++;
                 continue;

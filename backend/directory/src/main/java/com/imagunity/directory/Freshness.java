@@ -32,30 +32,30 @@ public record Freshness(SignedDocument delegation, SignedDocument proof) {
      * Vérifie la délégation (clé du responsable, organisation, validité à la date de la preuve) puis la preuve (clé
      * déléguée, organisation, date pas dans le futur).
      *
-     * @throws DirectoryException si l'une ou l'autre ne se vérifie pas
+     * @throws TrustException si l'une ou l'autre ne se vérifie pas
      */
     public FreshnessProof verify(String organization, HybridPublicKey organizationKey, Instant now) {
         if (!delegation.isSignedBy(organizationKey)) {
-            throw new DirectoryException("Délégation de fraîcheur non signée par le responsable de l'organisation");
+            throw new TrustException("Délégation de fraîcheur non signée par le responsable de l'organisation");
         }
         FreshnessDelegation d = Json.read(delegation.payload(), FreshnessDelegation.class, "Délégation de fraîcheur");
         Suite.require(d.suite());
         if (!organization.equals(d.organization())) {
-            throw new DirectoryException("Délégation de fraîcheur d'une autre organisation : " + d.organization());
+            throw new TrustException("Délégation de fraîcheur d'une autre organisation : " + d.organization());
         }
         if (!proof.isSignedBy(d.publicKey())) {
-            throw new DirectoryException("Preuve de fraîcheur non signée par la clé déléguée");
+            throw new TrustException("Preuve de fraîcheur non signée par la clé déléguée");
         }
         FreshnessProof p = Json.read(proof.payload(), FreshnessProof.class, "Preuve de fraîcheur");
         Suite.require(p.suite());
         if (!organization.equals(p.organization())) {
-            throw new DirectoryException("Preuve de fraîcheur d'une autre organisation : " + p.organization());
+            throw new TrustException("Preuve de fraîcheur d'une autre organisation : " + p.organization());
         }
         if (p.issuedAt().isAfter(now.plus(SKEW))) {
-            throw new DirectoryException("Preuve de fraîcheur datée du futur : " + p.issuedAt());
+            throw new TrustException("Preuve de fraîcheur datée du futur : " + p.issuedAt());
         }
         if (!d.coversAt(p.issuedAt())) {
-            throw new DirectoryException("Preuve de fraîcheur signée hors de la validité de la délégation (jusqu'au "
+            throw new TrustException("Preuve de fraîcheur signée hors de la validité de la délégation (jusqu'au "
                     + d.validUntil() + ")");
         }
         return p;

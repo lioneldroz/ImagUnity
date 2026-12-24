@@ -103,7 +103,7 @@ public final class KeyFiles {
                     StandardCharsets.UTF_8)).path("protection");
             return !protection.isMissingNode() && !protection.isNull();
         } catch (JacksonException e) {
-            throw new DirectoryException("Fichier de clé privée illisible : " + e.getOriginalMessage(), e);
+            throw new TrustException("Fichier de clé privée illisible : " + e.getOriginalMessage(), e);
         }
     }
 
@@ -111,11 +111,11 @@ public final class KeyFiles {
      * Chiffre par phrase de passe des clés privées (signature ou chiffrement) enregistrées en clair ; le fichier est
      * remplacé d'un coup.
      *
-     * @throws DirectoryException si la clé est déjà protégée
+     * @throws TrustException si la clé est déjà protégée
      */
     public static void protect(Path file, char[] passphrase) throws IOException {
         if (isProtected(file)) {
-            throw new DirectoryException("Clé déjà protégée par une phrase de passe : " + file);
+            throw new TrustException("Clé déjà protégée par une phrase de passe : " + file);
         }
         reprotect(file, null, passphrase);
     }
@@ -125,7 +125,7 @@ public final class KeyFiles {
      *
      * @param current phrase de passe actuelle ({@code null} : clés en clair)
      * @param next    nouvelle phrase de passe ({@code null} : en clair, déconseillé)
-     * @throws DirectoryException si la phrase de passe actuelle est incorrecte
+     * @throws TrustException si la phrase de passe actuelle est incorrecte
      */
     public static void reprotect(Path file, char[] current, char[] next) throws IOException {
         String content = isEncryptionFile(file) ? encryptionContent(readEncryptionPrivate(file, current), next)
@@ -152,14 +152,14 @@ public final class KeyFiles {
     /**
      * Lit des clés privées de chiffrement, protégées ou non (la phrase de passe est ignorée pour des clés en clair).
      *
-     * @throws DirectoryException si la phrase de passe manque ou est incorrecte, ou si le fichier est altéré
+     * @throws TrustException si la phrase de passe manque ou est incorrecte, ou si le fichier est altéré
      */
     public static HybridKemKeyPair readEncryptionPrivate(Path file, char[] passphrase) throws IOException {
         EncryptionKeyFile content = Json.read(Files.readString(file, StandardCharsets.UTF_8), EncryptionKeyFile.class,
                 "Fichier de clés de chiffrement");
         Suite.require(content.suite());
         if (!ENCRYPTION_USAGE.equals(content.usage())) {
-            throw new DirectoryException("Fichier de clés de chiffrement d'usage inattendu : " + content.usage());
+            throw new TrustException("Fichier de clés de chiffrement d'usage inattendu : " + content.usage());
         }
         HybridKemPublicKey publicKey = HybridKemPublicKey.decode(content.publicKey());
         EncryptionParts parts = content.protection() == null
@@ -271,7 +271,7 @@ public final class KeyFiles {
     /**
      * Lit une clé privée, protégée ou non (la phrase de passe est ignorée pour une clé en clair).
      *
-     * @throws DirectoryException si la phrase de passe manque ou est incorrecte, ou si le fichier est altéré
+     * @throws TrustException si la phrase de passe manque ou est incorrecte, ou si le fichier est altéré
      */
     public static HybridKeyPair readPrivate(Path file, char[] passphrase) throws IOException {
         PrivateKeyFile content = readFile(file);

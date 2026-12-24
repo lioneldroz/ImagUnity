@@ -38,17 +38,17 @@ public interface SerialMemory {
      * @param payload  contenu signé
      * @param document ce que porte ce numéro, dans le message de refus (« la box … : entrée »)
      * @param altered  message de refus d'un autre contenu sous le même numéro
-     * @throws DirectoryException si le document est refusé
+     * @throws TrustException si le document est refusé
      */
     default void accept(UUID key, long serial, String payload, String document, String altered) {
         long highest = highest(key).orElse(0);
         if (serial < highest) {
-            throw new DirectoryException("Retour en arrière refusé pour " + document + " n° " + serial + ", n° "
+            throw new TrustException("Retour en arrière refusé pour " + document + " n° " + serial + ", n° "
                     + highest + " déjà vu");
         }
         String digest = Digests.hex(payload);
         if (serial == highest && digest(key).filter(known -> !known.equals(digest)).isPresent()) {
-            throw new DirectoryException(altered);
+            throw new TrustException(altered);
         }
         record(key, serial, digest);
     }

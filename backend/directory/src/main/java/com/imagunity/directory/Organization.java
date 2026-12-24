@@ -29,11 +29,11 @@ public final class Organization {
     /**
      * Organisation de cette clé publique, avec sa clé privée.
      *
-     * @throws DirectoryException si les deux ne vont pas ensemble
+     * @throws TrustException si les deux ne vont pas ensemble
      */
     public static Organization of(OrganizationPublicKey publicKey, HybridKeyPair keys) {
         if (!keys.publicKey().fingerprint().equals(publicKey.key().fingerprint())) {
-            throw new DirectoryException("La clé privée ne correspond pas à la clé publique de l'organisation");
+            throw new TrustException("La clé privée ne correspond pas à la clé publique de l'organisation");
         }
         return new Organization(publicKey.organization(), keys);
     }
@@ -81,7 +81,7 @@ public final class Organization {
      * Renouvelle l'entrée d'une box : mêmes clés, adresses et groupes, nouvelle période de validité à partir de
      * maintenant, numéro suivant.
      *
-     * @throws DirectoryException si l'entrée n'est pas signée par cette organisation, ou si la box est révoquée
+     * @throws TrustException si l'entrée n'est pas signée par cette organisation, ou si la box est révoquée
      */
     public SignedDocument renew(SignedDocument entry, Instant now, Duration validity) {
         return renew(entry, now, validity, null);
@@ -95,11 +95,11 @@ public final class Organization {
      */
     public SignedDocument renew(SignedDocument entry, Instant now, Duration validity, List<String> protocols) {
         if (!entry.isSignedBy(publicKey())) {
-            throw new DirectoryException("Entrée non signée par cette organisation");
+            throw new TrustException("Entrée non signée par cette organisation");
         }
         BoxEntry current = Json.read(entry.payload(), BoxEntry.class, "Entrée de box");
         if (current.revoked()) {
-            throw new DirectoryException("Box révoquée : pas de renouvellement");
+            throw new TrustException("Box révoquée : pas de renouvellement");
         }
         return SignedDocument.sign(Json.write(protocols == null ? current.renew(now, validity)
                 : current.renew(now, validity, protocols)), keys);
@@ -108,15 +108,15 @@ public final class Organization {
     /**
      * Révoque la box de cette entrée (qu'elle soit encore valide ou non) : entrée de numéro suivant.
      *
-     * @throws DirectoryException si l'entrée n'est pas signée par cette organisation
+     * @throws TrustException si l'entrée n'est pas signée par cette organisation
      */
     public SignedDocument revoke(SignedDocument entry, Instant now, String reason) {
         if (!entry.isSignedBy(publicKey())) {
-            throw new DirectoryException("Entrée non signée par cette organisation");
+            throw new TrustException("Entrée non signée par cette organisation");
         }
         BoxEntry current = Json.read(entry.payload(), BoxEntry.class, "Entrée de box");
         if (current.revoked()) {
-            throw new DirectoryException("Box déjà révoquée");
+            throw new TrustException("Box déjà révoquée");
         }
         return SignedDocument.sign(Json.write(current.revoke(now, reason)), keys);
     }
@@ -143,7 +143,7 @@ public final class Organization {
      * Réémet la reconnaissance d'un partenaire, avec un nouveau périmètre, de nouveaux relais ou une nouvelle
      * validité : numéro suivant. Après une révocation, rétablit l'accord.
      *
-     * @throws DirectoryException si le document n'est pas une reconnaissance de cette organisation
+     * @throws TrustException si le document n'est pas une reconnaissance de cette organisation
      */
     public SignedDocument renewRecognition(SignedDocument current, Recognition.Partner partner,
                                            Recognition.Scope scope, Instant now, Duration validity) {
@@ -155,7 +155,7 @@ public final class Organization {
     /**
      * Révoque la reconnaissance d'un partenaire : numéro suivant, l'accord cesse aussitôt.
      *
-     * @throws DirectoryException si le document n'est pas une reconnaissance de cette organisation, ou est déjà révoqué
+     * @throws TrustException si le document n'est pas une reconnaissance de cette organisation, ou est déjà révoqué
      */
     public SignedDocument revokeRecognition(SignedDocument current, Instant now, String reason) {
         if (reason == null || reason.isBlank()) {
@@ -166,11 +166,11 @@ public final class Organization {
 
     private Recognition ownRecognition(SignedDocument document, boolean revokedAllowed) {
         if (!document.isSignedBy(publicKey())) {
-            throw new DirectoryException("Reconnaissance non signée par cette organisation");
+            throw new TrustException("Reconnaissance non signée par cette organisation");
         }
         Recognition r = Json.read(document.payload(), Recognition.class, "Reconnaissance");
         if (r.revoked() && !revokedAllowed) {
-            throw new DirectoryException("Reconnaissance déjà révoquée");
+            throw new TrustException("Reconnaissance déjà révoquée");
         }
         return r;
     }
@@ -197,11 +197,11 @@ public final class Organization {
     /**
      * Signe un document de configuration centralisée de cette organisation.
      *
-     * @throws DirectoryException si le document vise une autre organisation ou est mal formé
+     * @throws TrustException si le document vise une autre organisation ou est mal formé
      */
     public SignedDocument signConfiguration(CentralConfiguration configuration) {
         if (!id.equals(configuration.organization())) {
-            throw new DirectoryException("Configuration de l'organisation « " + configuration.organization()
+            throw new TrustException("Configuration de l'organisation « " + configuration.organization()
                     + " », responsable de « " + id + " »");
         }
         return configuration.sign(keys);

@@ -82,7 +82,7 @@ class EnrollmentCodeTest {
         assertThatThrownBy(() -> new EnrollmentSubmission(request, EnrollmentCode.id(code), "court"))
                 .hasMessageContaining("mal formés");
         assertThatThrownBy(() -> EnrollmentSubmission.fromJson("{\"code\":\"x\"}"))
-                .isInstanceOf(DirectoryException.class).hasMessageContaining("illisible");
+                .isInstanceOf(TrustException.class).hasMessageContaining("illisible");
     }
 
     @Test

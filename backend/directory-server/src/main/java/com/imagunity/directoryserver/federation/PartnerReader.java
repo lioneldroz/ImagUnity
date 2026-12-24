@@ -1,12 +1,12 @@
 package com.imagunity.directoryserver.federation;
 
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.FreshnessProof;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import java.net.URI;
 import java.time.Clock;
 import java.util.List;
@@ -48,17 +48,17 @@ public class PartnerReader {
                 FreshnessProof proof = f.verify(p.organization(), p.publicKey(),
                         clock.instant());
                 if (store.freshness(p.fingerprint()).filter(f::replacedBy).isPresent()) {
-                    throw new DirectoryException("signée par une clé déléguée depuis remplacée");
+                    throw new TrustException("signée par une clé déléguée depuis remplacée");
                 }
                 store.saveFreshness(p.fingerprint(), f, proof.issuedAt(), clock.instant());
             });
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             LOG.warn("Preuve de fraîcheur de « {} » écartée : {}", p.organization(), e.getMessage());
         }
         List<SignedDocument> documents;
         try {
             documents = directories.entries(URI.create(p.directory()));
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             LOG.warn("Annuaire de « {} » illisible : {}", p.organization(), e.getMessage());
             return;
         }
@@ -72,7 +72,7 @@ public class PartnerReader {
                         clock.instant())) {
                     relayed++;
                 }
-            } catch (DirectoryException e) {
+            } catch (TrustException e) {
                 rejected++;
             }
         }

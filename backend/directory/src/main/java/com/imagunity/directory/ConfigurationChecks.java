@@ -31,16 +31,16 @@ final class ConfigurationChecks {
     /** Forme du document : voir {@link CentralConfiguration#checkShape}. */
     static void shape(CentralConfiguration c) {
         if (!CentralConfiguration.TYPE.equals(c.type())) {
-            throw new DirectoryException("Document de type « " + c.type() + " », configuration attendue");
+            throw new TrustException("Document de type « " + c.type() + " », configuration attendue");
         }
         if (!Suite.ID.equals(c.suite())) {
-            throw new DirectoryException("Configuration : suite non prise en charge " + c.suite());
+            throw new TrustException("Configuration : suite non prise en charge " + c.suite());
         }
         if (c.sequence() < 1 || c.sequence() > CentralConfiguration.MAX_SEQUENCE) {
-            throw new DirectoryException("Configuration : numéro de version invalide " + c.sequence());
+            throw new TrustException("Configuration : numéro de version invalide " + c.sequence());
         }
         if (c.priority() == null && c.routing() == null && c.dicom() == null && c.history() == null) {
-            throw new DirectoryException("Configuration vide : ni priorité, ni routage, ni configuration DICOM, ni "
+            throw new TrustException("Configuration vide : ni priorité, ni routage, ni configuration DICOM, ni "
                     + "conservation de l'historique");
         }
         if (c.dicom() != null) {
@@ -52,7 +52,7 @@ final class ConfigurationChecks {
         if (c.priority() != null) {
             Integer byDefault = c.priority().defaultPriority();
             if (byDefault != null && (byDefault < 1 || byDefault > 9)) {
-                throw new DirectoryException("Configuration : priorité par défaut hors de 1 à 9");
+                throw new TrustException("Configuration : priorité par défaut hors de 1 à 9");
             }
             checkRules(c.priority().rules(), "priorité", true);
         }
@@ -65,11 +65,11 @@ final class ConfigurationChecks {
         Integer days = history.keepDays();
         if (days == null || days < CentralConfiguration.History.MIN_DAYS
                 || days > CentralConfiguration.History.MAX_DAYS) {
-            throw new DirectoryException("Historique : conservation de " + CentralConfiguration.History.MIN_DAYS + " à "
+            throw new TrustException("Historique : conservation de " + CentralConfiguration.History.MIN_DAYS + " à "
                     + CentralConfiguration.History.MAX_DAYS + " jours (« keepDays » : " + days + ")");
         }
         if (history.purgeAt() != null && !TIME.matcher(history.purgeAt()).matches()) {
-            throw new DirectoryException("Historique : heure de purge invalide « " + history.purgeAt()
+            throw new TrustException("Historique : heure de purge invalide « " + history.purgeAt()
                     + " » (HH:mm, de 00:00 à 23:59)");
         }
     }
@@ -78,16 +78,16 @@ final class ConfigurationChecks {
     static void publication(CentralConfiguration c, Collection<CentralConfiguration> published,
                             Collection<BoxEntry> boxes, Instant now) {
         if (c.routing() != null) {
-            throw new DirectoryException("Bloc « routing » retiré : décrire les routes dans la configuration DICOM "
+            throw new TrustException("Bloc « routing » retiré : décrire les routes dans la configuration DICOM "
                     + "de chaque box (routes sortantes, avec leurs filtres)");
         }
         if (c.dicom() != null && c.dicom().aet() == null) {
-            throw new DirectoryException("Configuration DICOM sans AET de la box : la box ne pourrait rien restituer");
+            throw new TrustException("Configuration DICOM sans AET de la box : la box ne pourrait rien restituer");
         }
         if (c.dicom() == null) {
             List<String> cut = losing(CentralConfiguration::dicom, c, published, boxes, now);
             if (!cut.isEmpty()) {
-                throw new DirectoryException("Document sans configuration DICOM : il remplacerait celle de "
+                throw new TrustException("Document sans configuration DICOM : il remplacerait celle de "
                         + String.join(", ", cut) + ", qui refuserai" + (cut.size() > 1 ? "ent" : "t")
                         + " alors tout envoi. Viser seulement les autres box, ou publier pour chacune un document avec "
                         + "sa configuration DICOM");
@@ -96,7 +96,7 @@ final class ConfigurationChecks {
         if (c.history() == null) {
             List<String> reset = losing(CentralConfiguration::history, c, published, boxes, now);
             if (!reset.isEmpty()) {
-                throw new DirectoryException("Document sans durée de conservation de l'historique : il remplacerait "
+                throw new TrustException("Document sans durée de conservation de l'historique : il remplacerait "
                         + "celle de " + String.join(", ", reset) + ", et un historique à garder pourrait être effacé. "
                         + "Reprendre le bloc « history » du document en vigueur, ou y fixer une autre durée");
             }
@@ -122,7 +122,7 @@ final class ConfigurationChecks {
 
     private static void requireAet(String aet, String what) {
         if (aet == null || !AET.matcher(aet).matches()) {
-            throw new DirectoryException(what + " : AET invalide « " + aet + " » (1 à 16 caractères parmi A-Z, a-z, "
+            throw new TrustException(what + " : AET invalide « " + aet + " » (1 à 16 caractères parmi A-Z, a-z, "
                     + "0-9, _ et -)");
         }
     }
@@ -133,33 +133,33 @@ final class ConfigurationChecks {
         }
         if (dicom.nodes().size() > MAX_DICOM_ITEMS || dicom.outgoing().size() > MAX_DICOM_ITEMS
                 || dicom.incoming().size() > MAX_DICOM_ITEMS) {
-            throw new DirectoryException("Configuration DICOM : " + MAX_DICOM_ITEMS + " nœuds ou routes au plus");
+            throw new TrustException("Configuration DICOM : " + MAX_DICOM_ITEMS + " nœuds ou routes au plus");
         }
         Set<String> names = new HashSet<>();
         Set<String> sourceAets = new HashSet<>();
         for (Node node : dicom.nodes()) {
             if (node.name() == null || !NAME.matcher(node.name()).matches()) {
-                throw new DirectoryException("Nœud DICOM : nom invalide « " + node.name() + " »");
+                throw new TrustException("Nœud DICOM : nom invalide « " + node.name() + " »");
             }
             if (!names.add(node.name())) {
-                throw new DirectoryException("Nœud DICOM en double : " + node.name());
+                throw new TrustException("Nœud DICOM en double : " + node.name());
             }
             requireAet(node.aet(), "Nœud " + node.name());
             if (!node.source() && !node.destination()) {
-                throw new DirectoryException("Nœud " + node.name() + " : ni source ni destination");
+                throw new TrustException("Nœud " + node.name() + " : ni source ni destination");
             }
             if (node.host() != null && (node.host().isBlank() || node.host().length() > 253
                     || !node.host().matches("[A-Za-z0-9.:\\-]+"))) {
-                throw new DirectoryException("Nœud " + node.name() + " : adresse invalide « " + node.host() + " »");
+                throw new TrustException("Nœud " + node.name() + " : adresse invalide « " + node.host() + " »");
             }
             if (node.destination() && (node.host() == null || node.port() == null)) {
-                throw new DirectoryException("Nœud " + node.name() + " : une destination a une adresse et un port");
+                throw new TrustException("Nœud " + node.name() + " : une destination a une adresse et un port");
             }
             if (node.port() != null && (node.port() < 1 || node.port() > 65535)) {
-                throw new DirectoryException("Nœud " + node.name() + " : port hors de 1 à 65535");
+                throw new TrustException("Nœud " + node.name() + " : port hors de 1 à 65535");
             }
             if (node.source() && !sourceAets.add(node.aet())) {
-                throw new DirectoryException("Deux nœuds sources ont l'AET " + node.aet());
+                throw new TrustException("Deux nœuds sources ont l'AET " + node.aet());
             }
         }
         checkRoutes(dicom, dicom.outgoing(), true);
@@ -171,18 +171,18 @@ final class ConfigurationChecks {
         Set<String> names = new HashSet<>();
         for (Route route : routes) {
             if (route.name() == null || !NAME.matcher(route.name()).matches()) {
-                throw new DirectoryException(what + " : nom invalide « " + route.name() + " »");
+                throw new TrustException(what + " : nom invalide « " + route.name() + " »");
             }
             if (!names.add(route.name())) {
-                throw new DirectoryException(what + " en double : " + route.name());
+                throw new TrustException(what + " en double : " + route.name());
             }
             if (route.to().isEmpty()) {
-                throw new DirectoryException(what + " " + route.name() + " : aucune destination");
+                throw new TrustException(what + " " + route.name() + " : aucune destination");
             }
             if (outgoing) {
                 for (String from : route.from()) {
                     if (dicom.node(from).filter(Node::source).isEmpty()) {
-                        throw new DirectoryException(what + " " + route.name() + " : « " + from
+                        throw new TrustException(what + " " + route.name() + " : « " + from
                                 + " » n'est pas un nœud source");
                     }
                 }
@@ -193,12 +193,12 @@ final class ConfigurationChecks {
             } else {
                 route.from().forEach(box -> requireBox(box, what + " " + route.name()));
                 if (route.calledAet() != null) {
-                    throw new DirectoryException(what + " " + route.name() + " : « calledAet » réservé aux routes "
+                    throw new TrustException(what + " " + route.name() + " : « calledAet » réservé aux routes "
                             + "sortantes");
                 }
                 for (String to : route.to()) {
                     if (dicom.node(to).filter(Node::destination).isEmpty()) {
-                        throw new DirectoryException(what + " " + route.name() + " : « " + to
+                        throw new TrustException(what + " " + route.name() + " : « " + to
                                 + " » n'est pas un nœud destination");
                     }
                 }
@@ -210,7 +210,7 @@ final class ConfigurationChecks {
         try {
             UUID.fromString(box);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new DirectoryException(what + " : identifiant de box invalide « " + box + " »");
+            throw new TrustException(what + " : identifiant de box invalide « " + box + " »");
         }
     }
 
@@ -218,24 +218,24 @@ final class ConfigurationChecks {
         Set<String> names = new HashSet<>();
         for (Rule rule : rules) {
             if (rule.name() == null || !NAME.matcher(rule.name()).matches()) {
-                throw new DirectoryException("Règle de " + what + " : nom invalide « " + rule.name() + " »");
+                throw new TrustException("Règle de " + what + " : nom invalide « " + rule.name() + " »");
             }
             if (!names.add(rule.name())) {
-                throw new DirectoryException("Règle de " + what + " en double : " + rule.name());
+                throw new TrustException("Règle de " + what + " en double : " + rule.name());
             }
             if (priority) {
                 if (rule.priority() == null || rule.priority() < 1 || rule.priority() > 9) {
-                    throw new DirectoryException("Règle de priorité " + rule.name() + " : priorité hors de 1 à 9");
+                    throw new TrustException("Règle de priorité " + rule.name() + " : priorité hors de 1 à 9");
                 }
                 if (!rule.to().isEmpty()) {
-                    throw new DirectoryException("Règle de priorité " + rule.name() + " : « to » réservé au routage");
+                    throw new TrustException("Règle de priorité " + rule.name() + " : « to » réservé au routage");
                 }
             } else {
                 if (rule.to().isEmpty()) {
-                    throw new DirectoryException("Règle de routage " + rule.name() + " : aucun partenaire (« to »)");
+                    throw new TrustException("Règle de routage " + rule.name() + " : aucun partenaire (« to »)");
                 }
                 if (rule.priority() != null) {
-                    throw new DirectoryException("Règle de routage " + rule.name()
+                    throw new TrustException("Règle de routage " + rule.name()
                             + " : « priority » réservé aux règles de priorité");
                 }
             }

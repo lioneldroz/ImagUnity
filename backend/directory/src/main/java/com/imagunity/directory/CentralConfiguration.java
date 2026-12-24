@@ -173,16 +173,16 @@ public record CentralConfiguration(String type, String suite, String organizatio
             try {
                 groups = groups == null ? List.of() : BoxEntry.groups(groups);
             } catch (IllegalArgumentException e) {
-                throw new DirectoryException("Configuration : " + e.getMessage());
+                throw new TrustException("Configuration : " + e.getMessage());
             }
             if (!all && boxes.isEmpty() && groups.isEmpty()) {
-                throw new DirectoryException("Configuration : aucune box visée (« all », des box ou des groupes)");
+                throw new TrustException("Configuration : aucune box visée (« all », des box ou des groupes)");
             }
             if (all && (!boxes.isEmpty() || !groups.isEmpty())) {
-                throw new DirectoryException("Configuration : « all » et une liste de box ou de groupes à la fois");
+                throw new TrustException("Configuration : « all » et une liste de box ou de groupes à la fois");
             }
             if (Set.copyOf(boxes).size() != boxes.size()) {
-                throw new DirectoryException("Configuration : box en double dans la liste");
+                throw new TrustException("Configuration : box en double dans la liste");
             }
         }
 
@@ -324,7 +324,7 @@ public record CentralConfiguration(String type, String suite, String organizatio
      * @param published documents déjà publiés (vérifiés)
      * @param boxes     box de l'annuaire, avec leurs groupes
      * @param now       instant de la vérification (statut des box)
-     * @throws DirectoryException si le document est refusé, avec la raison
+     * @throws TrustException si le document est refusé, avec la raison
      */
     public void checkPublication(Collection<CentralConfiguration> published,
                                  Collection<BoxEntry> boxes, Instant now) {
@@ -340,19 +340,19 @@ public record CentralConfiguration(String type, String suite, String organizatio
     /**
      * Vérifie un document publié : signature du responsable épinglé, organisation, forme, date d'émission.
      *
-     * @throws DirectoryException si le document est refusé, avec la raison
+     * @throws TrustException si le document est refusé, avec la raison
      */
     public static CentralConfiguration verify(SignedDocument document, String organization,
                                               HybridPublicKey organizationKey, Clock clock) {
         if (!document.isSignedBy(organizationKey)) {
-            throw new DirectoryException("Configuration non signée par le responsable de l'organisation");
+            throw new TrustException("Configuration non signée par le responsable de l'organisation");
         }
         CentralConfiguration configuration = fromJson(document.payload());
         if (!organization.equals(configuration.organization())) {
-            throw new DirectoryException("Configuration d'une autre organisation : " + configuration.organization());
+            throw new TrustException("Configuration d'une autre organisation : " + configuration.organization());
         }
         if (configuration.issuedAt().isAfter(clock.instant().plus(CLOCK_SKEW))) {
-            throw new DirectoryException("Configuration émise dans le futur (" + configuration.issuedAt() + ")");
+            throw new TrustException("Configuration émise dans le futur (" + configuration.issuedAt() + ")");
         }
         return configuration;
     }

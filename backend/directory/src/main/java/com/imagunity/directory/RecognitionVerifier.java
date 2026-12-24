@@ -23,20 +23,20 @@ public final class RecognitionVerifier {
     /**
      * Vérifie une reconnaissance et retient son numéro.
      *
-     * @throws DirectoryException si elle est mal signée, d'une autre organisation, illisible, ou un retour en arrière
+     * @throws TrustException si elle est mal signée, d'une autre organisation, illisible, ou un retour en arrière
      */
     public Recognition verify(SignedDocument document) {
         if (!document.isSignedBy(organizationKey)) {
-            throw new DirectoryException("Reconnaissance non signée par le responsable de l'organisation");
+            throw new TrustException("Reconnaissance non signée par le responsable de l'organisation");
         }
         Recognition recognition = Json.read(document.payload(), Recognition.class, "Reconnaissance");
         Suite.require(recognition.suite());
         if (!organization.equals(recognition.organization())) {
-            throw new DirectoryException("Reconnaissance d'une autre organisation : " + recognition.organization());
+            throw new TrustException("Reconnaissance d'une autre organisation : " + recognition.organization());
         }
         String partner = recognition.partner().fingerprint();
         if (partner.equals(organizationKey.fingerprint())) {
-            throw new DirectoryException("Une organisation ne se reconnaît pas elle-même");
+            throw new TrustException("Une organisation ne se reconnaît pas elle-même");
         }
         String name = "« " + recognition.partner().organization() + " »";
         serials.accept(key(partner), recognition.serial(), document.payload(), "la reconnaissance de " + name + " :",

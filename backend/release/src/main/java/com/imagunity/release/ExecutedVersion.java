@@ -1,7 +1,7 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.Json;
+import com.imagunity.directory.TrustException;
 import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -55,7 +55,7 @@ final class ExecutedVersion {
             try {
                 found.add(Json.read(Files.readString(file, StandardCharsets.UTF_8), ReleaseStore.Installed.class,
                         "contenu"));
-            } catch (IOException | DirectoryException e) {
+            } catch (IOException | TrustException e) {
                 unreadable.add(name);
                 cause = e.getMessage();
             }

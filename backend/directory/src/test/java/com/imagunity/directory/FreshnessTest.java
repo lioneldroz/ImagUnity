@@ -171,7 +171,7 @@ class FreshnessTest {
         directory.synchronizeFreshness(() -> Optional.of(proofA(Map.of(), Map.of())));
         assertThat(directory.exchangeRefusal(self, other)).isEmpty();
         assertThat(directory.synchronizeFreshness(() -> {
-            throw new DirectoryException("injoignable");
+            throw new TrustException("injoignable");
         }).error()).isEqualTo("injoignable");
         assertThat(directory.synchronizeFreshness(() -> Optional.of(proofB(Map.of()))).error())
                 .contains("autre organisation");

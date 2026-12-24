@@ -1,10 +1,10 @@
 package com.imagunity.directory.admin;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directory.admin.LocalInterface.Refusal;
 import com.imagunity.directory.admin.PublishedDirectory.Published;
 import java.io.IOException;
@@ -74,7 +74,7 @@ final class PartnerTab {
         }
         try {
             return OrganizationPublicKey.parse(text);
-        } catch (DirectoryException | IllegalArgumentException e) {
+        } catch (TrustException | IllegalArgumentException e) {
             throw new Refusal(422, "Clé publique du partenaire illisible : " + e.getMessage());
         }
     }

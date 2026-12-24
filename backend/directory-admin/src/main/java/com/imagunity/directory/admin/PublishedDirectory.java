@@ -2,7 +2,6 @@ package com.imagunity.directory.admin;
 
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.Json;
@@ -10,6 +9,7 @@ import com.imagunity.directory.Recognition;
 import com.imagunity.directory.RecognitionVerifier;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.time.Clock;
@@ -33,7 +33,7 @@ final class PublishedDirectory {
     }
 
     /** Lecture refusée par l'annuaire, avec le statut HTTP de sa réponse. */
-    static final class ReadRefused extends DirectoryException {
+    static final class ReadRefused extends TrustException {
         final int status;
 
         ReadRefused(String what, int status) {
@@ -108,7 +108,7 @@ final class PublishedDirectory {
             try {
                 SignedDocument document = SignedDocument.fromJson(item.toString());
                 list.add(new Published<>(verifier.apply(document), document));
-            } catch (DirectoryException | IllegalArgumentException e) {
+            } catch (TrustException | IllegalArgumentException e) {
                 rejected.accept(e.getMessage());
             }
         }

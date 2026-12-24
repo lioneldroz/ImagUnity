@@ -1,9 +1,9 @@
 package com.imagunity.directoryserver.events;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.TestRequest;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.common.Deposits;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.entries.PublishedBoxes;
@@ -57,7 +57,7 @@ class TestRequestController {
         try {
             document = SignedDocument.fromJson(body);
             test = TestRequest.verify(document, key.organization(), key.key(), clock.instant());
-        } catch (DirectoryException | IllegalArgumentException e) {
+        } catch (TrustException | IllegalArgumentException e) {
             throw new InvalidDocumentException("Demande d'essai refusée : " + e.getMessage());
         }
         if (boxes.active(test.boxId()).isEmpty()) {

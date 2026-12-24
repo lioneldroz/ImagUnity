@@ -185,7 +185,7 @@ class FederationTest {
                 A.publicKey().encoded().mlDsa65()), A_KEYS);
         assertThatThrownBy(() -> verifier.verify(self)).hasMessageContaining("elle-même");
         SignedDocument future = SignedDocument.sign(first.payload().replace("\"IU1\"", "\"IU2\""), A_KEYS);
-        assertThatThrownBy(() -> verifier.verify(future)).isInstanceOf(DirectoryException.class);
+        assertThatThrownBy(() -> verifier.verify(future)).isInstanceOf(TrustException.class);
         // Champ inconnu (version ultérieure) : ignoré, la signature couvrant les octets exacts.
         SignedDocument extended = SignedDocument.sign(first.payload().replaceFirst("\\{", "{\"futur\":1,"), A_KEYS);
         assertThat(new RecognitionVerifier(A.id(), A.publicKey(), SerialMemory.inMemory()).verify(extended).serial())
@@ -344,10 +344,10 @@ class FederationTest {
                 clock.now, DAYS_90)));
         String fpB = B.publicKey().fingerprint();
         assertThat(directory.synchronizeRecognitions(() -> {
-            throw new DirectoryException("injoignable");
+            throw new TrustException("injoignable");
         }).error()).isEqualTo("injoignable");
         assertThat(directory.synchronizePartner(fpB, () -> {
-            throw new DirectoryException("partenaire injoignable");
+            throw new TrustException("partenaire injoignable");
         }).error()).isEqualTo("partenaire injoignable");
         assertThat(directory.recognitions()).hasSize(1);
         assertThat(directory.partnerSync("inconnu")).isNull();

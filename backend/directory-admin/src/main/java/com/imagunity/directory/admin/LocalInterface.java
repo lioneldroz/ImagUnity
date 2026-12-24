@@ -1,7 +1,7 @@
 package com.imagunity.directory.admin;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.Json;
+import com.imagunity.directory.TrustException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -264,7 +264,7 @@ final class LocalInterface implements AutoCloseable {
             } catch (PublishedDirectory.ReadRefused e) {
                 send(exchange, 502, "application/json", error(e.getMessage()));
                 return;
-            } catch (DirectoryException | IllegalArgumentException e) {
+            } catch (TrustException | IllegalArgumentException e) {
                 send(exchange, 422, "application/json", error(e.getMessage()));
                 return;
             } catch (IOException e) {

@@ -4,9 +4,9 @@ import com.imagunity.configuration.ConfigurationCompiler;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationReport;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.common.ConflictException;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.common.Outcome;
@@ -82,7 +82,7 @@ public class ConfigurationService {
         CentralConfiguration configuration;
         try {
             configuration = CentralConfiguration.verify(document, organization, organizationKey, clock);
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             throw new InvalidDocumentException(e.getMessage());
         }
         check(configuration);
@@ -108,7 +108,7 @@ public class ConfigurationService {
         ConfigurationReport report;
         try {
             report = ConfigurationReport.verify(document, this::signingKey);
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             throw new InvalidDocumentException(e.getMessage());
         }
         if (report.reportedAt().isAfter(clock.instant().plus(Duration.ofMinutes(10)))) {
@@ -150,7 +150,7 @@ public class ConfigurationService {
         }
         try {
             configuration.checkPublication(published(), boxes.all(), clock.instant());
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             throw new InvalidDocumentException(e.getMessage());
         }
     }
@@ -165,7 +165,7 @@ public class ConfigurationService {
         return store.all().stream().flatMap(document -> {
             try {
                 return Stream.of(CentralConfiguration.verify(document, organization, organizationKey, later));
-            } catch (DirectoryException e) {
+            } catch (TrustException e) {
                 if (discarded.add(document)) {
                     LOG.warn("Document de configuration publié écarté : {}", e.getMessage());
                 }

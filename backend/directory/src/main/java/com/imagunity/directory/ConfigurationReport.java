@@ -101,12 +101,12 @@ public record ConfigurationReport(String type, UUID boxId, long applied,
         ConfigurationReport report = Json.read(document.payload(), ConfigurationReport.class,
                 "Compte rendu de configuration");
         if (!TYPE.equals(report.type())) {
-            throw new DirectoryException("Document de type « " + report.type() + " », compte rendu attendu");
+            throw new TrustException("Document de type « " + report.type() + " », compte rendu attendu");
         }
-        HybridPublicKey key = boxKey.apply(report.boxId()).orElseThrow(() -> new DirectoryException(
+        HybridPublicKey key = boxKey.apply(report.boxId()).orElseThrow(() -> new TrustException(
                 "Box inconnue de l'annuaire : " + report.boxId()));
         if (!document.isSignedBy(key)) {
-            throw new DirectoryException("Compte rendu non signé par la box " + report.boxId());
+            throw new TrustException("Compte rendu non signé par la box " + report.boxId());
         }
         return report;
     }

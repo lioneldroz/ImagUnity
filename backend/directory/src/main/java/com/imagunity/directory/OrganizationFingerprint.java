@@ -31,7 +31,7 @@ public final class OrganizationFingerprint {
         try {
             out.println(describe(Path.of(args[0])));
             return 0;
-        } catch (DirectoryException | IllegalArgumentException | IOException e) {
+        } catch (TrustException | IllegalArgumentException | IOException e) {
             err.println("Erreur : " + e);
             return 1;
         }

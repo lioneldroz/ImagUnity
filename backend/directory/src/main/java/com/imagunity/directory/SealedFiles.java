@@ -113,7 +113,7 @@ public final class SealedFiles {
             }
             done = true;
         } catch (GeneralSecurityException e) {
-            throw new DirectoryException("Chiffrement impossible : " + e.getMessage(), e);
+            throw new TrustException("Chiffrement impossible : " + e.getMessage(), e);
         } finally {
             if (!done) {
                 Files.deleteIfExists(sealed);
@@ -125,7 +125,7 @@ public final class SealedFiles {
      * Déchiffre {@code sealed} dans un nouveau fichier {@code plain}, avec les clés de cette box.
      *
      * @param name nom attendu du fichier chiffré
-     * @throws DirectoryException si le fichier n'est pas destiné à cette box, porte un autre nom, est altéré ou tronqué
+     * @throws TrustException si le fichier n'est pas destiné à cette box, porte un autre nom, est altéré ou tronqué
      */
     public static void open(Path sealed, Path plain, HybridKemKeyPair keys, String name) throws IOException {
         long size = Files.size(sealed);
@@ -136,32 +136,32 @@ public final class SealedFiles {
              DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(sealed)))) {
             byte[] magic = in.readNBytes(MAGIC.length);
             if (!Arrays.equals(magic, MAGIC)) {
-                throw new DirectoryException("Fichier non chiffré par ImagUnity");
+                throw new TrustException("Fichier non chiffré par ImagUnity");
             }
             int version = in.readUnsignedByte();
             if (version != VERSION) {
-                throw new DirectoryException("Version de chiffrement non prise en charge : " + version);
+                throw new TrustException("Version de chiffrement non prise en charge : " + version);
             }
             int headerLength = in.readInt();
             if (headerLength <= 0 || headerLength > MAX_HEADER) {
-                throw new DirectoryException("En-tête de fichier chiffré invalide");
+                throw new TrustException("En-tête de fichier chiffré invalide");
             }
             byte[] headerBytes = in.readNBytes(headerLength);
             if (headerBytes.length != headerLength) {
-                throw new DirectoryException("Fichier chiffré tronqué");
+                throw new TrustException("Fichier chiffré tronqué");
             }
             Header header = Json.read(new String(headerBytes, StandardCharsets.UTF_8), Header.class,
                     "En-tête de fichier chiffré");
             Suite.require(header.suite());
             if (!keys.publicKey().fingerprint().equals(header.recipient())) {
-                throw new DirectoryException("Fichier chiffré pour une autre box");
+                throw new TrustException("Fichier chiffré pour une autre box");
             }
             if (!name.equals(header.name())) {
-                throw new DirectoryException("Fichier chiffré sous un autre nom (" + header.name() + ")");
+                throw new TrustException("Fichier chiffré sous un autre nom (" + header.name() + ")");
             }
             int chunkSize = header.chunkSize();
             if (chunkSize < MIN_CHUNK || chunkSize > MAX_CHUNK) {
-                throw new DirectoryException("Taille de bloc invalide : " + chunkSize);
+                throw new TrustException("Taille de bloc invalide : " + chunkSize);
             }
             byte[] headerDigest = Digests.sha256(prefix(headerBytes));
             SecretKey key = HybridKem.decapsulate(keys, header.x25519(), header.mlKem768())
@@ -171,7 +171,7 @@ public final class SealedFiles {
             long chunks = Math.max(1, (payload + full - 1) / full);
             long last = payload - (chunks - 1) * full;
             if (last < TAG_BYTES) {
-                throw new DirectoryException("Fichier chiffré tronqué");
+                throw new TrustException("Fichier chiffré tronqué");
             }
             try (OutputStream out = new BufferedOutputStream(created)) {
                 for (long i = 0; i < chunks; i++) {
@@ -183,11 +183,11 @@ public final class SealedFiles {
                 done = true;
             }
         } catch (AEADBadTagException e) {
-            throw new DirectoryException("Fichier chiffré altéré, ou clé de chiffrement différente", e);
+            throw new TrustException("Fichier chiffré altéré, ou clé de chiffrement différente", e);
         } catch (EOFException e) {
-            throw new DirectoryException("Fichier chiffré tronqué", e);
+            throw new TrustException("Fichier chiffré tronqué", e);
         } catch (GeneralSecurityException e) {
-            throw new DirectoryException("Déchiffrement impossible : " + e.getMessage(), e);
+            throw new TrustException("Déchiffrement impossible : " + e.getMessage(), e);
         } finally {
             if (!done) {
                 Files.deleteIfExists(plain);

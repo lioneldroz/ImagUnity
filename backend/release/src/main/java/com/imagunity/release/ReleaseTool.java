@@ -1,6 +1,6 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.DirectoryException;
+import com.imagunity.directory.TrustException;
 import java.io.Console;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -71,7 +71,7 @@ public final class ReleaseTool {
             return 0;
         } catch (Options.UsageException e) {
             return usage(e.getMessage());
-        } catch (ReleaseException | DirectoryException | IllegalArgumentException | IOException e) {
+        } catch (ReleaseException | TrustException | IllegalArgumentException | IOException e) {
             err.println("Erreur : " + e.getMessage());
             return 1;
         }

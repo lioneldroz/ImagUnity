@@ -1,7 +1,7 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -131,7 +131,7 @@ public final class ReleaseStore {
                 Files.deleteIfExists(download);
             }
             log.accept("Version " + manifest.label() + " téléchargée : installée");
-        } catch (IOException | ReleaseException | DirectoryException | IllegalArgumentException e) {
+        } catch (IOException | ReleaseException | TrustException | IllegalArgumentException e) {
             log.accept("Mise à jour par le serveur impossible : " + e.getMessage());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

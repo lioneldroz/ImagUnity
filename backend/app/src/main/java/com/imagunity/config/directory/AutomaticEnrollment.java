@@ -2,10 +2,10 @@ package com.imagunity.config.directory;
 
 import com.imagunity.api.directory.EnrollmentProgress;
 import com.imagunity.directory.DirectoryClient;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentCode;
 import com.imagunity.directory.EnrollmentSubmission;
 import com.imagunity.directory.LocalDirectory;
+import com.imagunity.directory.TrustException;
 import com.imagunity.orchestration.BoxIdentity;
 import com.imagunity.transport.TransportException;
 import com.imagunity.transport.TransportPort;
@@ -77,7 +77,7 @@ final class AutomaticEnrollment {
                 return failed("demande écartée par l'annuaire : box déjà enrôlée, ou demande refusée par le "
                         + "responsable");
             }
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             return failed(e.getMessage());
         }
         progress.submitted(clock.instant());

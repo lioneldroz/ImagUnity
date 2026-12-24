@@ -69,7 +69,7 @@ public final class HybridKem {
     /**
      * Retrouve les secrets d'un échange avec les clés de cette box.
      *
-     * @throws DirectoryException si une encapsulation est illisible ou invalide
+     * @throws TrustException si une encapsulation est illisible ou invalide
      */
     public static Secrets decapsulate(HybridKemKeyPair keys, String x25519, String mlKem768)
             throws GeneralSecurityException {
@@ -83,12 +83,12 @@ public final class HybridKem {
         try {
             bytes = Base64.getDecoder().decode(encapsulation == null ? "" : encapsulation);
         } catch (IllegalArgumentException e) {
-            throw new DirectoryException("Encapsulation " + algorithm + " invalide (base64 illisible)", e);
+            throw new TrustException("Encapsulation " + algorithm + " invalide (base64 illisible)", e);
         }
         try {
             return KEM.getInstance(algorithm).newDecapsulator(pair.getPrivate()).decapsulate(bytes);
         } catch (DecapsulateException e) {
-            throw new DirectoryException("Encapsulation " + algorithm + " invalide", e);
+            throw new TrustException("Encapsulation " + algorithm + " invalide", e);
         }
     }
 }

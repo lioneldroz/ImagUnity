@@ -37,11 +37,11 @@ class CentralHistoryTest {
     @Test
     void aDurationOrATimeOutOfBoundsIsRefused() {
         for (Integer days : new Integer[] {null, 0, 29, 7301}) {
-            assertThatThrownBy(() -> draft(history(days, null))).isInstanceOf(DirectoryException.class)
+            assertThatThrownBy(() -> draft(history(days, null))).isInstanceOf(TrustException.class)
                     .hasMessageContaining("de 30 à 7300 jours");
         }
         for (String time : new String[] {"", "3:00", "24:00", "12:60", "03:00:00"}) {
-            assertThatThrownBy(() -> draft(history(365, time))).isInstanceOf(DirectoryException.class)
+            assertThatThrownBy(() -> draft(history(365, time))).isInstanceOf(TrustException.class)
                     .hasMessageContaining("heure de purge invalide");
         }
     }

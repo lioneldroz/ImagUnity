@@ -1,11 +1,11 @@
 package com.imagunity.protocol;
 
 import com.imagunity.directory.Digests;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridKem;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKemPublicKey;
 import com.imagunity.directory.Suite;
+import com.imagunity.directory.TrustException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -123,7 +123,7 @@ public final class MessageEnvelope {
                 throw new ProtocolException("Longueur de message invalide");
             }
             return Arrays.copyOfRange(padded, 4, 4 + length);
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             throw new ProtocolException(e.getMessage(), e);
         } catch (AEADBadTagException e) {
             throw new ProtocolException("Message altéré, ou clé de chiffrement différente", e);

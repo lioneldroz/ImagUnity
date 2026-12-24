@@ -18,7 +18,7 @@ public final class Suite {
     /** Refuse une autre suite que {@code IU1}. */
     static void require(String suite) {
         if (!ID.equals(suite)) {
-            throw new DirectoryException("Suite cryptographique non prise en charge : " + suite);
+            throw new TrustException("Suite cryptographique non prise en charge : " + suite);
         }
     }
 }

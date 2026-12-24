@@ -52,9 +52,9 @@ class KeyFilesTest {
                 content.replaceFirst("\"ed25519Private\":\"[^\"]+\"", "\"ed25519Private\":\"AAAA\""));
         Path otherSuite = Files.writeString(dir.resolve("autre.json"), content.replace("\"IU1\"", "\"IU2\""));
 
-        assertThatThrownBy(() -> KeyFiles.readPrivate(broken)).isInstanceOf(DirectoryException.class)
+        assertThatThrownBy(() -> KeyFiles.readPrivate(broken)).isInstanceOf(TrustException.class)
                 .hasMessageContaining("privée Ed25519");
-        assertThatThrownBy(() -> KeyFiles.readPrivate(otherSuite)).isInstanceOf(DirectoryException.class);
+        assertThatThrownBy(() -> KeyFiles.readPrivate(otherSuite)).isInstanceOf(TrustException.class);
     }
 
     private static final char[] PHRASE = "une phrase de passe solide".toCharArray();
@@ -69,10 +69,10 @@ class KeyFilesTest {
         assertThat(KeyFiles.isProtected(file)).isTrue();
         assertThat(Files.readString(file)).doesNotContain("Private\":\"M").contains("PBKDF2-HMAC-SHA256");
         assertThat(KeyFiles.readPrivate(file, PHRASE).publicKey().fingerprint()).isEqualTo(keys.publicKey().fingerprint());
-        assertThatThrownBy(() -> KeyFiles.readPrivate(file)).isInstanceOf(DirectoryException.class)
+        assertThatThrownBy(() -> KeyFiles.readPrivate(file)).isInstanceOf(TrustException.class)
                 .hasMessageContaining("phrase de passe manquante");
         assertThatThrownBy(() -> KeyFiles.readPrivate(file, "une autre phrase de passe".toCharArray()))
-                .isInstanceOf(DirectoryException.class).hasMessageContaining("incorrecte");
+                .isInstanceOf(TrustException.class).hasMessageContaining("incorrecte");
         assertThatThrownBy(() -> KeyFiles.writePrivate(dir.resolve("courte.json"), keys, "court".toCharArray()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(KeyFiles.readPrivate(KeyFilesTestSupport.clearKey(dir), PHRASE)).as("clé en clair : phrase ignorée")

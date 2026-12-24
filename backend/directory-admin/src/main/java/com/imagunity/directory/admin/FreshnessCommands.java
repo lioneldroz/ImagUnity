@@ -2,7 +2,6 @@ package com.imagunity.directory.admin;
 
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.DirectoryClient;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.Freshness;
 import com.imagunity.directory.FreshnessDelegation;
@@ -11,6 +10,7 @@ import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directory.admin.PublishedDirectory.Published;
 import java.io.IOException;
 import java.net.URI;
@@ -76,7 +76,7 @@ final class FreshnessCommands extends AdminCommand {
             BoxEntry e;
             try {
                 e = verifier.verify(document).entry();
-            } catch (DirectoryException ex) {
+            } catch (TrustException ex) {
                 continue;
             }
             Long announced = proof.entries().get(e.boxId());

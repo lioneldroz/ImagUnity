@@ -3,11 +3,11 @@ package com.imagunity.configuration;
 import com.imagunity.configuration.KnownDocuments.Verified;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.DirectoryClient;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.imagunity.domain.storage.DurableFiles;
 import com.imagunity.domain.transfer.HistoryPolicy;
 import com.imagunity.rules.DicomRouting;
@@ -293,7 +293,7 @@ public final class CentralRules implements CentralConfigurationStatus {
     public void synchronizeWith(DirectoryClient client, HybridKeyPair boxKeys, Runnable beforeReport) {
         try {
             synchronize(client.fetchConfigurations());
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             failed(e.getMessage());
             LOG.debug("Configuration centrale non lue : {}", e.getMessage());
             return;
@@ -307,7 +307,7 @@ public final class CentralRules implements CentralConfigurationStatus {
             try {
                 client.report(report);
                 reports.received();
-            } catch (DirectoryException e) {
+            } catch (TrustException e) {
                 LOG.debug("Compte rendu de configuration non remis : {}", e.getMessage());
             }
         });

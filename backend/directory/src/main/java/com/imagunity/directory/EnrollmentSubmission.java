@@ -17,11 +17,11 @@ public record EnrollmentSubmission(SignedDocument request, String code, String p
     public EnrollmentSubmission {
         Objects.requireNonNull(request, "request");
         if ((code == null) != (proof == null)) {
-            throw new DirectoryException("Demande transmise : code et preuve vont ensemble");
+            throw new TrustException("Demande transmise : code et preuve vont ensemble");
         }
         if (code != null && (!EnrollmentCode.ID.matcher(code).matches()
                 || !EnrollmentCode.PROOF.matcher(proof).matches())) {
-            throw new DirectoryException("Demande transmise : code ou preuve mal formés");
+            throw new TrustException("Demande transmise : code ou preuve mal formés");
         }
     }
 
@@ -47,7 +47,7 @@ public record EnrollmentSubmission(SignedDocument request, String code, String p
     /**
      * Lit une demande transmise ; ne vérifie pas la demande elle-même ({@link EnrollmentRequest#verify}).
      *
-     * @throws DirectoryException si elle est illisible
+     * @throws TrustException si elle est illisible
      */
     public static EnrollmentSubmission fromJson(String json) {
         return Json.read(json, EnrollmentSubmission.class, "Demande transmise");

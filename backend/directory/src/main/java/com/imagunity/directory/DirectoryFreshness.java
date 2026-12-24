@@ -88,7 +88,7 @@ final class DirectoryFreshness {
                     accept(new Freshness(delegation, proof), false);
                     refusal = null;
                     break;
-                } catch (DirectoryException e) {
+                } catch (TrustException e) {
                     refusal = e.getMessage();
                 }
             }
@@ -103,7 +103,7 @@ final class DirectoryFreshness {
         try {
             return proof.isSignedBy(Json.read(delegation.payload(), FreshnessDelegation.class,
                     "Délégation de fraîcheur").publicKey());
-        } catch (DirectoryException | IllegalArgumentException e) {
+        } catch (TrustException | IllegalArgumentException e) {
             return false; // délégation illisible : écartée
         }
     }
@@ -121,7 +121,7 @@ final class DirectoryFreshness {
         FreshnessDelegation d;
         try {
             d = f.delegationContent();
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             return Optional.empty();
         }
         if (key != null && f.delegation().isSignedBy(key)) {
@@ -134,17 +134,17 @@ final class DirectoryFreshness {
     }
 
     private void accept(Freshness f, boolean save) {
-        Owner owner = owner(f).orElseThrow(() -> new DirectoryException(
+        Owner owner = owner(f).orElseThrow(() -> new TrustException(
                 "Preuve de fraîcheur d'une organisation inconnue"));
         String fingerprint = owner.fingerprint();
         FreshnessProof proof = f.verify(owner.organization(), owner.key(), clock.instant());
         FreshnessProof previous = proofs.get(fingerprint);
         if (previous != null && proof.issuedAt().isBefore(previous.issuedAt())) {
-            throw new DirectoryException("Preuve de fraîcheur plus ancienne que la précédente : refusée");
+            throw new TrustException("Preuve de fraîcheur plus ancienne que la précédente : refusée");
         }
         Freshness retained = latest.get(fingerprint);
         if (retained != null && f.replacedBy(retained)) {
-            throw new DirectoryException("Preuve de fraîcheur signée par une clé déléguée depuis remplacée : refusée");
+            throw new TrustException("Preuve de fraîcheur signée par une clé déléguée depuis remplacée : refusée");
         }
         latest.put(fingerprint, f);
         proofs.put(fingerprint, proof);
@@ -171,12 +171,12 @@ final class DirectoryFreshness {
                 status = new SyncStatus(now, 0, 0, "Annuaire sans preuve de fraîcheur");
             } else {
                 if (owner(f.get()).filter(signer -> signer.fingerprint().equals(owner)).isEmpty()) {
-                    throw new DirectoryException("Preuve de fraîcheur d'une autre organisation");
+                    throw new TrustException("Preuve de fraîcheur d'une autre organisation");
                 }
                 accept(f.get(), true);
                 status = new SyncStatus(now, 1, 0, null);
             }
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             LOG.log(Level.WARNING, "Preuve de fraîcheur écartée : {0}", e.getMessage());
             status = new SyncStatus(now, 0, 1, e.getMessage());
         }

@@ -1,11 +1,11 @@
 package com.imagunity.directoryserver.federation;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.Freshness;
 import com.imagunity.directory.FreshnessDelegation;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import java.time.Clock;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -58,7 +58,7 @@ public class PartnerRelay {
                 f.verify(p.organization(), p.publicKey(), clock.instant());
                 FreshnessDelegation d = f.delegationContent();
                 return d.coversAt(clock.instant()) ? Optional.of(d.publicKey()) : Optional.empty();
-            } catch (DirectoryException e) {
+            } catch (TrustException e) {
                 return Optional.empty();
             }
         });

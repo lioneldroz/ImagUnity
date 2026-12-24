@@ -47,11 +47,11 @@ class HybridKeysTest {
 
         assertThat(back.fingerprint()).isEqualTo(key.fingerprint()).hasSize(64);
         assertThat(back.shortCode()).isEqualTo(key.shortCode());
-        assertThatThrownBy(() -> HybridPublicKey.decode(null)).isInstanceOf(DirectoryException.class);
+        assertThatThrownBy(() -> HybridPublicKey.decode(null)).isInstanceOf(TrustException.class);
         assertThatThrownBy(() -> HybridPublicKey.decode(new HybridPublicKey.Encoded(key.encoded().ed25519(), null)))
-                .isInstanceOf(DirectoryException.class);
+                .isInstanceOf(TrustException.class);
         assertThatThrownBy(() -> HybridPublicKey.decode(new HybridPublicKey.Encoded("AAAA", key.encoded().mlDsa65())))
-                .isInstanceOf(DirectoryException.class).hasMessageContaining("Ed25519");
+                .isInstanceOf(TrustException.class).hasMessageContaining("Ed25519");
         assertThatThrownBy(() -> new HybridPublicKey(null, key.mlDsa65())).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> new HybridKeyPair(KEYS.ed25519(), null)).isInstanceOf(NullPointerException.class);
     }

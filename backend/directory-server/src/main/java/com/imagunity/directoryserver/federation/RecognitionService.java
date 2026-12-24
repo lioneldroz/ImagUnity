@@ -1,12 +1,12 @@
 package com.imagunity.directoryserver.federation;
 
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.RecognitionVerifier;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.common.ConflictException;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.common.Outcome;
@@ -53,7 +53,7 @@ public class RecognitionService {
         Recognition recognition;
         try {
             recognition = verify(document);
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             throw new InvalidDocumentException(e.getMessage());
         }
         String partner = recognition.partner().fingerprint();
@@ -97,7 +97,7 @@ public class RecognitionService {
     private Stream<Recognition> verified(SignedDocument document) {
         try {
             return Stream.of(verify(document));
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             if (discarded.add(document)) {
                 LOG.warn("Reconnaissance publiée écartée : {}", e.getMessage());
             }

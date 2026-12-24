@@ -1,11 +1,11 @@
 package com.imagunity.directoryserver.entries;
 
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
@@ -45,7 +45,7 @@ public class PublishedBoxes {
             // Sans mémoire des numéros : la base donne toujours l'entrée au numéro le plus haut.
             return Optional.of(new EntryVerifier(organization, organizationKey, SerialMemory.inMemory(), clock)
                     .verify(document).entry());
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             return Optional.empty();
         }
     }

@@ -1,11 +1,11 @@
 package com.imagunity.directory.admin;
 
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EnrollmentSubmission;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.Suite;
+import com.imagunity.directory.TrustException;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -52,7 +52,7 @@ record PendingRequest(UUID boxId, EnrollmentSubmission submission, EnrollmentReq
     interface PublishedEntries {
         /**
          * @throws IOException si l'annuaire ne répond pas
-         * @throws DirectoryException  si l'entrée publiée n'est pas signée par cette organisation ou est altérée
+         * @throws TrustException  si l'entrée publiée n'est pas signée par cette organisation ou est altérée
          */
         Optional<BoxEntry> of(UUID boxId) throws IOException;
     }
@@ -80,7 +80,7 @@ record PendingRequest(UUID boxId, EnrollmentSubmission submission, EnrollmentReq
         try {
             submission = EnrollmentSubmission.fromJson(item.path("submission").toString());
             request = EnrollmentRequest.verify(submission.request());
-        } catch (DirectoryException | IllegalArgumentException e) {
+        } catch (TrustException | IllegalArgumentException e) {
             return listed == null ? Optional.empty()
                     : Optional.of(new PendingRequest(listed, null, null, Status.ILLISIBLE, null, e.getMessage()));
         }
@@ -131,7 +131,7 @@ record PendingRequest(UUID boxId, EnrollmentSubmission submission, EnrollmentReq
         Optional<BoxEntry> current;
         try {
             current = published.of(request.boxId());
-        } catch (DirectoryException | IllegalArgumentException e) {
+        } catch (TrustException | IllegalArgumentException e) {
             return Optional.of(new PendingRequest(request.boxId(), submission, request, Status.IDENTIFIANT_PRIS, code,
                     "entrée publiée de cette box pas vérifiable (signée par un autre responsable, ou altérée) : "
                             + "refuser"));

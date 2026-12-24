@@ -2,11 +2,11 @@ package com.imagunity.directory.admin;
 
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.ConfigurationReport;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -117,7 +117,7 @@ final class DirectoryCalls {
     /**
      * Entrée publiée de cette box, vérifiée avec la clé de l'organisation ; vide si elle n'en a pas.
      *
-     * @throws DirectoryException si l'entrée n'est pas signée par cette organisation, ou si l'annuaire refuse la lecture
+     * @throws TrustException si l'entrée n'est pas signée par cette organisation, ou si l'annuaire refuse la lecture
      */
     Optional<BoxEntry> publishedEntry(UUID boxId, String organization, HybridPublicKey organizationKey)
             throws IOException {
@@ -126,13 +126,13 @@ final class DirectoryCalls {
             return Optional.empty();
         }
         if (current.statusCode() != 200) {
-            throw new DirectoryException("Lecture de l'entrée de la box " + boxId + " refusée (HTTP "
+            throw new TrustException("Lecture de l'entrée de la box " + boxId + " refusée (HTTP "
                     + current.statusCode() + ")");
         }
         BoxEntry entry = new EntryVerifier(organization, organizationKey, SerialMemory.inMemory(),
                 Clock.systemUTC()).verify(SignedDocument.fromJson(current.body())).entry();
         if (!entry.boxId().equals(boxId)) {
-            throw new DirectoryException("Entrée d'une autre box servie pour " + boxId);
+            throw new TrustException("Entrée d'une autre box servie pour " + boxId);
         }
         return Optional.of(entry);
     }

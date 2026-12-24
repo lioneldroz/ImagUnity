@@ -79,7 +79,7 @@ class SealedFilesTest {
         Path sealed = seal(plain(100));
 
         assertThatThrownBy(() -> open(sealed, HybridKemKeyPair.generate(), NAME))
-                .isInstanceOf(DirectoryException.class).hasMessageContaining("autre box");
+                .isInstanceOf(TrustException.class).hasMessageContaining("autre box");
         assertThatThrownBy(() -> open(sealed, BOX_B, "autre-1-of-1.tar.zst.iu1"))
                 .hasMessageContaining("autre nom");
         try (var files = Files.list(dir)) {
@@ -137,7 +137,7 @@ class SealedFilesTest {
 
     private void assertAltered(byte[] content, String message) throws IOException {
         Path file = Files.write(dir.resolve("altere-" + System.nanoTime()), content);
-        assertThatThrownBy(() -> open(file, BOX_B, NAME)).isInstanceOf(DirectoryException.class)
+        assertThatThrownBy(() -> open(file, BOX_B, NAME)).isInstanceOf(TrustException.class)
                 .hasMessageContaining(message);
     }
 

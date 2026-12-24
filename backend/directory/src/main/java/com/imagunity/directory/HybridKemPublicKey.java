@@ -25,7 +25,7 @@ public record HybridKemPublicKey(PublicKey x25519, PublicKey mlKem768) {
     /** Relit une clé publiée. */
     public static HybridKemPublicKey decode(Encoded encoded) {
         if (encoded == null || encoded.x25519() == null || encoded.mlKem768() == null) {
-            throw new DirectoryException("Clé de chiffrement incomplète");
+            throw new TrustException("Clé de chiffrement incomplète");
         }
         return new HybridKemPublicKey(KeyEncoding.publicKey(Suite.X25519, encoded.x25519(), "Clé de chiffrement"),
                 KeyEncoding.publicKey(Suite.ML_KEM_768, encoded.mlKem768(), "Clé de chiffrement"));

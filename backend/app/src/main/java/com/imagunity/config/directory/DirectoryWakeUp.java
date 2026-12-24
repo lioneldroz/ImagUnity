@@ -1,7 +1,7 @@
 package com.imagunity.config.directory;
 
 import com.imagunity.directory.DirectoryClient;
-import com.imagunity.directory.DirectoryException;
+import com.imagunity.directory.TrustException;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -72,7 +72,7 @@ final class DirectoryWakeUp implements Runnable {
                 return NO_STREAM;
             }
             return FIRST_RETRY; // fin normale (flux fermé par l'annuaire) : rouvert tout de suite ou presque
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             LOG.debug("Flux d'événements de l'annuaire : {} ; nouvel essai dans {} s", e.getMessage(),
                     retry.toSeconds());
             Duration next = retry.multipliedBy(2);

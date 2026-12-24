@@ -16,7 +16,7 @@ class DirectoryClientTest {
     void aResponseThatStallsHalfwayIsAbandoned() throws Exception {
         try (MuteServer server = new MuteServer("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"org")) {
             DirectoryClient client = new DirectoryClient(server.url(), SECOND);
-            assertThatThrownBy(client::fetch).isInstanceOf(DirectoryException.class)
+            assertThatThrownBy(client::fetch).isInstanceOf(TrustException.class)
                     .hasMessageContaining("injoignable").hasMessageContaining("interrompue");
         }
     }
@@ -26,7 +26,7 @@ class DirectoryClientTest {
         try (MuteServer server = new MuteServer("HTTP/1.1 200 OK\r\nContent-Length: " + (DirectoryClient.MAX_RESPONSE
                 + 1L) + "\r\n\r\n" + "x".repeat(DirectoryClient.MAX_RESPONSE + 1))) {
             DirectoryClient client = new DirectoryClient(server.url(), SECOND);
-            assertThatThrownBy(client::fetch).isInstanceOf(DirectoryException.class)
+            assertThatThrownBy(client::fetch).isInstanceOf(TrustException.class)
                     .hasMessageContaining("trop longue");
         }
     }
@@ -35,7 +35,7 @@ class DirectoryClientTest {
     void anEventStreamThatNeverAnswersIsAbandoned() throws Exception {
         try (MuteServer server = new MuteServer("")) {
             DirectoryClient client = new DirectoryClient(server.url(), SECOND).eventsIdle(SECOND);
-            assertThatThrownBy(() -> client.listen((event, data) -> { })).isInstanceOf(DirectoryException.class)
+            assertThatThrownBy(() -> client.listen((event, data) -> { })).isInstanceOf(TrustException.class)
                     .hasMessageContaining("sans réponse");
         }
     }

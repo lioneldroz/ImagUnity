@@ -124,7 +124,7 @@ class LocalDirectoryTest {
         directory.synchronize(() -> List.of(enrolled(a)));
 
         LocalDirectory.SyncStatus status = directory.synchronize(() -> {
-            throw new DirectoryException("Annuaire injoignable : refus de connexion");
+            throw new TrustException("Annuaire injoignable : refus de connexion");
         });
 
         assertThat(status.error()).contains("injoignable");
@@ -168,11 +168,11 @@ class LocalDirectoryTest {
             body[0] = "{\"organization\":\"chu-exemple\",\"entries\":[null," + entry.toJson() + "]}";
             assertThat(client.fetch()).containsExactly(entry);
             status[0] = 503;
-            assertThatThrownBy(client::fetch).isInstanceOf(DirectoryException.class).hasMessageContaining("503");
+            assertThatThrownBy(client::fetch).isInstanceOf(TrustException.class).hasMessageContaining("503");
         } finally {
             server.stop(0);
         }
-        assertThatThrownBy(client::fetch).isInstanceOf(DirectoryException.class).hasMessageContaining("injoignable")
+        assertThatThrownBy(client::fetch).isInstanceOf(TrustException.class).hasMessageContaining("injoignable")
                 .message().doesNotContain("null");
         assertThat(DirectoryClient.reason(new java.net.ConnectException())).isEqualTo(
                 "connexion impossible (ConnectException)");

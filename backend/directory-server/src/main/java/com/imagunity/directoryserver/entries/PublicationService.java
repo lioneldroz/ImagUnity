@@ -1,11 +1,11 @@
 package com.imagunity.directoryserver.entries;
 
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.common.ConflictException;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.common.Outcome;
@@ -56,7 +56,7 @@ public class PublicationService {
             // Sans mémoire des numéros : ils sont contrôlés contre la base.
             entry = new EntryVerifier(organization, organizationKey, SerialMemory.inMemory(), clock).verify(document)
                     .entry();
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             throw new InvalidDocumentException(e.getMessage());
         }
         if (entry.displayName().length() > MAX_DISPLAY_NAME) {

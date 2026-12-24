@@ -49,13 +49,13 @@ class ConfigurationPublicationTest {
                 "chu", null, Map.of("Modality", "CT"), null, List.of("box-b"))));
 
         assertThatThrownBy(() -> publish(CentralConfiguration.draft(ORG.id(), ALL, 1, NOW, null, null, null, routing)))
-                .isInstanceOf(DirectoryException.class).hasMessageContaining("« routing » retiré");
+                .isInstanceOf(TrustException.class).hasMessageContaining("« routing » retiré");
     }
 
     @Test
     void aDicomBlockWithoutTheAetOfTheBoxIsRefused() {
         assertThatThrownBy(() -> publish(document(1, ALL, new CentralConfiguration.Dicom(null, null, null, null),
-                null))).isInstanceOf(DirectoryException.class).hasMessageContaining("sans AET de la box");
+                null))).isInstanceOf(TrustException.class).hasMessageContaining("sans AET de la box");
     }
 
     @Test

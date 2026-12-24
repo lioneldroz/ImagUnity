@@ -128,7 +128,7 @@ public final class LocalDirectory {
                 if (federated()) {
                     try {
                         partners.recognize(document, false);
-                    } catch (DirectoryException e) {
+                    } catch (TrustException e) {
                         LOG.log(Level.WARNING, "Reconnaissance en cache écartée : {0}", e.getMessage());
                     }
                 }
@@ -137,7 +137,7 @@ public final class LocalDirectory {
             try {
                 BoxEntry entry = verifier.verify(document).entry();
                 entries.put(entry.boxId(), entry);
-            } catch (DirectoryException e) {
+            } catch (TrustException e) {
                 others.add(document);
             }
         }
@@ -150,7 +150,7 @@ public final class LocalDirectory {
             }
             try {
                 partners.accept(signer.get(), document, false);
-            } catch (DirectoryException e) {
+            } catch (TrustException e) {
                 LOG.log(Level.WARNING, "Entrée de partenaire en cache écartée : {0}", e.getMessage());
             }
         }
@@ -179,7 +179,7 @@ public final class LocalDirectory {
         List<SignedDocument> documents;
         try {
             documents = fetch.get();
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             LOG.log(Level.WARNING, "{0} impossible : {1}", reading, e.getMessage());
             return new SyncStatus(now, 0, 0, e.getMessage());
         }
@@ -189,7 +189,7 @@ public final class LocalDirectory {
             try {
                 accept.accept(d);
                 accepted++;
-            } catch (DirectoryException e) {
+            } catch (TrustException e) {
                 rejected++;
                 LOG.log(Level.WARNING, "{0} écartée : {1}", document, e.getMessage());
             }

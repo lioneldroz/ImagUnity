@@ -140,7 +140,7 @@ public final class DirectoryClient {
     /**
      * Entrées publiées, non vérifiées : à faire passer par {@link LocalDirectory#synchronize}.
      *
-     * @throws DirectoryException si l'annuaire est injoignable ou répond mal
+     * @throws TrustException si l'annuaire est injoignable ou répond mal
      */
     public List<SignedDocument> fetch() {
         String path = "/directory/v1/entries";
@@ -184,10 +184,10 @@ public final class DirectoryClient {
         return withoutNulls(body.entries());
     }
 
-    /** @throws DirectoryException si la réponse n'est pas 200, avec cette précision en fin de message */
+    /** @throws TrustException si la réponse n'est pas 200, avec cette précision en fin de message */
     private static void requireOk(Reply response, String detail) {
         if (response.statusCode() != 200) {
-            throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode() + detail);
+            throw new TrustException("Annuaire : réponse HTTP " + response.statusCode() + detail);
         }
     }
 
@@ -195,7 +195,7 @@ public final class DirectoryClient {
      * Documents de configuration centralisée publiés, non vérifiés : la box les vérifie avec la clé épinglée du
      * responsable.
      *
-     * @throws DirectoryException si l'annuaire est injoignable ou répond mal
+     * @throws TrustException si l'annuaire est injoignable ou répond mal
      */
     public List<SignedDocument> fetchConfigurations() {
         Reply response = get("/directory/v1/configurations", "Lecture des configurations");
@@ -209,7 +209,7 @@ public final class DirectoryClient {
      * Dernière demande d'essai déposée pour cette box, non vérifiée ; vide s'il n'y en a pas, ou si l'annuaire est
      * antérieur aux demandes d'essai (404).
      *
-     * @throws DirectoryException si l'annuaire est injoignable ou répond mal
+     * @throws TrustException si l'annuaire est injoignable ou répond mal
      */
     public Optional<SignedDocument> fetchTestRequest(UUID boxId) {
         Reply response = get("/directory/v1/test-requests/" + boxId, "Lecture de la demande d'essai");
@@ -236,7 +236,7 @@ public final class DirectoryClient {
      * vérifie ce qu'elle y trouve. Bloque jusqu'à la fin du flux.
      *
      * @return faux si l'annuaire n'a pas de flux d'événements (antérieur : 404), vrai si le flux s'est terminé
-     * @throws DirectoryException si l'annuaire est injoignable, refuse le flux ou le coupe en erreur
+     * @throws TrustException si l'annuaire est injoignable, refuse le flux ou le coupe en erreur
      */
     public boolean listen(BiConsumer<String, String> onEvent) {
         String path = "/directory/v1/events";
@@ -253,7 +253,7 @@ public final class DirectoryClient {
                     return false;
                 }
                 if (response.statusCode() != 200) {
-                    throw new DirectoryException("Annuaire : réponse HTTP " + response.statusCode()
+                    throw new TrustException("Annuaire : réponse HTTP " + response.statusCode()
                             + " au flux d'événements");
                 }
                 EventStream.read(in, eventsIdle, onEvent);
@@ -261,15 +261,15 @@ public final class DirectoryClient {
             }
         } catch (TimeoutException e) {
             opening.cancel(true);
-            throw new DirectoryException("Flux d'événements sans réponse après " + limit.toSeconds() + " s", e);
+            throw new TrustException("Flux d'événements sans réponse après " + limit.toSeconds() + " s", e);
         } catch (ExecutionException e) {
             throw failure(e.getCause());
         } catch (IOException e) {
-            throw new DirectoryException("Flux d'événements coupé : " + reason(e), e);
+            throw new TrustException("Flux d'événements coupé : " + reason(e), e);
         } catch (InterruptedException e) {
             opening.cancel(true);
             Thread.currentThread().interrupt();
-            throw new DirectoryException("Flux d'événements interrompu", e);
+            throw new TrustException("Flux d'événements interrompu", e);
         }
     }
 
@@ -278,7 +278,7 @@ public final class DirectoryClient {
      * {@link LocalDirectory#synchronizeRecognitions}. Un service d'annuaire antérieur à la fédération (404) n'en a
      * aucune.
      *
-     * @throws DirectoryException si l'annuaire est injoignable ou répond mal
+     * @throws TrustException si l'annuaire est injoignable ou répond mal
      */
     public List<SignedDocument> fetchRecognitions() {
         Reply response = get("/directory/v1/recognitions", "Lecture des reconnaissances");
@@ -295,7 +295,7 @@ public final class DirectoryClient {
      * {@link LocalDirectory#synchronizePartner}.
      *
      * @param partner empreinte de la clé du partenaire
-     * @throws DirectoryException si l'annuaire est injoignable ou répond mal
+     * @throws TrustException si l'annuaire est injoignable ou répond mal
      */
     public List<SignedDocument> fetchPartnerEntries(String partner) {
         if (!partner.matches("[0-9a-f]{64}")) {
@@ -313,7 +313,7 @@ public final class DirectoryClient {
      * Preuve de fraîcheur de l'annuaire, non vérifiée : à faire passer par {@link LocalDirectory#synchronizeFreshness}.
      * Vide si l'annuaire n'en publie pas (404).
      *
-     * @throws DirectoryException si l'annuaire est injoignable ou répond mal
+     * @throws TrustException si l'annuaire est injoignable ou répond mal
      */
     public Optional<Freshness> fetchFreshness() {
         return freshness("/directory/v1/freshness");
@@ -323,7 +323,7 @@ public final class DirectoryClient {
      * Preuve de fraîcheur d'un partenaire reconnu, relayée par l'annuaire de l'organisation ; vide si aucune.
      *
      * @param partner empreinte de la clé du partenaire
-     * @throws DirectoryException si l'annuaire est injoignable ou répond mal
+     * @throws TrustException si l'annuaire est injoignable ou répond mal
      */
     public Optional<Freshness> fetchPartnerFreshness(String partner) {
         if (!partner.matches("[0-9a-f]{64}")) {
@@ -344,14 +344,14 @@ public final class DirectoryClient {
     /**
      * Envoie le compte rendu de configuration de cette box (signé par elle).
      *
-     * @throws DirectoryException si l'annuaire est injoignable ou refuse le compte rendu
+     * @throws TrustException si l'annuaire est injoignable ou refuse le compte rendu
      */
     public void report(SignedDocument report) {
         Reply response = send(HttpRequest.newBuilder(reports).timeout(timeout)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(report.toJson())).build(), "Compte rendu");
         if (response.statusCode() != 200 && response.statusCode() != 201) {
-            throw new DirectoryException("Compte rendu refusé par l'annuaire (HTTP " + response.statusCode() + ") : "
+            throw new TrustException("Compte rendu refusé par l'annuaire (HTTP " + response.statusCode() + ") : "
                     + response.body());
         }
     }
@@ -360,7 +360,7 @@ public final class DirectoryClient {
      * Transmet la demande d'enrôlement de la box au service d'annuaire, où elle attend la signature du responsable.
      *
      * @return faux si l'annuaire répond que la box est déjà enrôlée
-     * @throws DirectoryException si l'annuaire est injoignable ou refuse la demande
+     * @throws TrustException si l'annuaire est injoignable ou refuse la demande
      */
     public boolean submitEnrollment(EnrollmentSubmission submission) {
         Reply response = send(HttpRequest.newBuilder(enrollments).timeout(timeout)
@@ -370,7 +370,7 @@ public final class DirectoryClient {
             return false;
         }
         if (response.statusCode() != 202) {
-            throw new DirectoryException("Demande d'enrôlement refusée par l'annuaire (HTTP " + response.statusCode()
+            throw new TrustException("Demande d'enrôlement refusée par l'annuaire (HTTP " + response.statusCode()
                     + ") : " + response.body());
         }
         return true;
@@ -407,14 +407,14 @@ public final class DirectoryClient {
             return reply.get(limit.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             exchange.thenAccept(DirectoryClient::abandon);
-            throw new DirectoryException("Annuaire injoignable : réponse interrompue, pas complète après "
+            throw new TrustException("Annuaire injoignable : réponse interrompue, pas complète après "
                     + limit.toSeconds() + " s", e);
         } catch (ExecutionException e) {
             throw failure(e.getCause());
         } catch (InterruptedException e) {
             exchange.thenAccept(DirectoryClient::abandon);
             Thread.currentThread().interrupt();
-            throw new DirectoryException(what + " interrompu(e)", e);
+            throw new TrustException(what + " interrompu(e)", e);
         }
     }
 
@@ -422,7 +422,7 @@ public final class DirectoryClient {
         try (InputStream in = response.body()) {
             byte[] body = in.readNBytes(MAX_RESPONSE + 1);
             if (body.length > MAX_RESPONSE) {
-                throw new DirectoryException(what + " : réponse de l'annuaire trop longue");
+                throw new TrustException(what + " : réponse de l'annuaire trop longue");
             }
             return new Reply(response.statusCode(), new String(body, StandardCharsets.UTF_8));
         } catch (IOException e) {
@@ -441,10 +441,10 @@ public final class DirectoryClient {
 
     private static RuntimeException failure(Throwable cause) {
         return switch (cause) {
-            case DirectoryException e -> e;
+            case TrustException e -> e;
             case UncheckedIOException e -> failure(e.getCause());
-            case IOException e -> new DirectoryException("Annuaire injoignable : " + reason(e), e);
-            default -> new DirectoryException("Annuaire injoignable : " + cause.getMessage(), cause);
+            case IOException e -> new TrustException("Annuaire injoignable : " + reason(e), e);
+            default -> new TrustException("Annuaire injoignable : " + cause.getMessage(), cause);
         };
     }
 

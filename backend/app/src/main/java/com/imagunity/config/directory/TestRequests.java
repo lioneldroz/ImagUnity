@@ -1,10 +1,10 @@
 package com.imagunity.config.directory;
 
 import com.imagunity.directory.DirectoryClient;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.TestRequest;
+import com.imagunity.directory.TrustException;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,7 +37,7 @@ final class TestRequests {
         Optional<SignedDocument> document;
         try {
             document = client.fetchTestRequest(self);
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             LOG.debug("Demande d'essai non lue : {}", e.getMessage());
             return Optional.empty();
         }
@@ -47,7 +47,7 @@ final class TestRequests {
         TestRequest request;
         try {
             request = TestRequest.verify(document.get(), organization, organizationKey, clock.instant());
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             LOG.debug("Demande d'essai écartée : {}", e.getMessage());
             return Optional.empty();
         }

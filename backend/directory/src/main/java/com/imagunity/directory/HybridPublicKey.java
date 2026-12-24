@@ -28,7 +28,7 @@ public record HybridPublicKey(PublicKey ed25519, PublicKey mlDsa65) {
     /** Relit une clé publiée. */
     public static HybridPublicKey decode(Encoded encoded) {
         if (encoded == null || encoded.ed25519() == null || encoded.mlDsa65() == null) {
-            throw new DirectoryException("Clé publique incomplète");
+            throw new TrustException("Clé publique incomplète");
         }
         return new HybridPublicKey(KeyEncoding.publicKey(Suite.ED25519, encoded.ed25519(), "Clé publique"),
                 KeyEncoding.publicKey(Suite.ML_DSA_65, encoded.mlDsa65(), "Clé publique"));

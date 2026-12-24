@@ -48,25 +48,25 @@ public record TestRequest(String type, String organization, UUID boxId, String i
      * Vérifie une demande : signature du responsable, type, organisation, et date (ni future, ni plus ancienne que
      * {@link #MAX_AGE}).
      *
-     * @throws DirectoryException si la demande n'est pas recevable
+     * @throws TrustException si la demande n'est pas recevable
      */
     public static TestRequest verify(SignedDocument document, String organization, HybridPublicKey organizationKey,
                                      Instant now) {
         if (!document.isSignedBy(organizationKey)) {
-            throw new DirectoryException("Demande d'essai non signée par le responsable de l'organisation");
+            throw new TrustException("Demande d'essai non signée par le responsable de l'organisation");
         }
         TestRequest request = Json.read(document.payload(), TestRequest.class, "Demande d'essai");
         if (!TYPE.equals(request.type())) {
-            throw new DirectoryException("Document de type « " + request.type() + " », demande d'essai attendue");
+            throw new TrustException("Document de type « " + request.type() + " », demande d'essai attendue");
         }
         if (!organization.equals(request.organization())) {
-            throw new DirectoryException("Demande d'essai d'une autre organisation : " + request.organization());
+            throw new TrustException("Demande d'essai d'une autre organisation : " + request.organization());
         }
         if (request.requestedAt().isAfter(now.plus(CLOCK_SKEW))) {
-            throw new DirectoryException("Demande d'essai datée du futur (" + request.requestedAt() + ")");
+            throw new TrustException("Demande d'essai datée du futur (" + request.requestedAt() + ")");
         }
         if (request.requestedAt().isBefore(now.minus(MAX_AGE))) {
-            throw new DirectoryException("Demande d'essai trop ancienne (" + request.requestedAt() + ")");
+            throw new TrustException("Demande d'essai trop ancienne (" + request.requestedAt() + ")");
         }
         return request;
     }

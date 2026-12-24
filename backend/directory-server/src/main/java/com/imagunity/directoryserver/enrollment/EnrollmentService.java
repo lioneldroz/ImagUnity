@@ -1,9 +1,9 @@
 package com.imagunity.directoryserver.enrollment;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EnrollmentSubmission;
 import com.imagunity.directory.HybridPublicKey;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.common.ConflictException;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.entries.PublicationService;
@@ -79,7 +79,7 @@ public class EnrollmentService {
         try {
             submission = EnrollmentSubmission.fromJson(body);
             request = EnrollmentRequest.verify(submission.request());
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             throw new InvalidDocumentException(e.getMessage());
         }
         if (request.displayName().isBlank() || request.displayName().length() > PublicationService.MAX_DISPLAY_NAME) {

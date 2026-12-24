@@ -1,9 +1,9 @@
 package com.imagunity.configuration;
 
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashSet;
@@ -48,7 +48,7 @@ final class KnownDocuments {
     /**
      * Vérifie un document avec la clé épinglée du responsable.
      *
-     * @throws DirectoryException s'il est refusé, avec la raison
+     * @throws TrustException s'il est refusé, avec la raison
      */
     Verified verify(SignedDocument document) {
         return new Verified(document, CentralConfiguration.verify(document, organization, organizationKey, clock));
@@ -63,7 +63,7 @@ final class KnownDocuments {
     private Optional<Verified> verifiedOrDiscarded(SignedDocument document) {
         try {
             return Optional.of(verify(document));
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             if (discarded.add(document)) {
                 LOG.warn("Document de configuration écarté : {}", e.getMessage());
             }

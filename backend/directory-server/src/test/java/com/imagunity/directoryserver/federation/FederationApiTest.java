@@ -3,7 +3,6 @@ package com.imagunity.directoryserver.federation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
@@ -11,6 +10,7 @@ import com.imagunity.directory.Organization;
 import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -192,7 +192,7 @@ class FederationApiTest {
         PartnerReader service = new PartnerReader(store, recognitions, uri -> {
             calls[0]++;
             if (uri.getHost().equals("panne.example")) {
-                throw new DirectoryException("injoignable");
+                throw new TrustException("injoignable");
             }
             return List.of(entryOfB(nord, 1));
         }, Clock.systemUTC());

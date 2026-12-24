@@ -79,13 +79,13 @@ public record EnrollmentRequest(String suite, UUID boxId, String displayName, Hy
     /**
      * Lit une demande et vérifie qu'elle est signée par les clés qu'elle contient (preuve de possession).
      *
-     * @throws DirectoryException si la demande est illisible ou mal signée
+     * @throws TrustException si la demande est illisible ou mal signée
      */
     public static EnrollmentRequest verify(SignedDocument document) {
         EnrollmentRequest request = Json.read(document.payload(), EnrollmentRequest.class, "Demande d'enrôlement");
         Suite.require(request.suite());
         if (!document.isSignedBy(HybridPublicKey.decode(request.signingKeys()))) {
-            throw new DirectoryException("Demande d'enrôlement non signée par les clés qu'elle présente");
+            throw new TrustException("Demande d'enrôlement non signée par les clés qu'elle présente");
         }
         if (request.encryptionKeys() != null) {
             HybridKemPublicKey.decode(request.encryptionKeys()); // clés lisibles

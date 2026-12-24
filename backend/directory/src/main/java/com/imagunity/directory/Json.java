@@ -22,11 +22,11 @@ public final class Json {
         try {
             T value = MAPPER.readValue(text, type);
             if (value == null) {
-                throw new DirectoryException(what + " vide");
+                throw new TrustException(what + " vide");
             }
             return value;
         } catch (JacksonException e) {
-            throw new DirectoryException(what + " illisible : " + e.getOriginalMessage(), e);
+            throw new TrustException(what + " illisible : " + e.getOriginalMessage(), e);
         }
     }
 }

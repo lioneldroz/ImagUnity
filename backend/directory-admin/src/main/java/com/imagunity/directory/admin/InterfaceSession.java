@@ -1,13 +1,13 @@
 package com.imagunity.directory.admin;
 
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directory.admin.LocalInterface.Refusal;
 import com.imagunity.directory.admin.PublishedDirectory.Published;
 import java.io.IOException;
@@ -50,7 +50,7 @@ final class InterfaceSession {
         this.environmentPassphrase = environmentPassphrase;
         Path publicFile = LocalInterface.publicFile(keys);
         if (Files.exists(keys) != Files.exists(publicFile)) {
-            throw new DirectoryException("Clé de l'organisation incomplète : " + (Files.exists(keys)
+            throw new TrustException("Clé de l'organisation incomplète : " + (Files.exists(keys)
                     ? publicFile : keys) + " manquant (restaurer la sauvegarde des deux fichiers)");
         }
         this.publicKey = Files.exists(publicFile) ? OrganizationPublicKey.read(publicFile) : null;
@@ -163,7 +163,7 @@ final class InterfaceSession {
             }
             try {
                 pair = KeyFiles.readPrivate(keys, passphrase);
-            } catch (DirectoryException e) {
+            } catch (TrustException e) {
                 throw new Refusal(403, e.getMessage());
             } finally {
                 Arrays.fill(passphrase, '\0');

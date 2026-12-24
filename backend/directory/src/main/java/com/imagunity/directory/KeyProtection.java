@@ -65,20 +65,20 @@ public final class KeyProtection {
 
     static byte[] open(Sealed sealed, char[] passphrase, String binding) {
         if (!KDF.equals(sealed.kdf()) || !CIPHER.equals(sealed.cipher()) || sealed.iterations() < 100_000) {
-            throw new DirectoryException("Protection de clé non prise en charge : " + sealed.kdf() + ", "
+            throw new TrustException("Protection de clé non prise en charge : " + sealed.kdf() + ", "
                     + sealed.cipher() + ", " + sealed.iterations() + " itérations");
         }
         if (passphrase == null || passphrase.length == 0) {
-            throw new DirectoryException("Clé protégée par une phrase de passe : phrase de passe manquante");
+            throw new TrustException("Clé protégée par une phrase de passe : phrase de passe manquante");
         }
         try {
             Base64.Decoder d = Base64.getDecoder();
             return cipher(Cipher.DECRYPT_MODE, passphrase, d.decode(sealed.salt()), sealed.iterations(),
                     d.decode(sealed.nonce()), binding).doFinal(d.decode(sealed.ciphertext()));
         } catch (AEADBadTagException e) {
-            throw new DirectoryException("Phrase de passe incorrecte, ou fichier de clé altéré", e);
+            throw new TrustException("Phrase de passe incorrecte, ou fichier de clé altéré", e);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new DirectoryException("Fichier de clé protégé illisible", e);
+            throw new TrustException("Fichier de clé protégé illisible", e);
         }
     }
 

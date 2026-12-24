@@ -6,12 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.ConfigurationReport;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Json;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -96,7 +96,7 @@ class DirectoryCallsTest {
         try {
             assertThat(calls(honest).nextSerial(box, ORGANIZATION.id(), ORGANIZATION.publicKey())).isEqualTo(8);
             assertThatThrownBy(() -> calls(forging).nextSerial(box, ORGANIZATION.id(), ORGANIZATION.publicKey()))
-                    .isInstanceOf(DirectoryException.class);
+                    .isInstanceOf(TrustException.class);
         } finally {
             honest.stop(0);
             forging.stop(0);

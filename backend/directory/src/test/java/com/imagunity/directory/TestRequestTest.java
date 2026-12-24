@@ -45,7 +45,7 @@ class TestRequestTest {
                 .hasMessageContaining("demande d'essai attendue");
         SignedDocument badId = SignedDocument.sign(signed.payload().replace(request.id(), "x"), keys);
         assertThatThrownBy(() -> TestRequest.verify(badId, "chu-exemple", keys.publicKey(), NOW))
-                .isInstanceOf(DirectoryException.class);
+                .isInstanceOf(TrustException.class);
         assertThat(ConfigurationReport.of(box, 0, null, 0, null, NOW).withAnswered("y".repeat(80)).answered())
                 .hasSize(64);
     }
@@ -95,7 +95,7 @@ class TestRequestTest {
             List<String> seen = new ArrayList<>();
             long start = System.nanoTime();
             assertThatThrownBy(() -> client.listen((e, d) -> seen.add(e + "=" + d)))
-                    .isInstanceOf(DirectoryException.class).hasMessageContaining("coupé");
+                    .isInstanceOf(TrustException.class).hasMessageContaining("coupé");
             assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(4));
             assertThat(seen).containsExactly("essai=" + box);
             assertThat(headers.getFirst()).isEqualTo(box.toString());
@@ -110,7 +110,7 @@ class TestRequestTest {
             server.stop(0);
         }
         assertThatThrownBy(() -> new DirectoryClient(URI.create("http://127.0.0.1:9"), Duration.ofSeconds(1))
-                .listen((e, d) -> { })).isInstanceOf(DirectoryException.class);
+                .listen((e, d) -> { })).isInstanceOf(TrustException.class);
     }
 
     @Test

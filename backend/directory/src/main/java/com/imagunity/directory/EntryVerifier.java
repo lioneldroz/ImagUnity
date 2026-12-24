@@ -6,7 +6,7 @@ import java.util.Objects;
 /**
  * Vérifie les entrées de l'annuaire côté box, avec la clé du responsable épinglée à l'installation.
  *
- * <p>Erreurs de sécurité ({@link DirectoryException}) : signature invalide, autre suite ou autre organisation,
+ * <p>Erreurs de sécurité ({@link TrustException}) : signature invalide, autre suite ou autre organisation,
  * retour en arrière. Sinon, l'entrée est retenue avec son {@link BoxEntry.Status état} : seule une entrée
  * {@code ACTIVE} permet d'échanger avec la box.
  */
@@ -27,16 +27,16 @@ public final class EntryVerifier {
     /**
      * Vérifie une entrée et retient son numéro.
      *
-     * @throws DirectoryException en cas d'erreur de sécurité ou d'entrée illisible
+     * @throws TrustException en cas d'erreur de sécurité ou d'entrée illisible
      */
     public Verified verify(SignedDocument document) {
         if (!document.isSignedBy(organizationKey)) {
-            throw new DirectoryException("Entrée non signée par le responsable de l'organisation");
+            throw new TrustException("Entrée non signée par le responsable de l'organisation");
         }
         BoxEntry entry = Json.read(document.payload(), BoxEntry.class, "Entrée de box");
         Suite.require(entry.suite());
         if (!organization.equals(entry.organization())) {
-            throw new DirectoryException("Entrée d'une autre organisation : " + entry.organization());
+            throw new TrustException("Entrée d'une autre organisation : " + entry.organization());
         }
         serials.accept(entry.boxId(), entry.serial(), document.payload(), "la box " + entry.boxId() + " : entrée",
                 "Entrée n° " + entry.serial() + " de la box " + entry.boxId()

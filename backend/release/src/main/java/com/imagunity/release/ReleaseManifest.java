@@ -1,10 +1,10 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Json;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.Suite;
+import com.imagunity.directory.TrustException;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -73,7 +73,7 @@ public record ReleaseManifest(String suite, String product, String version, long
         ReleaseManifest manifest;
         try {
             manifest = Json.read(document.payload(), ReleaseManifest.class, "Manifeste de version");
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             throw new ReleaseException(e.getMessage(), e);
         }
         if (!Suite.ID.equals(manifest.suite())) {

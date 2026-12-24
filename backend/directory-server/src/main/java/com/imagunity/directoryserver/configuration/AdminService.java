@@ -1,7 +1,7 @@
 package com.imagunity.directoryserver.configuration;
 
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.DirectoryException;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.entries.PublishedBoxes;
 import com.imagunity.rules.PriorityRule;
@@ -91,7 +91,7 @@ public class AdminService {
             draft = CentralConfiguration.draft(organization, request.target(), configurations.nextSequence(),
                     clock.instant(), blankToNull(request.author()), blankToNull(request.comment()), request.priority(),
                     request.routing(), request.dicom(), request.history());
-        } catch (DirectoryException | NullPointerException e) {
+        } catch (TrustException | NullPointerException e) {
             throw new InvalidDocumentException(e.getMessage() == null ? "Brouillon incomplet" : e.getMessage());
         }
         return new Prepared(draft, configurations.checkBeforePublication(draft).priority());

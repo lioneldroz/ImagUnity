@@ -59,7 +59,7 @@ class CentralConfigurationTest {
         SignedDocument entry = organization.enroll(EnrollmentRequest.create(HybridKeyPair.generate(), BOX, "B",
                 Map.of(), NOW), NOW, Duration.ofDays(1), 1);
         assertThatThrownBy(() -> CentralConfiguration.verify(entry, "chu-exemple", ORG.publicKey(), CLOCK))
-                .isInstanceOf(DirectoryException.class);
+                .isInstanceOf(TrustException.class);
     }
 
     @Test
@@ -155,7 +155,7 @@ class CentralConfigurationTest {
         assertThatThrownBy(() -> new CentralConfiguration.Target(true, List.of(), List.of("urgences")))
                 .hasMessageContaining("à la fois");
         assertThatThrownBy(() -> CentralConfiguration.Target.groups(List.of("Pas Valide")))
-                .isInstanceOf(DirectoryException.class).hasMessageContaining("groupe");
+                .isInstanceOf(TrustException.class).hasMessageContaining("groupe");
         CentralConfiguration grouped2 = CentralConfiguration.draft("chu-exemple", target, 4, NOW, null, null,
                 priority(), null);
         assertThat(CentralConfiguration.fromJson(grouped2.toJson()).target().groups()).containsExactly("imagerie-nord");

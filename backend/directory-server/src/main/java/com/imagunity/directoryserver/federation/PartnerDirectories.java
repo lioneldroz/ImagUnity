@@ -1,10 +1,10 @@
 package com.imagunity.directoryserver.federation;
 
 import com.imagunity.directory.DirectoryClient;
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.Freshness;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.SignedRead;
+import com.imagunity.directory.TrustException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
@@ -18,14 +18,14 @@ public interface PartnerDirectories {
     /**
      * Entrées publiées par cet annuaire, non vérifiées.
      *
-     * @throws DirectoryException s'il est injoignable ou répond mal
+     * @throws TrustException s'il est injoignable ou répond mal
      */
     List<SignedDocument> entries(URI directory);
 
     /**
      * Preuve de fraîcheur de cet annuaire, non vérifiée ; vide s'il n'en publie pas.
      *
-     * @throws DirectoryException s'il est injoignable ou répond mal
+     * @throws TrustException s'il est injoignable ou répond mal
      */
     default Optional<Freshness> freshness(URI directory) {
         return Optional.empty();

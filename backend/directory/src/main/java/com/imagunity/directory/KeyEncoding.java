@@ -23,28 +23,28 @@ final class KeyEncoding {
      * Relit une clé publique.
      *
      * @param what nature de la clé, dans le message d'erreur
-     * @throws DirectoryException si elle est illisible
+     * @throws TrustException si elle est illisible
      */
     static PublicKey publicKey(String algorithm, String text, String what) {
         try {
             return KeyFactory.getInstance(algorithm)
                     .generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(text)));
         } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new DirectoryException(what + " " + algorithm + " illisible", e);
+            throw new TrustException(what + " " + algorithm + " illisible", e);
         }
     }
 
     /**
      * Relit une clé privée.
      *
-     * @throws DirectoryException si elle est illisible
+     * @throws TrustException si elle est illisible
      */
     static PrivateKey privateKey(String algorithm, String text) {
         try {
             return KeyFactory.getInstance(algorithm)
                     .generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(text)));
         } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new DirectoryException("Clé privée " + algorithm + " illisible", e);
+            throw new TrustException("Clé privée " + algorithm + " illisible", e);
         }
     }
 }

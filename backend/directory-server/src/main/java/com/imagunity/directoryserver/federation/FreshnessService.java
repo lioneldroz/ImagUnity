@@ -1,12 +1,12 @@
 package com.imagunity.directoryserver.federation;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.Freshness;
 import com.imagunity.directory.FreshnessDelegation;
 import com.imagunity.directory.FreshnessProof;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.entries.EntryStore;
 import java.time.Clock;
 import java.time.Duration;
@@ -71,7 +71,7 @@ public class FreshnessService {
             try {
                 new Freshness(delegation, FreshnessProof.sign(key, organization, tried, Map.of(), Map.of()))
                         .verify(organization, organizationKey, now);
-            } catch (DirectoryException e) {
+            } catch (TrustException e) {
                 throw new IllegalStateException("Clé de fraîcheur inutilisable : " + e.getMessage(), e);
             }
             LOG.info("Preuves de fraîcheur signées par la clé déléguée n° {}, valable jusqu'au {}", d.serial(),

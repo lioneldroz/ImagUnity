@@ -50,12 +50,12 @@ class DocumentsTest {
         SignedDocument impostor = SignedDocument.sign(genuine.payload(), HybridKeyPair.generate());
         SignedDocument otherSuite = SignedDocument.sign(genuine.payload().replace("\"IU1\"", "\"IU2\""), BOX_KEYS);
 
-        assertThatThrownBy(() -> EnrollmentRequest.verify(tampered)).isInstanceOf(DirectoryException.class);
-        assertThatThrownBy(() -> EnrollmentRequest.verify(impostor)).isInstanceOf(DirectoryException.class)
+        assertThatThrownBy(() -> EnrollmentRequest.verify(tampered)).isInstanceOf(TrustException.class);
+        assertThatThrownBy(() -> EnrollmentRequest.verify(impostor)).isInstanceOf(TrustException.class)
                 .hasMessageContaining("non signée par les clés");
         assertThatThrownBy(() -> EnrollmentRequest.verify(otherSuite)).hasMessageContaining("IU2");
         assertThatThrownBy(() -> EnrollmentRequest.verify(SignedDocument.sign("{\"inconnu\":1}", BOX_KEYS)))
-                .isInstanceOf(DirectoryException.class).hasMessageContaining("illisible");
+                .isInstanceOf(TrustException.class).hasMessageContaining("illisible");
     }
 
     @Test
@@ -116,7 +116,7 @@ class DocumentsTest {
         assertThat(v.entry().revocationReason()).isEqualTo("Box volée");
         assertThat(v.entry().revokedAt()).isEqualTo(NOW.plusSeconds(3600));
         assertThat(verifier.verify(revoked).status()).as("même entrée revue").isEqualTo(BoxEntry.Status.REVOKED);
-        assertThatThrownBy(() -> verifier.verify(entry)).isInstanceOf(DirectoryException.class)
+        assertThatThrownBy(() -> verifier.verify(entry)).isInstanceOf(TrustException.class)
                 .hasMessageContaining("Retour en arrière");
         assertThatThrownBy(() -> organization.revoke(revoked, NOW, "encore")).hasMessageContaining("déjà révoquée");
         assertThatThrownBy(() -> new Organization("autre", HybridKeyPair.generate()).revoke(entry, NOW, "x"))
@@ -144,9 +144,9 @@ class DocumentsTest {
 
         assertThat(back).isEqualTo(entry);
         assertThat(back.isSignedBy(ORG_KEYS.publicKey())).isTrue();
-        assertThatThrownBy(() -> SignedDocument.fromJson("null")).isInstanceOf(DirectoryException.class);
+        assertThatThrownBy(() -> SignedDocument.fromJson("null")).isInstanceOf(TrustException.class);
         assertThatThrownBy(() -> SignedDocument.fromJson("{\"payload\":\"x\"}")).isInstanceOf(RuntimeException.class);
-        assertThatThrownBy(() -> SignedDocument.fromJson("pas du json")).isInstanceOf(DirectoryException.class);
+        assertThatThrownBy(() -> SignedDocument.fromJson("pas du json")).isInstanceOf(TrustException.class);
     }
 
     @Test
@@ -167,7 +167,7 @@ class DocumentsTest {
         memory.record(BOX, 2);
         assertThat(memory.highest(BOX)).hasValue(3);
         assertThat(memory.highest(UUID.randomUUID())).isEmpty();
-        assertThatThrownBy(() -> Suite.require(null)).isInstanceOf(DirectoryException.class);
-        assertThat(new DirectoryException("x", new RuntimeException()).getCause()).isNotNull();
+        assertThatThrownBy(() -> Suite.require(null)).isInstanceOf(TrustException.class);
+        assertThat(new TrustException("x", new RuntimeException()).getCause()).isNotNull();
     }
 }

@@ -1,7 +1,7 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.SignedDocument;
+import com.imagunity.directory.TrustException;
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -63,7 +63,7 @@ final class ManualDeposit {
             SignedDocument document;
             try {
                 document = SignedDocument.fromJson(Files.readString(manifestFile, StandardCharsets.UTF_8));
-            } catch (CharacterCodingException | DirectoryException e) {
+            } catch (CharacterCodingException | TrustException e) {
                 if (justChanged(manifestFile)) {
                     left(name, "manifeste encore illisible");
                     return;
@@ -93,7 +93,7 @@ final class ManualDeposit {
             Files.delete(manifestFile);
             Files.delete(artifact);
             log.accept("Version " + manifest.label() + " déposée : installée");
-        } catch (ReleaseException | DirectoryException | IOException | IllegalArgumentException e) {
+        } catch (ReleaseException | TrustException | IOException | IllegalArgumentException e) {
             log.accept("Version déposée refusée (" + name + ") : " + e.getMessage());
             setAside(manifestFile, artifact);
         }

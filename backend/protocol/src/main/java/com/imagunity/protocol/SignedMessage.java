@@ -1,12 +1,12 @@
 package com.imagunity.protocol;
 
-import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKemPublicKey;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.Suite;
+import com.imagunity.directory.TrustException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Objects;
@@ -90,7 +90,7 @@ public record SignedMessage(String suite, String messageId, Instant createdAt, S
         SignedDocument document;
         try {
             document = SignedDocument.fromJson(text);
-        } catch (DirectoryException e) {
+        } catch (TrustException e) {
             throw new ProtocolException("Message signé illisible", e);
         }
         SignedMessage message = Codec.fromJson(document.payload(), SignedMessage.class, "Message signé");
