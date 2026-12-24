@@ -103,7 +103,7 @@ Les vérifications de restitution par les technologies d'assistance restent à r
 
 - axe-core 4.14, limité aux règles rattachées au RGAA 4 et à WCAG 2.1 A et AA
 - html-validate 11 (validité du code, en-têtes de tableau)
-- Playwright 1.63, avec des mesures propres au projet : contrastes des contours de champs, messages de statut, affichage à 320 px, espacement du texte, parcours au clavier, focus, bulles d'aide
+- Playwright 1.66, avec des mesures propres au projet : contrastes des contours de champs, messages de statut, affichage à 320 px, espacement du texte, parcours au clavier, focus, bulles d'aide
 - relecture du code source, critère par critère
 
 Ces contrôles automatiques tournent à chaque modification du code, dans l'intégration continue du projet (job « Accessibilité (RGAA 4.1.2) »). Ils couvrent une partie seulement des critères ; ils préviennent les régressions et ne remplacent pas un audit.
