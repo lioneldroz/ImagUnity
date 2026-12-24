@@ -4,7 +4,7 @@
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /src
 COPY . .
-RUN sh ./mvnw -B -ntp -DskipTests -pl relay,directory-server -am package
+RUN sh .mvn/obtenir-maven.sh && sh ./mvnw -B -ntp -DskipTests -pl relay,directory-server -am package
 
 # Java d'exécution : celui d'Ubuntu 24.04, corrigé pour CVE-2026-114938 (« java4shell ») depuis 25.0.5.1, quand
 # l'image eclipse-temurin:25-jre ne l'est pas encore. La construction échoue si le Java installé est plus ancien.

@@ -46,7 +46,7 @@ jobs:
 
       - name: Construction et tests
         working-directory: backend
-        run: sh ./mvnw -B -ntp verify
+        run: sh .mvn/obtenir-maven.sh && sh ./mvnw -B -ntp verify
 
       - name: Box (à signer)
         env:

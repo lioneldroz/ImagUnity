@@ -226,7 +226,7 @@ jobs:
       - name: Scripts shell (shellcheck)
         run: >
           shellcheck deploy/box-systemd/*.sh deploy/box-systemd/bin/*.sh deploy/box-systemd/tests/*.sh
-          deploy/site-central/*.sh deploy/livraison/*.sh
+          deploy/site-central/*.sh deploy/livraison/*.sh backend/.mvn/*.sh
 
       - name: Site central (Compose et Caddy)
         working-directory: deploy/site-central

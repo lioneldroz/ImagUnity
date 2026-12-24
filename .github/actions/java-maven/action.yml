@@ -1,5 +1,5 @@
 name: Java et Maven
-description: Installe le JDK et rend le cache Maven, le même pour toutes les tâches
+description: Installe le JDK et le Maven du projet, et rend le cache Maven, le même pour toutes les tâches
 
 # Quand un pom.xml change, la clé change aussi : le cache le plus récent est rendu quand même (restore-keys), et Maven ne
 # télécharge que ce qui manque. Repartir d'un cache vide multipliait les refus de Maven Central (erreur 429).
@@ -41,3 +41,6 @@ runs:
         # ci.yml et cette action : changer les commandes renouvelle aussi la clé.
         key: maven-1-${{ runner.os }}-${{ hashFiles('**/pom.xml', '**/maven-wrapper.properties', '.github/workflows/ci.yml', '.github/actions/java-maven/*') }}
         restore-keys: maven-1-${{ runner.os }}-
+    - name: Maven du projet (réessayé si Maven Central le refuse)
+      shell: sh
+      run: sh backend/.mvn/obtenir-maven.sh
