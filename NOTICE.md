@@ -36,8 +36,8 @@ Le code source de ces composants est disponible auprès de leurs auteurs. ImagUn
 | io.micrometer:micrometer-observation | 1.18.1 | Apache-2.0 |  |
 | jakarta.annotation:jakarta.annotation-api | 3.0.0 | EPL-2.0 | EPL-2.0 OR GPL-2.0-with-classpath-exception |
 | jakarta.validation:jakarta.validation-api | 3.1.1 | Apache-2.0 |  |
-| npm:@tanstack/query-core | 5.107.1 | MIT |  |
-| npm:@tanstack/react-query | 5.107.1 | MIT |  |
+| npm:@tanstack/query-core | 5.108.8 | MIT |  |
+| npm:@tanstack/react-query | 5.108.8 | MIT |  |
 | npm:@types/react | 19.3.0 | MIT |  |
 | npm:csstype | 3.2.3 | MIT |  |
 | npm:react | 19.3.1 | MIT |  |
