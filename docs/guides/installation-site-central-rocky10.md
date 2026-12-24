@@ -256,7 +256,7 @@ Les box et le relais lisent aussi l'annuaire **par différence** : seulement ce 
 
 Le script ci-dessous sauvegarde les trois.
 
-Les morceaux du relais sont chiffrés et temporaires : ils ne se sauvegardent pas. La clé du responsable se sauvegarde **hors de cette machine**.
+Les morceaux du relais sont chiffrés et temporaires : ils ne se sauvegardent pas. Après une restauration, les box émettrices renvoient d'elles-mêmes, en 5 à 10 minutes, ceux que la base restaurée connaît encore ; les transferts dont elle ne connaît plus les morceaux passent en échec et se relancent depuis la console de la box émettrice. La clé du responsable se sauvegarde **hors de cette machine**.
 
 ```bash
 sh /opt/imagunity/deploy/site-central/sauvegarder.sh /srv/sauvegardes/imagunity   # garde 30 jours

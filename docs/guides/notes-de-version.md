@@ -28,6 +28,10 @@
   - Un paquet arrivé après l'échec de son transfert est supprimé au bout de 8 jours si l'émetteur n'a pas relancé ; il restait sur le disque.
   - Des paquets dont l'annonce n'arrive jamais sont supprimés 30 jours après le dernier reçu, avec un avertissement dans le journal. **À savoir** : ceux déjà présents depuis plus longtemps le sont dès le premier démarrage. Si l'annonce arrive ensuite, l'émetteur doit relancer l'envoi.
 
+- **Morceaux perdus par le relais : renvoyés d'eux-mêmes**. À déployer : la box seule (côté émetteur).
+  - Après une panne de disque du relais ou une restauration du site central, la box émettrice renvoie les morceaux que le relais n'a plus : elle vérifie 5 minutes après l'envoi, puis toutes les 5 minutes tant que l'examen n'est pas retiré. Avant, le destinataire attendait jusqu'à 72 heures, sauf relance depuis la console.
+  - Si la base du relais a été perdue ou restaurée à une date antérieure à l'envoi, le transfert passe en échec chez le destinataire : le relancer depuis la console de l'émetteur.
+
 - **Démarrage et arrêt de la box : anomalies corrigées**. À déployer : la box seule.
   - L'appairage automatique demande toutes les box désignées par les routes. Quand deux box ne répondaient pas, les suivantes n'étaient jamais demandées.
   - Une box nommée « Attente 3 » dans l'annuaire est appairée automatiquement ; son nom de contact, réservé, était refusé à chaque essai.
