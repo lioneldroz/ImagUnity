@@ -19,7 +19,7 @@
 - **Double signature, clé hors ligne.** L'éditeur signe chaque version avec la suite `IU1`, déjà utilisée pour l'annuaire : Ed25519 et ML-DSA-65 (résistant au calcul quantique), et les deux signatures doivent être valides. Sa clé privée reste sur un poste hors ligne, chiffrée par phrase de passe.
 - **Clé épinglée dans la box.** La box connaît la clé publique de l'éditeur. L'installateur confirme son empreinte courte hors bande et la recopie dans la configuration. Sans cette confirmation, la box ne démarre pas.
 - **Le lanceur ne se met pas à jour lui-même.** Le lanceur (`imagunity-release.jar`) fait partie de l'image. Il vérifie le logiciel de la box (`imagunity-box.jar`), qui seul est mis à jour par ce mécanisme. Le lanceur et l'image se mettent à jour par une nouvelle image.
-- **Anti-retour en arrière.** Chaque version porte un **numéro** strictement croissant. La box retient le numéro de la dernière version exécutée et refuse de démarrer sur une version de numéro inférieur.
+- **Anti-retour en arrière.** Chaque version porte un **numéro** strictement croissant. La box retient le numéro de la dernière version exécutée et refuse de démarrer sur une version de numéro inférieur. Ce numéro est gardé en deux exemplaires, `etat.json` et `etat.copie.json` : si l'un est illisible, l'autre suffit et le rétablit ; s'ils diffèrent, le plus haut l'emporte. Si aucun n'est lisible, la box ne démarre pas ([marche à suivre](../guides/installation-box-rocky10.md#11-exploitation-et-dépannage)).
 - Uniquement des primitives standard du JDK 25.
 
 ## 2. Manifeste de version
@@ -67,7 +67,7 @@ L'image démarre par `demarrer.sh`. Le lanceur choisit la version, puis le scrip
 `deploy/banc-essai/compose.mises-a-jour.yml` configure les deux box du Compose (clé dans `mises-a-jour/editeur.pub.json`, non versionnée).
 
 **Arrivée d'une nouvelle version**, au démarrage :
-- **Dépôt manuel**, pour une box sans accès sortant : copier `<artefact>` et `<artefact>.manifeste.json` dans `/data/mises-a-jour/depot/`, puis redémarrer la box. Une version valide est installée. Une pièce refusée est mise de côté dans `depot/refusees/`, avec la cause dans le journal. Un artefact absent ou plus court que la taille signée (copie en cours) est laissé en place, et repris à la lecture suivante.
+- **Dépôt manuel**, pour une box sans accès sortant : copier `<artefact>` et `<artefact>.manifeste.json` dans `/data/mises-a-jour/depot/`, puis redémarrer la box. Une version valide est installée. Une pièce refusée est mise de côté dans `depot/refusees/`, avec la cause dans le journal. Une copie en cours est laissée en place, et reprise à la lecture suivante : artefact absent ou plus court que la taille signée, ou bien manifeste illisible ou contenu différent, si le fichier a été modifié il y a moins de 10 minutes (certains outils donnent au fichier sa taille finale dès le début).
 - **Serveur de mises à jour** : la box lit `<url>/latest.json` (manifeste signé de la dernière version). Si elle est plus récente, elle télécharge `<url>/<artefact>`. N'importe quel serveur HTTP statique convient : il n'est pas de confiance, puisque tout est vérifié. Si le serveur est injoignable, muet pendant plus d'une minute ou plus long qu'une heure pour un fichier, la box démarre sur ce qu'elle a.
 
 Une version est installée d'un coup : copiée, revérifiée, puis son dossier `versions/<n°>/` est renommé.

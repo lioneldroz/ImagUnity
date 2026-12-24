@@ -308,7 +308,7 @@ Chaque nuit, `imagunity-box-maj.service`, sous le compte `imagunity-maj`, télé
 | Changer la fenêtre de maintenance | `systemctl edit imagunity-box-maj.timer`, puis écrire sous `[Timer]` une ligne `OnCalendar=` vide (efface la valeur par défaut), suivie de `OnCalendar=Sun *-*-* 04:00` |
 | Vérifier tout de suite | `systemctl start imagunity-box-maj.service && journalctl -u imagunity-box-maj -n 20` |
 | Changer de canal (pilote ou général) | `IMAGUNITY_UPDATE_URL` dans `box.env` ; pris en compte à la vérification suivante |
-| Box sans accès au serveur | Copier `<jar>` et `<jar>.manifeste.json` dans `/var/lib/imagunity-maj/depot/`, puis lancer la vérification immédiate. Une pièce refusée part dans `depot/refusees/` |
+| Box sans accès au serveur | Copier `<jar>` et `<jar>.manifeste.json` dans `/var/lib/imagunity-maj/depot/`, puis lancer la vérification immédiate. Une pièce refusée part dans `depot/refusees/` ; modifiée il y a moins de 10 minutes, elle peut être encore en cours de copie : elle reste dans le dépôt jusqu'à la vérification suivante |
 | Version installée | `curl -s $U http://192.168.1.78:8080/api/v1/box` |
 
 **Alertes.** En cas d'échec de la box, du choix de la version au démarrage ou d'une mise à jour, par exemple si la box ne répond plus après une mise à jour, systemd lance `/etc/imagunity/alerte <nom du service>` sous le compte `imagunity-maj`, s'il existe et est exécutable :
@@ -349,6 +349,7 @@ Une mise à jour de Java ne prend effet qu'au redémarrage de la box. La mise à
 |---|---|
 | `Erreur : empreinte de l'éditeur non confirmée` au démarrage | `IMAGUNITY_RELEASE_CODE` différent de l'empreinte de `editeur.pub.json` |
 | `Retour en arrière refusé` | Une version plus ancienne que la dernière exécutée a été remise en place : attendre une version plus récente |
+| `État des mises à jour illisible` | Les deux fichiers qui retiennent la dernière version exécutée sont abîmés (un seul abîmé est rétabli tout seul). Vérifier d'abord le disque. Relever le numéro dans `journalctl -u imagunity-box-choix -g 'Démarrage sur la version'`, supprimer `etat.json` et `etat.copie.json` dans `/var/lib/imagunity-maj/`, redémarrer la box, puis vérifier que le numéro n'a pas baissé |
 | Refus `401` du relais au-delà de 5 minutes après la publication | Entrée pas publiée, ou empreinte du responsable différente dans `box.env` |
 | `PKIX path building failed` dans le journal | Le site central a une autorité interne non importée (§ 5), ou `IMAGUNITY_JAVA_OPTS` n'est pas décommentée |
 | Le PACS est refusé à l'association | Configuration DICOM de la box pas encore publiée par le responsable, PACS absent de ses nœuds sources (ou d'une autre adresse que celle déclarée), adresse hors de `…_ALLOWED_SOURCES`, ou pare-feu |

@@ -32,6 +32,10 @@
   - Après une panne de disque du relais ou une restauration du site central, la box émettrice renvoie les morceaux que le relais n'a plus : elle vérifie 5 minutes après l'envoi, puis toutes les 5 minutes tant que l'examen n'est pas retiré. Avant, le destinataire attendait jusqu'à 72 heures, sauf relance depuis la console.
   - Si la base du relais a été perdue ou restaurée à une date antérieure à l'envoi, le transfert passe en échec chez le destinataire : le relancer depuis la console de l'émetteur.
 
+- **Mises à jour de la box : dépôt manuel et état**. À déployer : une nouvelle archive d'installation, ou une nouvelle image (le lanceur ne se met pas à jour tout seul).
+  - Une version en cours de copie dans le dépôt n'est plus refusée quand l'outil de copie donne au fichier sa taille finale dès le début ; elle est installée à la vérification qui suit la fin de la copie. Une version altérée depuis moins de 10 minutes n'est donc rangée dans `refusees/` qu'à la vérification suivante.
+  - La dernière version exécutée est gardée en deux exemplaires : un fichier abîmé n'empêche plus la box de démarrer.
+
 - **Démarrage et arrêt de la box : anomalies corrigées**. À déployer : la box seule.
   - L'appairage automatique demande toutes les box désignées par les routes. Quand deux box ne répondaient pas, les suivantes n'étaient jamais demandées.
   - Une box nommée « Attente 3 » dans l'annuaire est appairée automatiquement ; son nom de contact, réservé, était refusé à chaque essai.
