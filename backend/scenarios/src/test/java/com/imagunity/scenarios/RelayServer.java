@@ -6,7 +6,9 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
@@ -86,5 +88,16 @@ final class RelayServer implements AutoCloseable {
     @Override
     public void close() {
         stop();
+    }
+
+    /** Perd le contenu de tous les morceaux, pas sa base : disque remplacé, ou site central restauré. */
+    int loseChunks() throws IOException {
+        try (Stream<Path> files = Files.walk(storage)) {
+            List<Path> chunks = files.filter(Files::isRegularFile).toList();
+            for (Path chunk : chunks) {
+                Files.delete(chunk);
+            }
+            return chunks.size();
+        }
     }
 }

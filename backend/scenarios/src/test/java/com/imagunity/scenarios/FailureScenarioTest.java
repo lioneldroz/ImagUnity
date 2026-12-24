@@ -179,4 +179,24 @@ class FailureScenarioTest {
         assertThat(b.pacs.instance(corrected.getString(Tag.SOPInstanceUID)).getString(Tag.PatientName))
                 .as("le PACS B a la version corrigée").isEqualTo("CORRIGE^NOM");
     }
+
+    @Test
+    void anExamWhoseChunksTheRelayLostArrivesWithoutARetry() throws Exception {
+        b.stop();
+        Studies.Study study = Studies.ct(1, 2);
+        assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
+        a.console.awaitSent(study.uid(), "ANNOUNCED");
+        bench.relay.stop();
+        assertThat(bench.relay.loseChunks()).isPositive();
+        bench.relay.start();
+        b.start();
+        Waits.never(() -> !b.pacs.study(study.uid()).isEmpty(), "examen arrivé sans ses morceaux",
+                Duration.ofSeconds(5));
+
+        a.lookForLostChunks();
+
+        a.console.awaitSent(study.uid(), "ACKNOWLEDGED");
+        assertThat(b.pacs.study(study.uid())).hasSize(2);
+        assertThat(a.console.sent(study.uid())).as("le même transfert").hasSize(1);
+    }
 }

@@ -1,5 +1,7 @@
 package com.imagunity.scenarios;
 
+import com.imagunity.transport.TransportPort;
+import com.imagunity.transport.iu.LostChunksNow;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -176,5 +178,10 @@ final class Box implements AutoCloseable {
     public void close() {
         stop();
         pacs.close();
+    }
+
+    /** Cherche tout de suite les morceaux perdus par le relais, sans attendre les cinq minutes habituelles. */
+    void lookForLostChunks() {
+        LostChunksNow.check(context.getBean(TransportPort.class));
     }
 }
