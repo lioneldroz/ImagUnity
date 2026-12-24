@@ -36,6 +36,10 @@
   - Une version en cours de copie dans le dépôt n'est plus refusée quand l'outil de copie donne au fichier sa taille finale dès le début ; elle est installée à la vérification qui suit la fin de la copie. Une version altérée depuis moins de 10 minutes n'est donc rangée dans `refusees/` qu'à la vérification suivante.
   - La dernière version exécutée est gardée en deux exemplaires : un fichier abîmé n'empêche plus la box de démarrer.
 
+- **Outil du responsable : retiré de la box et du relais**. À déployer : la box et le relais, sans urgence.
+  - Il n'est plus livré qu'avec le service d'annuaire. Ses commandes et les scripts du poste du responsable ne changent pas.
+  - À l'installation d'une box, l'empreinte du responsable s'affiche avec une nouvelle commande ([installation, § 4](installation-box-rocky10.md#4-installer-les-clés-publiques)). L'ancienne ne fonctionne plus depuis le jar de la box.
+
 - **Démarrage et arrêt de la box : anomalies corrigées**. À déployer : la box seule.
   - L'appairage automatique demande toutes les box désignées par les routes. Quand deux box ne répondaient pas, les suivantes n'étaient jamais demandées.
   - Une box nommée « Attente 3 » dans l'annuaire est appairée automatiquement ; son nom de contact, réservé, était refusé à chaque essai.
