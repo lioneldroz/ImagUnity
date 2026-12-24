@@ -7,8 +7,8 @@ import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
@@ -57,7 +57,7 @@ class FederationApiTest {
     static void properties(DynamicPropertyRegistry registry) {
         try {
             Path key = Files.createTempDirectory("annuaire").resolve("organisation.pub.json");
-            KeyFiles.writeOrganizationPublic(key, A.id(), A_KEYS.publicKey());
+            OrganizationPublicKey.write(key, A.id(), A_KEYS.publicKey());
             registry.add("imagunity.directory.organization-key", key::toString);
             registry.add("imagunity.directory.organization-code", () -> A_KEYS.publicKey().shortCode());
             registry.add("imagunity.directory.partner-sync-interval", () -> "1h");

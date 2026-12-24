@@ -1,8 +1,8 @@
 package com.imagunity.directory.admin;
 
 import com.imagunity.directory.DirectoryException;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.admin.LocalInterface.Refusal;
@@ -67,13 +67,13 @@ final class PartnerTab {
         return list;
     }
 
-    private static KeyFiles.OrganizationPublicKey pastedKey(JsonNode body) {
+    private static OrganizationPublicKey pastedKey(JsonNode body) {
         String text = body.path("cle").asString("");
         if (text.isBlank()) {
             throw new Refusal(422, "Coller le contenu du fichier de clé publique du partenaire (.pub.json)");
         }
         try {
-            return KeyFiles.parseOrganizationPublic(text);
+            return OrganizationPublicKey.parse(text);
         } catch (DirectoryException | IllegalArgumentException e) {
             throw new Refusal(422, "Clé publique du partenaire illisible : " + e.getMessage());
         }
@@ -81,7 +81,7 @@ final class PartnerTab {
 
     /** Organisation et empreinte de la clé collée, à comparer hors bande avant de signer. */
     Map<String, Object> partnerKey(JsonNode body) {
-        KeyFiles.OrganizationPublicKey key = pastedKey(body);
+        OrganizationPublicKey key = pastedKey(body);
         if (key.key().fingerprint().equals(session.publicKey().key().fingerprint())) {
             throw new Refusal(422, "C'est la clé de cette organisation");
         }
@@ -91,7 +91,7 @@ final class PartnerTab {
 
     /** Reconnaît une organisation (ou réémet sa reconnaissance), après confirmation de son empreinte. */
     Map<String, Object> recognize(JsonNode body) throws IOException {
-        KeyFiles.OrganizationPublicKey key = pastedKey(body);
+        OrganizationPublicKey key = pastedKey(body);
         if (!key.key().fingerprint().equals(body.path("empreinte").asString(""))) {
             throw new Refusal(409, "La clé collée a changé depuis l'affichage de son empreinte");
         }

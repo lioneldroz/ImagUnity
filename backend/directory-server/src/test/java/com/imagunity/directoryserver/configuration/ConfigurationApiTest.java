@@ -6,8 +6,8 @@ import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -46,7 +46,7 @@ class ConfigurationApiTest {
     static void properties(DynamicPropertyRegistry registry) {
         try {
             Path key = Files.createTempDirectory("annuaire").resolve("organisation.pub.json");
-            KeyFiles.writeOrganizationPublic(key, "chu-exemple", ORG_KEYS.publicKey());
+            OrganizationPublicKey.write(key, "chu-exemple", ORG_KEYS.publicKey());
             registry.add("imagunity.directory.organization-key", key::toString);
             registry.add("imagunity.directory.organization-code", () -> ORG_KEYS.publicKey().shortCode());
             registry.add("spring.datasource.url", () -> "jdbc:h2:mem:configuration-" + UUID.randomUUID()

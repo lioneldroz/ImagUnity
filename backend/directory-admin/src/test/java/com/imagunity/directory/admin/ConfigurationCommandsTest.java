@@ -3,7 +3,7 @@ package com.imagunity.directory.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -77,7 +77,7 @@ class ConfigurationCommandsTest {
                 dir.resolve("brouillon-tous.json").toString(), "--sortie", dir.resolve("tous.json").toString(),
                 "--confirmer"})).isZero();
         assertThat(out.toString(StandardCharsets.UTF_8)).contains("toute l'organisation").contains("par défaut 5");
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(Path.of(keys + ".pub.json"));
+        OrganizationPublicKey key = OrganizationPublicKey.read(Path.of(keys + ".pub.json"));
         SignedDocument signed = SignedDocument.fromJson(Files.readString(dir.resolve("config.json")));
         assertThat(CentralConfiguration.verify(signed, "chu-exemple", key.key(), CLOCK).sequence()).isEqualTo(7);
 

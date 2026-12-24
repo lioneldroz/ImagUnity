@@ -2,6 +2,7 @@ package com.imagunity.transport.iu.tool;
 
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.FileDescription;
 import com.imagunity.transport.TransportException;
@@ -179,7 +180,7 @@ public final class IuFileTool {
     private int receiveMessages(Map<String, String> o) throws IOException {
         Path keys = Path.of(require(o, "cles"));
         ReceiveQueue queue = ReceiveQueue.fromJson(Files.readString(Path.of(require(o, "file"))));
-        KeyFiles.OrganizationPublicKey organization = KeyFiles.readOrganizationPublic(
+        OrganizationPublicKey organization = OrganizationPublicKey.read(
                 Path.of(require(o, "organisation")));
         com.imagunity.directory.LocalDirectory directory = new com.imagunity.directory.LocalDirectory(
                 new com.imagunity.directory.EntryVerifier(organization.organization(), organization.key(),

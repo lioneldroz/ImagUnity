@@ -6,6 +6,7 @@ import com.imagunity.directory.Json;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.KeyProtection;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.admin.LocalInterface.Refusal;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -84,7 +85,7 @@ final class StartupTab {
                 Files.createDirectories(dir);
             }
             KeyFiles.writePrivate(keys, pair, first);
-            KeyFiles.writeOrganizationPublic(LocalInterface.publicFile(keys), id, pair.publicKey());
+            OrganizationPublicKey.write(LocalInterface.publicFile(keys), id, pair.publicKey());
             session.created();
             out.println("Organisation « " + id + " » créée depuis l'interface : " + keys.toAbsolutePath()
                     + " ; empreinte " + pair.publicKey().shortCode());

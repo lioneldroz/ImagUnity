@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directoryserver.common.ConflictException;
 import com.imagunity.directoryserver.configuration.ConfigurationService;
@@ -48,7 +48,7 @@ class DirectoryServerTest {
     static void properties(DynamicPropertyRegistry registry) {
         try {
             Path key = Files.createTempDirectory("annuaire").resolve("organisation.pub.json");
-            KeyFiles.writeOrganizationPublic(key, "chu-exemple", ORG_KEYS.publicKey());
+            OrganizationPublicKey.write(key, "chu-exemple", ORG_KEYS.publicKey());
             registry.add("imagunity.directory.organization-key", key::toString);
             registry.add("imagunity.directory.organization-code", () -> ORG_KEYS.publicKey().shortCode());
         } catch (IOException e) {
@@ -257,7 +257,7 @@ class DirectoryServerTest {
                 .hasMessageContaining("IMAGUNITY_DIRECTORY_ORGANIZATION_KEY");
         // Clé épinglée : l'empreinte vérifiée hors bande doit être celle de la clé installée.
         java.nio.file.Path pub = dir.resolve("organisation.pub.json");
-        com.imagunity.directory.KeyFiles.writeOrganizationPublic(pub, "chu-exemple", ORG_KEYS.publicKey());
+        com.imagunity.directory.OrganizationPublicKey.write(pub, "chu-exemple", ORG_KEYS.publicKey());
         String code = ORG_KEYS.publicKey().shortCode();
         java.util.function.Function<String, DirectoryServerProperties> with = c -> settings("p", null, pub, c);
         assertThatThrownBy(() -> configuration.organizationKey(with.apply(null)))

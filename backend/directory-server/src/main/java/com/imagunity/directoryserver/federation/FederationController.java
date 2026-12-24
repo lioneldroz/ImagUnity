@@ -1,7 +1,7 @@
 package com.imagunity.directoryserver.federation;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directoryserver.common.Deposits;
 import java.util.List;
@@ -48,7 +48,7 @@ class FederationController {
     private final String organization;
 
     FederationController(RecognitionService recognitions, PartnerRelay partners, FreshnessService freshness,
-                         KeyFiles.OrganizationPublicKey organizationKey) {
+                         OrganizationPublicKey organizationKey) {
         this.recognitions = recognitions;
         this.partners = partners;
         this.freshness = freshness;

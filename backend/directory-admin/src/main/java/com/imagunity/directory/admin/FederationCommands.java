@@ -1,7 +1,7 @@
 package com.imagunity.directory.admin;
 
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.admin.PublishedDirectory.Published;
@@ -26,7 +26,7 @@ final class FederationCommands extends AdminCommand {
      * confirmation de l'empreinte du partenaire, vérifiée hors bande, puis publie.
      */
     int recognize() throws IOException {
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(Path.of(require("partenaire")));
+        OrganizationPublicKey key = OrganizationPublicKey.read(Path.of(require("partenaire")));
         Recognition.Partner partner = new Recognition.Partner(key.organization(), key.signingKeys(),
                 require("annuaire-partenaire"), Arrays.stream(require("relais").split(","))
                 .map(String::strip).filter(r -> !r.isEmpty()).toList());

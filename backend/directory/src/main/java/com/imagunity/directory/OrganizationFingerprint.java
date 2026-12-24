@@ -39,7 +39,7 @@ public final class OrganizationFingerprint {
 
     /** Organisation et empreinte courte de cette clé publique, en une ligne. */
     public static String describe(Path publicKey) throws IOException {
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(publicKey);
+        OrganizationPublicKey key = OrganizationPublicKey.read(publicKey);
         return "Organisation « " + key.organization() + " » : " + key.key().shortCode();
     }
 }

@@ -7,7 +7,7 @@ import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.Freshness;
 import com.imagunity.directory.FreshnessDelegation;
 import com.imagunity.directory.FreshnessProof;
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
@@ -51,7 +51,7 @@ final class FreshnessCommands extends AdminCommand {
      * reconnaissances publiées (un annuaire qui retiendrait une révocation se verrait ici).
      */
     int checkFreshness() throws IOException {
-        KeyFiles.OrganizationPublicKey own = KeyFiles.readOrganizationPublic(Path.of(require("cles") + ".pub.json"));
+        OrganizationPublicKey own = OrganizationPublicKey.read(Path.of(require("cles") + ".pub.json"));
         String known = givenAccount();
         DirectoryClient client = new DirectoryClient(URI.create(require("annuaire")), Duration.ofSeconds(20))
                 .account(known != null && known.contains(":") ? known : null);

@@ -3,8 +3,8 @@ package com.imagunity.scenarios;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.net.URI;
@@ -41,7 +41,7 @@ final class Responsible {
     }
 
     void writePublicKey(Path file) throws IOException {
-        KeyFiles.writeOrganizationPublic(file, organization.id(), organization.publicKey());
+        OrganizationPublicKey.write(file, organization.id(), organization.publicKey());
     }
 
     /** Code court de la clé de l'organisation. */

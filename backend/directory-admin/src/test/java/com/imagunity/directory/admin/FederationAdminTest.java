@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.Json;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
@@ -107,7 +107,7 @@ class FederationAdminTest {
     void theResponsibleRecognizesListsRenewsAndRevokesAPartner() throws IOException {
         assertThat(run("organisation-creer", "--organisation", "grand-est", "--cles", p("a.json"))).isZero();
         assertThat(run("organisation-creer", "--organisation", "bourgogne-fc", "--cles", p("b.json"))).isZero();
-        HybridPublicKey keyB = KeyFiles.readOrganizationPublic(Path.of(p("b.json.pub.json"))).key();
+        HybridPublicKey keyB = OrganizationPublicKey.read(Path.of(p("b.json.pub.json"))).key();
         String fpB = keyB.fingerprint();
         String[] recognize = {"reconnaitre", "--cles", p("a.json"), "--annuaire", url, "--partenaire",
             p("b.json.pub.json"), "--annuaire-partenaire", "https://annuaire.bourgogne-fc.example", "--relais",
@@ -185,7 +185,7 @@ class FederationAdminTest {
         assertThat(run("reconnaissance-revoquer", "--cles", p("a.json"), "--annuaire", url, "--empreinte",
                 "INCO-NNUE", "--motif", "x", "--confirmer")).isEqualTo(1);
         assertThat(err.toString(StandardCharsets.UTF_8)).contains("Aucune reconnaissance");
-        String fpB = KeyFiles.readOrganizationPublic(Path.of(p("b.json.pub.json"))).key().fingerprint();
+        String fpB = OrganizationPublicKey.read(Path.of(p("b.json.pub.json"))).key().fingerprint();
         assertThat(run("reconnaissance-revoquer", "--cles", p("a.json"), "--annuaire", url, "--empreinte", fpB,
                 "--motif", "x")).as("non confirmé").isEqualTo(1);
         publishStatus = 500;

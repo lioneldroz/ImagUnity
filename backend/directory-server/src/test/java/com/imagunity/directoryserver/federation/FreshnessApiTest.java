@@ -9,6 +9,7 @@ import com.imagunity.directory.FreshnessProof;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directoryserver.entries.EntryStore;
@@ -51,7 +52,7 @@ class FreshnessApiTest {
         try {
             Path dir = Files.createTempDirectory("annuaire");
             Path key = dir.resolve("organisation.pub.json");
-            KeyFiles.writeOrganizationPublic(key, A.id(), A_KEYS.publicKey());
+            OrganizationPublicKey.write(key, A.id(), A_KEYS.publicKey());
             Path freshKey = dir.resolve("fraicheur.json");
             KeyFiles.writePrivate(freshKey, FRESH, null);
             Path delegation = dir.resolve("delegation.json");

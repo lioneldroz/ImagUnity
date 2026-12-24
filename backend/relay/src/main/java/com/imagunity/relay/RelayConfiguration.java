@@ -2,8 +2,8 @@ package com.imagunity.relay;
 
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EntryVerifier;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.RecognitionVerifier;
 import com.imagunity.relay.access.RateLimitProperties;
 import com.imagunity.relay.access.RateLimiter;
@@ -46,13 +46,13 @@ class RelayConfiguration {
 
     /** Clé du responsable, épinglée : son empreinte doit être celle confirmée hors bande. */
     @Bean
-    KeyFiles.OrganizationPublicKey organizationKey(RelayProperties properties) throws IOException {
+    OrganizationPublicKey organizationKey(RelayProperties properties) throws IOException {
         RelayProperties.Directory directory = properties.directory();
         if (directory.url() == null || directory.organizationKey() == null) {
             throw new IllegalStateException("Relais sans annuaire : IMAGUNITY_RELAY_DIRECTORY_URL et "
                     + "IMAGUNITY_RELAY_ORGANIZATION_KEY sont requis");
         }
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readPinnedOrganization(directory.organizationKey(),
+        OrganizationPublicKey key = OrganizationPublicKey.readPinned(directory.organizationKey(),
                 directory.organizationCode(), "IMAGUNITY_RELAY_ORGANIZATION_CODE "
                         + "(site central : EMPREINTE_RESPONSABLE)");
         LOG.log(Level.INFO, "Relais de l''organisation « {0} » : clé du responsable épinglée ({1})",
@@ -66,7 +66,7 @@ class RelayConfiguration {
     }
 
     @Bean
-    LocalDirectory localDirectory(KeyFiles.OrganizationPublicKey key, RelayDirectoryStore store, Clock clock,
+    LocalDirectory localDirectory(OrganizationPublicKey key, RelayDirectoryStore store, Clock clock,
                                  RelayProperties properties) {
         // Fédération : les box des organisations reconnues par le responsable peuvent déposer des messages dans les
         // files des box locales couvertes par l'accord (et rien d'autre).

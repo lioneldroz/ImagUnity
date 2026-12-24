@@ -2,6 +2,7 @@ package com.imagunity.directoryserver;
 
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.SignedRead;
 import com.imagunity.directoryserver.configuration.AdminService;
@@ -43,12 +44,12 @@ class DirectoryConfiguration {
     }
 
     @Bean
-    KeyFiles.OrganizationPublicKey organizationKey(DirectoryServerProperties properties) throws IOException {
+    OrganizationPublicKey organizationKey(DirectoryServerProperties properties) throws IOException {
         if (properties.organizationKey() == null) {
             throw new IllegalStateException("Clé publique de l'organisation non configurée "
                     + "(IMAGUNITY_DIRECTORY_ORGANIZATION_KEY)");
         }
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readPinnedOrganization(properties.organizationKey(),
+        OrganizationPublicKey key = OrganizationPublicKey.readPinned(properties.organizationKey(),
                 properties.organizationCode(), "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE "
                         + "(site central : EMPREINTE_RESPONSABLE)");
         LOG.info("Annuaire de l'organisation « {} » : clé du responsable épinglée ({})", key.organization(),
@@ -58,12 +59,12 @@ class DirectoryConfiguration {
 
     @Bean
     PublicationService publicationService(EntryStore store, EnrollmentStore enrollments,
-                                          KeyFiles.OrganizationPublicKey key, Clock clock) {
+                                          OrganizationPublicKey key, Clock clock) {
         return new PublicationService(store, key.organization(), key.key(), clock, enrollments::delete);
     }
 
     @Bean
-    PublishedBoxes publishedBoxes(EntryStore entries, KeyFiles.OrganizationPublicKey key, Clock clock) {
+    PublishedBoxes publishedBoxes(EntryStore entries, OrganizationPublicKey key, Clock clock) {
         return new PublishedBoxes(entries, key.organization(), key.key(), clock);
     }
 
@@ -74,18 +75,18 @@ class DirectoryConfiguration {
 
     @Bean
     ConfigurationService configurationService(ConfigurationStore store, PublishedBoxes boxes,
-                                              KeyFiles.OrganizationPublicKey key, Clock clock) {
+                                              OrganizationPublicKey key, Clock clock) {
         return new ConfigurationService(store, boxes, key.organization(), key.key(), clock);
     }
 
     @Bean
     AdminService adminService(ConfigurationService configurations, ConfigurationStore store, PublishedBoxes boxes,
-                              KeyFiles.OrganizationPublicKey key, Clock clock) {
+                              OrganizationPublicKey key, Clock clock) {
         return new AdminService(configurations, store, boxes, key.organization(), clock);
     }
 
     @Bean
-    RecognitionService recognitionService(RecognitionStore store, KeyFiles.OrganizationPublicKey key, Clock clock) {
+    RecognitionService recognitionService(RecognitionStore store, OrganizationPublicKey key, Clock clock) {
         return new RecognitionService(store, key.organization(), key.key(), clock);
     }
 
@@ -96,7 +97,7 @@ class DirectoryConfiguration {
 
     @Bean
     PartnerReader partnerReader(PartnerStore store, RecognitionService recognitions, Clock clock,
-                                KeyFiles.OrganizationPublicKey key, DirectoryServerProperties properties)
+                                OrganizationPublicKey key, DirectoryServerProperties properties)
             throws IOException {
         // Lectures des annuaires partenaires signées par la clé de fraîcheur : elles y passent la lecture réservée.
         SignedRead reader = properties.freshnessKey().isBlank() ? null : new SignedRead(
@@ -107,7 +108,7 @@ class DirectoryConfiguration {
     /** Preuve de fraîcheur, si une clé de fraîcheur est configurée. */
     @Bean
     FreshnessService freshnessService(EntryStore entries, RecognitionStore recognitions,
-                                      KeyFiles.OrganizationPublicKey key, Clock clock,
+                                      OrganizationPublicKey key, Clock clock,
                                       DirectoryServerProperties properties) throws IOException {
         HybridKeyPair freshnessKey = null;
         SignedDocument delegation = null;

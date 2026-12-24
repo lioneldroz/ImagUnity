@@ -13,9 +13,9 @@ import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.orchestration.BoxIdentity;
@@ -173,9 +173,9 @@ class AutomaticEnrollmentTest {
                 "ABCD-1234"), clock, null))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("IMAGUNITY_DIRECTORY_ENROLLMENT_CODE");
         Path keyFile = Files.createTempDirectory("box").resolve("organisation.pub.json");
-        KeyFiles.writeOrganizationPublic(keyFile, "chu-exemple", ORG_KEYS.publicKey());
+        OrganizationPublicKey.write(keyFile, "chu-exemple", ORG_KEYS.publicKey());
         EnrollmentProgress progress = new DirectoryConfiguration().enrollmentProgress(
-                KeyFiles.readOrganizationPublic(keyFile),
+                OrganizationPublicKey.read(keyFile),
                 new DirectoryProperties(URI.create("https://annuaire.example"), null, null, null,
                 Duration.ofMinutes(5), null, null, false, null, " "));
         assertThat(progress.view().codeProvided()).as("code vide : aucun").isFalse();

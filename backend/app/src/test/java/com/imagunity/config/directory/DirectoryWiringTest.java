@@ -13,6 +13,7 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.RecognitionVerifier;
 import com.imagunity.directory.SerialMemory;
@@ -74,7 +75,7 @@ class DirectoryWiringTest {
         try {
             dir = Files.createTempDirectory("box-annuaire");
             Path key = dir.resolve("organisation.pub.json");
-            KeyFiles.writeOrganizationPublic(key, "chu-exemple", ORG_KEYS.publicKey());
+            OrganizationPublicKey.write(key, "chu-exemple", ORG_KEYS.publicKey());
             SignedDocument partner = ORGANIZATION.enroll(EnrollmentRequest.create(HybridKeyPair.generate(), PARTNER,
                     "CHU Exemple — site B", Map.of(), Instant.now()), Instant.now(), Duration.ofDays(30), 1);
             directoryService = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

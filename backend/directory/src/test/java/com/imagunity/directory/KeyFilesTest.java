@@ -57,21 +57,6 @@ class KeyFilesTest {
         assertThatThrownBy(() -> KeyFiles.readPrivate(otherSuite)).isInstanceOf(DirectoryException.class);
     }
 
-    @Test
-    void organizationPublicKeyRoundTrips() throws IOException {
-        HybridKeyPair keys = HybridKeyPair.generate();
-        Path file = dir.resolve("org.pub.json");
-
-        KeyFiles.writeOrganizationPublic(file, "chu-exemple", keys.publicKey());
-        KeyFiles.OrganizationPublicKey back = KeyFiles.readOrganizationPublic(file);
-
-        assertThat(back.organization()).isEqualTo("chu-exemple");
-        assertThat(back.shortCode()).isEqualTo(keys.publicKey().shortCode());
-        assertThat(back.key().fingerprint()).isEqualTo(keys.publicKey().fingerprint());
-        Files.writeString(file, Files.readString(file).replace("chu-exemple", "CHU"));
-        assertThatThrownBy(() -> KeyFiles.readOrganizationPublic(file)).isInstanceOf(IllegalArgumentException.class);
-    }
-
     private static final char[] PHRASE = "une phrase de passe solide".toCharArray();
 
     @Test
@@ -212,21 +197,6 @@ class KeyFilesTest {
         assertThatThrownBy(() -> KeyFiles.readPrivate(signing, PHRASE)).hasMessageContaining("incorrecte");
         assertThatThrownBy(() -> KeyFiles.reprotect(signing, PHRASE, next)).hasMessageContaining("incorrecte");
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(signing))).isEqualTo("rw-------");
-    }
-
-    @Test
-    void theOrganizationKeyIsPinnedByItsConfirmedCode() throws Exception {
-        HybridPublicKey key = HybridKeyPair.generate().publicKey();
-        Path file = java.nio.file.Files.createTempDirectory("cle").resolve("organisation.pub.json");
-        KeyFiles.writeOrganizationPublic(file, "chu-exemple", key);
-
-        assertThat(KeyFiles.readPinnedOrganization(file, " " + key.shortCode().toLowerCase() + " ", "CODE")
-                .organization()).isEqualTo("chu-exemple");
-        for (String wrong : new String[] {null, "", HybridKeyPair.generate().publicKey().shortCode()}) {
-            assertThatThrownBy(() -> KeyFiles.readPinnedOrganization(file, wrong, "LE_REGLAGE"))
-                    .isInstanceOf(IllegalStateException.class).hasMessageContaining(key.shortCode())
-                    .hasMessageContaining("LE_REGLAGE").hasMessageContaining("chu-exemple");
-        }
     }
 
     @Test

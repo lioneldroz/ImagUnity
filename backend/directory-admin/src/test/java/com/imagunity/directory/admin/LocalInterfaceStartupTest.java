@@ -8,6 +8,7 @@ import com.imagunity.directory.FreshnessProof;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Json;
 import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
@@ -151,7 +152,7 @@ class LocalInterfaceStartupTest {
         String fingerprint = json(created).path("empreinte").asString();
         assertThat(Files.exists(keys)).isTrue();
         assertThat(KeyFiles.isProtected(keys)).isTrue();
-        KeyFiles.OrganizationPublicKey pub = KeyFiles.readOrganizationPublic(LocalInterface.publicFile(keys));
+        OrganizationPublicKey pub = OrganizationPublicKey.read(LocalInterface.publicFile(keys));
         assertThat(pub.organization()).isEqualTo("chu-exemple");
         assertThat(pub.key().shortCode()).isEqualTo(fingerprint);
         assertThat(KeyFiles.readPrivate(keys, PHRASE.toCharArray()).publicKey().fingerprint())
@@ -220,7 +221,7 @@ class LocalInterfaceStartupTest {
         KeyFiles.writePrivate(keys, pair, PHRASE.toCharArray());
         assertThatThrownBy(() -> open(keys, null)).hasMessageContaining("incomplète")
                 .hasMessageContaining("pub.json");
-        KeyFiles.writeOrganizationPublic(LocalInterface.publicFile(keys), "chu-exemple", pair.publicKey());
+        OrganizationPublicKey.write(LocalInterface.publicFile(keys), "chu-exemple", pair.publicKey());
         open(keys, ACCOUNT);
         assertThat(ui.initialized()).isTrue();
         JsonNode state = json(call("GET", "/api/etat", null));
@@ -233,7 +234,7 @@ class LocalInterfaceStartupTest {
         ui = null;
 
         Path orphan = dir.resolve("seule.json");
-        KeyFiles.writeOrganizationPublic(LocalInterface.publicFile(orphan), "chu-exemple", pair.publicKey());
+        OrganizationPublicKey.write(LocalInterface.publicFile(orphan), "chu-exemple", pair.publicKey());
         assertThatThrownBy(() -> open(orphan, null)).hasMessageContaining("seule.json manquant");
         assertThat(LocalInterface.Accounts.external().state()).isEqualTo("fourni");
         assertThat(new LocalInterface.Accounts("sans-deux-points").state()).isEqualTo("requis");

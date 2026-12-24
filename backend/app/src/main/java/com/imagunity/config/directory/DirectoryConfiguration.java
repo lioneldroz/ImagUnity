@@ -13,8 +13,8 @@ import com.imagunity.configuration.ReloadablePriority;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EntryVerifier;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.RecognitionVerifier;
 import com.imagunity.directory.SignedRead;
 import com.imagunity.directory.TpmSeal;
@@ -53,12 +53,12 @@ class DirectoryConfiguration {
 
     /** Clé du responsable, épinglée : son empreinte doit être celle confirmée hors bande par l'installateur. */
     @Bean
-    KeyFiles.OrganizationPublicKey organizationKey(DirectoryProperties properties) throws IOException {
+    OrganizationPublicKey organizationKey(DirectoryProperties properties) throws IOException {
         if (properties.organizationKey() == null || properties.url() == null) {
             throw new IllegalStateException("Annuaire obligatoire : indiquer son service et la clé du responsable "
                     + "(IMAGUNITY_DIRECTORY_URL, IMAGUNITY_DIRECTORY_ORGANIZATION_KEY)");
         }
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readPinnedOrganization(properties.organizationKey(),
+        OrganizationPublicKey key = OrganizationPublicKey.readPinned(properties.organizationKey(),
                 properties.organizationCode(), "IMAGUNITY_DIRECTORY_ORGANIZATION_CODE");
         LOG.info("Annuaire de l'organisation « {} » : clé du responsable épinglée ({})", key.organization(),
                 key.key().shortCode());
@@ -81,7 +81,7 @@ class DirectoryConfiguration {
     }
 
     @Bean
-    LocalDirectory localDirectory(KeyFiles.OrganizationPublicKey key, JdbcDirectoryStore store, Clock clock,
+    LocalDirectory localDirectory(OrganizationPublicKey key, JdbcDirectoryStore store, Clock clock,
             @Value("${imagunity.directory.freshness-max-age:48h}")
             Duration freshnessMaxAge) {
         // Le cache est relu au démarrage du cycle de vie, une fois les migrations de la base faites.
@@ -145,7 +145,7 @@ class DirectoryConfiguration {
      * bloc de routage par champ ({@code routing}) n'est plus appliqué.
      */
     @Bean
-    CentralRules centralRules(BoxIdentity identity, KeyFiles.OrganizationPublicKey key, LocalDirectory directory,
+    CentralRules centralRules(BoxIdentity identity, OrganizationPublicKey key, LocalDirectory directory,
                               CentralConfigurationProperties properties, Clock clock, ReloadablePriority priority,
                               Environment environment) {
         FormerSettings.refuseRemovedSwitches(environment);
@@ -158,7 +158,7 @@ class DirectoryConfiguration {
 
     /** Mise en service de la box, montrée par la console : organisation, annuaire, demande d'enrôlement. */
     @Bean
-    EnrollmentProgress enrollmentProgress(KeyFiles.OrganizationPublicKey key,
+    EnrollmentProgress enrollmentProgress(OrganizationPublicKey key,
                                                             DirectoryProperties properties) {
         return new EnrollmentProgress(key.organization(), key.key().shortCode(),
                 String.valueOf(properties.url()), properties.enrollmentCode() != null
@@ -185,7 +185,7 @@ class DirectoryConfiguration {
                                       DirectoryProperties properties, ExecutorService orchestrationExecutor,
                                       CentralRules rules, BoxIdentity identity, AutomaticEnrollment enrollment,
                                       DeviceChecks devices, AutomaticPairing pairing,
-                                      KeyFiles.OrganizationPublicKey key, Clock clock) {
+                                      OrganizationPublicKey key, Clock clock) {
         TestRequests tests = new TestRequests(identity.boxId(), key.organization(), key.key(), clock);
         DirectorySync sync = new DirectorySync(directory, client, handshake, orchestrationExecutor, rules,
                 identity.keys(), enrollment, devices, pairing, tests);

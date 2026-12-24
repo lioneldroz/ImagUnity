@@ -14,7 +14,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Fichiers de clés : clé privée hybride (PKCS#8, droits 600, jamais écrasée) et clé publique d'organisation.
+ * Fichiers de clés privées, de signature et de chiffrement (PKCS#8, droits 600, jamais écrasés).
  *
  * <p>La clé privée est chiffrée par phrase de passe ({@link KeyProtection}) ; une clé en clair reste lisible (fichiers
  * antérieurs) et peut être chiffrée sur place ({@link #protect}). Le support matériel (HSM, TPM) attend que ces
@@ -73,22 +73,6 @@ public final class KeyFiles {
         @Override
         public String toString() {
             return "EncryptionParts[***]";
-        }
-    }
-
-    /**
-     * Clé publique d'une organisation, à installer dans les box après vérification de son empreinte courte.
-     *
-     * @param suite        {@code IU1}
-     * @param organization organisation
-     * @param signingKeys  clé publique du responsable
-     * @param shortCode    empreinte courte (rappel ; recalculée à la lecture)
-     */
-    public record OrganizationPublicKey(String suite, String organization, HybridPublicKey.Encoded signingKeys,
-                                        String shortCode) {
-
-        public HybridPublicKey key() {
-            return HybridPublicKey.decode(signingKeys);
         }
     }
 
@@ -305,46 +289,5 @@ public final class KeyFiles {
                 "Fichier de clé privée");
         Suite.require(content.suite());
         return content;
-    }
-
-    public static void writeOrganizationPublic(Path file, String organization, HybridPublicKey key) throws IOException {
-        Files.writeString(file, Json.write(new OrganizationPublicKey(Suite.ID, organization, key.encoded(),
-                key.shortCode())), StandardCharsets.UTF_8);
-    }
-
-    public static OrganizationPublicKey readOrganizationPublic(Path file) throws IOException {
-        return parseOrganizationPublic(Files.readString(file, StandardCharsets.UTF_8));
-    }
-
-    /**
-     * Clé du responsable, épinglée : son empreinte doit être celle confirmée hors bande. Un fichier remplacé en chemin,
-     * ou celui d'une autre organisation, se voit dès le démarrage.
-     *
-     * @param code     empreinte courte confirmée
-     * @param variable réglage où la recopier, pour le message
-     * @throws IllegalStateException si l'empreinte n'est pas celle de la clé installée
-     */
-    public static OrganizationPublicKey readPinnedOrganization(Path file, String code, String variable)
-            throws IOException {
-        OrganizationPublicKey key = readOrganizationPublic(file);
-        if (!key.key().hasShortCode(code)) {
-            throw new IllegalStateException("Empreinte du responsable non confirmée : la clé installée (" + file
-                    + ", organisation « " + key.organization() + " ») a l'empreinte " + key.key().shortCode()
-                    + " ; après l'avoir vérifiée hors bande avec le responsable, la recopier dans " + variable);
-        }
-        return key;
-    }
-
-    /**
-     * Clé publique d'organisation lue depuis le contenu d'un fichier {@code .pub.json} (collé dans l'interface locale).
-     *
-     * @throws DirectoryException ou IllegalArgumentException si le contenu est illisible ou invalide
-     */
-    public static OrganizationPublicKey parseOrganizationPublic(String json) {
-        OrganizationPublicKey key = Json.read(json, OrganizationPublicKey.class, "Clé publique d'organisation");
-        Suite.require(key.suite());
-        Organization.requireValidId(key.organization());
-        key.key();
-        return key;
     }
 }

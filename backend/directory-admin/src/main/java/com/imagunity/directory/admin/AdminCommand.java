@@ -3,6 +3,7 @@ package com.imagunity.directory.admin;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.admin.PublishedDirectory.Published;
@@ -70,7 +71,7 @@ abstract class AdminCommand {
 
     /** Annuaire publié, vérifié avec la clé publique de l'organisation. */
     PublishedDirectory published() throws IOException {
-        KeyFiles.OrganizationPublicKey own = KeyFiles.readOrganizationPublic(Path.of(require("cles") + ".pub.json"));
+        OrganizationPublicKey own = OrganizationPublicKey.read(Path.of(require("cles") + ".pub.json"));
         return new PublishedDirectory(calls(), own.organization(), own.key(), clock);
     }
 
@@ -124,7 +125,7 @@ abstract class AdminCommand {
 
     Organization organization() throws IOException {
         Path keys = Path.of(require("cles"));
-        KeyFiles.OrganizationPublicKey publicKey = KeyFiles.readOrganizationPublic(Path.of(keys + ".pub.json"));
+        OrganizationPublicKey publicKey = OrganizationPublicKey.read(Path.of(keys + ".pub.json"));
         HybridKeyPair pair = readKeys(keys, AdminTool.ORGANIZATION_PASSPHRASE,
                 "Phrase de passe de la clé du responsable");
         return Organization.of(publicKey, pair);

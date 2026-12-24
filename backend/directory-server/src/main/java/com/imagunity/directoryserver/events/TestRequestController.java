@@ -1,7 +1,7 @@
 package com.imagunity.directoryserver.events;
 
 import com.imagunity.directory.DirectoryException;
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.TestRequest;
 import com.imagunity.directoryserver.common.Deposits;
@@ -37,11 +37,11 @@ class TestRequestController {
     private final TestRequestStore store;
     private final PublishedBoxes boxes;
     private final DirectoryEvents events;
-    private final KeyFiles.OrganizationPublicKey key;
+    private final OrganizationPublicKey key;
     private final Clock clock;
 
     TestRequestController(TestRequestStore store, PublishedBoxes boxes, DirectoryEvents events,
-                          KeyFiles.OrganizationPublicKey key, Clock clock) {
+                          OrganizationPublicKey key, Clock clock) {
         this.store = store;
         this.boxes = boxes;
         this.events = events;

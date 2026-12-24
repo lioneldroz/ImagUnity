@@ -8,6 +8,7 @@ import com.imagunity.directory.FreshnessProof;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
@@ -103,7 +104,7 @@ class FreshnessAdminTest {
 
         HybridKeyPair key = KeyFiles.readPrivate(Path.of(p("fraicheur.json")));
         SignedDocument delegation = SignedDocument.fromJson(java.nio.file.Files.readString(Path.of(p("delegation.json"))));
-        KeyFiles.OrganizationPublicKey own = KeyFiles.readOrganizationPublic(Path.of(p("a.json.pub.json")));
+        OrganizationPublicKey own = OrganizationPublicKey.read(Path.of(p("a.json.pub.json")));
         Organization org = new Organization("grand-est", KeyFiles.readPrivate(Path.of(p("a.json")),
                 "phrase du responsable".toCharArray()));
         UUID box = UUID.randomUUID();

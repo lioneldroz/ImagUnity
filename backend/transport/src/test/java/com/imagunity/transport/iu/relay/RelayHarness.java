@@ -3,9 +3,9 @@ package com.imagunity.transport.iu.relay;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKemKeyPair;
 import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.relay.RelayApplication;
 import com.sun.net.httpserver.HttpServer;
@@ -66,7 +66,7 @@ public final class RelayHarness {
         directory.start();
         directoryUrl = URI.create("http://127.0.0.1:" + directory.getAddress().getPort());
         organizationKey = Files.createTempFile("organisation", ".pub.json");
-        KeyFiles.writeOrganizationPublic(organizationKey, "chu-exemple", ORG.publicKey());
+        OrganizationPublicKey.write(organizationKey, "chu-exemple", ORG.publicKey());
         relay = relay("relais-client");
         relayUrl = URI.create("http://127.0.0.1:" + relay.getEnvironment().getProperty("local.server.port"));
         // Contexte refermé par le crochet d'arrêt de Spring à la fin de la JVM de test.

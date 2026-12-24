@@ -31,7 +31,7 @@ public final class Organization {
      *
      * @throws DirectoryException si les deux ne vont pas ensemble
      */
-    public static Organization of(KeyFiles.OrganizationPublicKey publicKey, HybridKeyPair keys) {
+    public static Organization of(OrganizationPublicKey publicKey, HybridKeyPair keys) {
         if (!keys.publicKey().fingerprint().equals(publicKey.key().fingerprint())) {
             throw new DirectoryException("La clé privée ne correspond pas à la clé publique de l'organisation");
         }

@@ -28,7 +28,7 @@ class OrganizationFingerprintTest {
     void theFingerprintDictatedByTheResponsibleIsShown() throws Exception {
         HybridPublicKey key = HybridKeyPair.generate().publicKey();
         Path file = dir.resolve("organisation.pub.json");
-        KeyFiles.writeOrganizationPublic(file, "chu-exemple", key);
+        OrganizationPublicKey.write(file, "chu-exemple", key);
 
         assertThat(run(file.toString())).isZero();
 

@@ -7,8 +7,8 @@ import com.imagunity.directory.EnrollmentSubmission;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.Json;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.admin.PublishedDirectory.Published;
@@ -60,7 +60,7 @@ final class EntryCommands extends AdminCommand {
     }
 
     int verify() throws IOException {
-        KeyFiles.OrganizationPublicKey key = KeyFiles.readOrganizationPublic(Path.of(require("cle-publique")));
+        OrganizationPublicKey key = OrganizationPublicKey.read(Path.of(require("cle-publique")));
         EntryVerifier verifier = new EntryVerifier(key.organization(), key.key(), SerialMemory.inMemory(), clock);
         EntryVerifier.Verified verified = verifier.verify(read(Path.of(require("entree"))));
         BoxEntry e = verified.entry();

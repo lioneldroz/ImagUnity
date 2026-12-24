@@ -2,7 +2,7 @@ package com.imagunity.directoryserver.entries;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directoryserver.common.Deposits;
 import java.util.List;
@@ -47,10 +47,10 @@ class DirectoryController {
 
     private final EntryStore store;
     private final PublicationService publication;
-    private final KeyFiles.OrganizationPublicKey organizationKey;
+    private final OrganizationPublicKey organizationKey;
 
     DirectoryController(EntryStore store, PublicationService publication,
-                        KeyFiles.OrganizationPublicKey organizationKey) {
+                        OrganizationPublicKey organizationKey) {
         this.store = store;
         this.publication = publication;
         this.organizationKey = organizationKey;

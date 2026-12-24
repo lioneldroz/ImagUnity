@@ -10,6 +10,7 @@ import com.imagunity.directory.Json;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.TestRequest;
@@ -149,7 +150,7 @@ class LocalInterfaceConfigurationTest {
         });
         directory.start();
         KeyFiles.writePrivate(dir.resolve("org.json"), orgKeys, PHRASE.toCharArray());
-        KeyFiles.writeOrganizationPublic(LocalInterface.publicFile(dir.resolve("org.json")), org.id(),
+        OrganizationPublicKey.write(LocalInterface.publicFile(dir.resolve("org.json")), org.id(),
                 orgKeys.publicKey());
         LocalInterface.Accounts accounts = new LocalInterface.Accounts("responsable:depot");
         ui = LocalInterface.start(dir.resolve("org.json"), dir.resolve("codes.json"), new DirectoryCalls(

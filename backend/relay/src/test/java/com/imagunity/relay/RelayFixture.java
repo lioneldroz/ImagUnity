@@ -2,8 +2,8 @@ package com.imagunity.relay;
 
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -63,7 +63,7 @@ public final class RelayFixture {
         });
         directory.start();
         organizationKey = Files.createTempFile("organisation", ".pub.json");
-        KeyFiles.writeOrganizationPublic(organizationKey, "chu-exemple", ORG_KEYS.publicKey());
+        OrganizationPublicKey.write(organizationKey, "chu-exemple", ORG_KEYS.publicKey());
     }
 
     public static String directoryUrl() {

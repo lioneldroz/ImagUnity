@@ -5,6 +5,7 @@ import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.admin.LocalInterface.Refusal;
@@ -37,7 +38,7 @@ final class InterfaceSession {
     private final DirectoryCalls calls;
     private final Clock clock;
     private final char[] environmentPassphrase;
-    private volatile KeyFiles.OrganizationPublicKey publicKey;
+    private volatile OrganizationPublicKey publicKey;
     private Organization kept;
     private Instant keptUntil = Instant.MIN;
 
@@ -52,11 +53,11 @@ final class InterfaceSession {
             throw new DirectoryException("Clé de l'organisation incomplète : " + (Files.exists(keys)
                     ? publicFile : keys) + " manquant (restaurer la sauvegarde des deux fichiers)");
         }
-        this.publicKey = Files.exists(publicFile) ? KeyFiles.readOrganizationPublic(publicFile) : null;
+        this.publicKey = Files.exists(publicFile) ? OrganizationPublicKey.read(publicFile) : null;
     }
 
     /** Clé publique de l'organisation ; {@code null} tant qu'elle n'est pas créée (onglet « Démarrage »). */
-    KeyFiles.OrganizationPublicKey publicKey() {
+    OrganizationPublicKey publicKey() {
         return publicKey;
     }
 
@@ -67,7 +68,7 @@ final class InterfaceSession {
 
     /** L'organisation vient d'être créée : lit sa clé publique. */
     void created() throws IOException {
-        publicKey = KeyFiles.readOrganizationPublic(LocalInterface.publicFile(keys));
+        publicKey = OrganizationPublicKey.read(LocalInterface.publicFile(keys));
     }
 
     PublishedDirectory directory() {

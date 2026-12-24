@@ -7,6 +7,7 @@ import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.KeyProtection;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.OrganizationFingerprint;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,7 +31,7 @@ final class KeyCommands extends AdminCommand {
                 "Phrase de passe de la clé du responsable");
         KeyFiles.writePrivate(keys, pair, passphrase);
         Path publicFile = Path.of(keys + ".pub.json");
-        KeyFiles.writeOrganizationPublic(publicFile, organization, pair.publicKey());
+        OrganizationPublicKey.write(publicFile, organization, pair.publicKey());
         out.println("Clé du responsable de « " + organization + " » créée : " + keys + " (à garder hors ligne"
                 + (passphrase == null ? ", NON protégée" : ", protégée par phrase de passe") + ")");
         out.println("Clé publique, à installer dans les box : " + publicFile);

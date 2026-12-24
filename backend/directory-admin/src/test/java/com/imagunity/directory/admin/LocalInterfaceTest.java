@@ -11,6 +11,7 @@ import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Json;
 import com.imagunity.directory.KeyFiles;
 import com.imagunity.directory.Organization;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
@@ -623,7 +624,7 @@ class LocalInterfaceTest {
         open(null);
         HybridKeyPair partnerKeys = HybridKeyPair.generate();
         Path partnerFile = dir.resolve("partenaire.pub.json");
-        KeyFiles.writeOrganizationPublic(partnerFile, "bourgogne-fc", partnerKeys.publicKey());
+        OrganizationPublicKey.write(partnerFile, "bourgogne-fc", partnerKeys.publicKey());
         String pasted = java.nio.file.Files.readString(partnerFile);
         String fp = partnerKeys.publicKey().fingerprint();
         assertThat(json(call("GET", "/api/partenaires", null)).size()).isZero();

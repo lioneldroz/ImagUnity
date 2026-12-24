@@ -1,6 +1,6 @@
 package com.imagunity.directoryserver.configuration;
 
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.SignedDocument;
 import com.imagunity.directoryserver.common.Deposits;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,7 +35,7 @@ class ConfigurationController {
     private final String organization;
 
     ConfigurationController(ConfigurationService service,
-                            KeyFiles.OrganizationPublicKey organizationKey) {
+                            OrganizationPublicKey organizationKey) {
         this.service = service;
         this.organization = organizationKey.organization();
     }
