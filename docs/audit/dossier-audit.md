@@ -40,7 +40,7 @@ Documents de référence (tous dans `docs/`) :
 **Tout le système** :
 
 1. **Conception cryptographique** : suite `IU1`, construction hybride post-quantique, documents signés, anti-rejeu, anti-retour en arrière, chiffrement applicatif, protection des clés (phrase de passe, TPM), mises à jour signées.
-2. **Revue de code ciblée** (Java 25, Spring Boot 4) : modules `protocol`, `directory`, `packaging`, `transport`, `relay`, `orchestration`, `rules`, `dicom`, `configuration`, `api`, `app`, `directory-admin`, `directory-server`, `release` ; console React (`frontend/`).
+2. **Revue de code ciblée** (Java 25, Spring Boot 4) : modules `crypto`, `protocol`, `directory`, `packaging`, `transport`, `relay`, `orchestration`, `rules`, `dicom`, `configuration`, `api`, `app`, `directory-admin`, `directory-server`, `release` ; console React (`frontend/`).
 3. **Tests d'intrusion boîte grise** sur une pile déployée (§ 7) : box (console, API, DICOM, STOW-RS), relais (IU-FILE, IU-MSG, répartiteur), service d'annuaire (API, interface d'administration).
 4. **Déploiement** : images, Compose, manifestes K3s, chaîne d'intégration (GitHub Actions).
 
@@ -77,13 +77,13 @@ Toutes les primitives viennent du **JDK 25** (aucune bibliothèque cryptographiq
 
 | Usage | Construction | Où dans le code |
 |---|---|---|
-| Signature d'identité (annuaire, configuration, annonces, accusés, dépôts sur le relais, comptes rendus) | Ed25519 **et** ML-DSA-65, les deux exigées (suite `IU1`), sur les octets exacts du document | `directory/HybridKeyPair`, `HybridSignature`, `SignedDocument` ; `protocol/SignedRequest`, `SignedMessage` |
+| Signature d'identité (annuaire, configuration, annonces, accusés, dépôts sur le relais, comptes rendus) | Ed25519 **et** ML-DSA-65, les deux exigées (suite `IU1`), sur les octets exacts du document | `crypto/HybridKeyPair`, `HybridSignature`, `SignedDocument` ; `protocol/SignedRequest`, `SignedMessage` |
 | Signature de capacité (morceaux, files) | Ed25519, clé par morceau / par file | `protocol/SignedRequest`, `transport/iu/IuFileClient`, `relay/RequestAuthenticator` |
-| Accord de clé (paquets, messages) | DHKEM X25519 + ML-KEM-768, combinés par HKDF-SHA256 (contexte `IU1-paquet` + empreinte de l'en-tête) | `directory/HybridKem*`, `packaging` (chiffrement applicatif) |
-| Chiffrement | AES-256-GCM ; paquets : blocs de 1 Mio, nonce = rang du bloc, données associées = empreinte de l'en-tête + indicateur de dernier bloc | `packaging` |
+| Accord de clé (paquets, messages) | DHKEM X25519 + ML-KEM-768, combinés par HKDF-SHA256 (contexte `IU1-paquet` + empreinte de l'en-tête) | `crypto/HybridKem*` ; `crypto/SealedFiles` (paquets), `protocol/MessageEnvelope` (messages) |
+| Chiffrement | AES-256-GCM ; paquets : blocs de 1 Mio, nonce = rang du bloc, données associées = empreinte de l'en-tête + indicateur de dernier bloc | `crypto/SealedFiles` ; `protocol/MessageEnvelope` |
 | Remplissage du dernier morceau | flux AES-256-CTR d'une clé aléatoire par envoi (masque la taille exacte ; pas un rôle de confidentialité) | `protocol/Chunks` |
 | Empreintes | SHA-256 (morceaux, paquets, corps des requêtes signées) | partout |
-| Protection des clés au repos | PBKDF2-HMAC-SHA256 600 000 itérations, sel 16 octets ; AES-256-GCM nonce aléatoire 12 octets ; ou secret scellé par le TPM 2.0 (lié aux PCR en option) | `directory/KeyFiles`, `KeyProtection`, `SealedFiles`, `TpmSeal` |
+| Protection des clés au repos | PBKDF2-HMAC-SHA256 600 000 itérations, sel 16 octets ; AES-256-GCM nonce aléatoire 12 octets ; ou secret scellé par le TPM 2.0 (lié aux PCR en option) | `crypto/KeyFiles`, `KeyProtection`, `TpmSeal` |
 | Mises à jour | Manifeste signé par la clé de l'éditeur (Ed25519 + ML-DSA-65), numéro de version croissant, empreinte de l'artefact | `release` |
 | Anti-rejeu des requêtes au relais | horodatage ± 5 min, identifiant de requête unique dans la fenêtre, en base partagée par les instances | `protocol/ReplayGuard`, `relay/ReplayStore` |
 | Anti-retour en arrière | numéros d'émission des entrées, numéros de version des configurations (plancher gardé par la box), numéros de version du logiciel | `directory/EntryVerifier`, `configuration/CentralRules`, `configuration/KnownDocuments`, `release` |

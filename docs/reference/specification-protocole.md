@@ -447,7 +447,7 @@ Questions de la v0.2 tranchées : JSON sans canonicalisation (signature des octe
 
 | Module | Contenu |
 |---|---|
-| `backend/protocol` (nouveau) | Requêtes signées (chaîne canonique, anti-rejeu), enveloppe des messages, découpage et empreintes, formats (description, annonce). Partagé par la box et le relais. Couvert par des vecteurs de test. S'appuie sur `backend/directory` (suite `IU1`, annuaire). |
+| `backend/protocol` (nouveau) | Requêtes signées (chaîne canonique, anti-rejeu), enveloppe des messages, découpage et empreintes, formats (description, annonce). Partagé par la box et le relais. Couvert par des vecteurs de test. S'appuie sur `backend/crypto` (suite `IU1`). |
 | `backend/transport` | Nouvel adaptateur `iu` qui implémente `TransportPort`, à côté de `simplex` ; le choix se fait par configuration. |
 | `backend/relay` (nouvelle application) | Relais IU-FILE + IU-MSG : Spring Boot, PostgreSQL pour les métadonnées, disque pour les morceaux ; lit l'annuaire pour vérifier les déposants. |
 

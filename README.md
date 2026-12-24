@@ -37,7 +37,8 @@ Le transport est propre à ImagUnity : **IU-T** ([spécification](docs/reference
 ```
 backend/     Java 25, Spring Boot 4, Maven multi-modules
   domain/          modèle métier, machine à états des transferts
-  directory/       annuaire signé : identités, entrées, clés protégées (phrase de passe, TPM)
+  crypto/          signatures et chiffrement hybrides, clés protégées (phrase de passe, TPM)
+  directory/       annuaire signé : identités, entrées, vérification
   directory-admin/ outil du responsable : ligne de commande et interface locale
   rules/           moteur de règles DICOM : conditions, priorité, routage
   dicom/           adaptateur DICOM (dcm4che) : C-STORE, STOW-RS, restitution
