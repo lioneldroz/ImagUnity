@@ -12,4 +12,9 @@ public final class LostChunksNow {
         LostChunks lostChunks = ((IuTransport) transport).outgoing().lostChunks();
         lostChunks.watched().forEach(lostChunks::check);
     }
+
+    /** Vrai si plus aucun envoi (ni réception) n'est en cours. */
+    public static boolean idle(TransportPort transport) {
+        return !((IuTransport) transport).busy();
+    }
 }

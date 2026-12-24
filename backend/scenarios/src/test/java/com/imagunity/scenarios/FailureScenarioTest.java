@@ -186,6 +186,7 @@ class FailureScenarioTest {
         Studies.Study study = Studies.ct(1, 2);
         assertThat(a.cstore("IU_TO_B", study)).containsOnly(0);
         a.console.awaitSent(study.uid(), "ANNOUNCED");
+        a.awaitUploaded();
         bench.relay.stop();
         assertThat(bench.relay.loseChunks()).isPositive();
         bench.relay.start();

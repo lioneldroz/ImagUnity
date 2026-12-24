@@ -184,4 +184,9 @@ final class Box implements AutoCloseable {
     void lookForLostChunks() {
         LostChunksNow.check(context.getBean(TransportPort.class));
     }
+
+    /** Attend que les paquets annoncés soient entièrement sur le relais : l'annonce part avant la fin de leur envoi. */
+    void awaitUploaded() {
+        Waits.await(() -> LostChunksNow.idle(context.getBean(TransportPort.class)), "fin des envois de " + spec.name());
+    }
 }
