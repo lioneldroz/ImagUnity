@@ -1,0 +1,43 @@
+name: Java et Maven
+description: Installe le JDK et rend le cache Maven, le même pour toutes les tâches
+
+# Quand un pom.xml change, la clé change aussi : le cache le plus récent est rendu quand même (restore-keys), et Maven ne
+# télécharge que ce qui manque. Repartir d'un cache vide multipliait les refus de Maven Central (erreur 429).
+#
+# Une seule tâche enregistre le cache (« backend » de ci.yml) : un cache n'est jamais réécrit sous la même clé, et une
+# tâche plus courte y laisserait trop peu. Il ne fait que grossir : pour repartir d'un cache vide, changer « maven-1 ».
+#
+# La livraison ne l'utilise pas : elle ne part que des dépôts officiels (empoisonnement de cache).
+
+inputs:
+  enregistrer:
+    description: "'true' : enregistre le cache à la fin de la tâche, si elle réussit"
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin     # JDK Eclipse Temurin (build OpenJDK)
+        java-version: '25'
+    - name: Cache Maven (lu, puis enregistré à la fin)
+      if: inputs.enregistrer == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper/dists
+        # ci.yml et cette action : changer les commandes renouvelle aussi la clé.
+        key: maven-1-${{ runner.os }}-${{ hashFiles('**/pom.xml', '**/maven-wrapper.properties', '.github/workflows/ci.yml', '.github/actions/java-maven/*') }}
+        restore-keys: maven-1-${{ runner.os }}-
+    - name: Cache Maven (lu seulement)
+      if: inputs.enregistrer != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper/dists
+        # ci.yml et cette action : changer les commandes renouvelle aussi la clé.
+        key: maven-1-${{ runner.os }}-${{ hashFiles('**/pom.xml', '**/maven-wrapper.properties', '.github/workflows/ci.yml', '.github/actions/java-maven/*') }}
+        restore-keys: maven-1-${{ runner.os }}-

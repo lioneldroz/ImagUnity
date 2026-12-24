@@ -38,16 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false   # le jeton GitHub ne reste pas dans le dépôt cloné
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-          cache-read-only: true      # Enregistré par la tâche « backend » de ci.yml seule
-          cache-dependency-path: |         # Même clé dans toutes les tâches ; ci.yml : changer les commandes la renouvelle
-            **/pom.xml
-            **/maven-wrapper.properties
-            .github/workflows/ci.yml
+      - uses: ./.github/actions/java-maven
 
       - name: Nomenclature du backend (CycloneDX)
         working-directory: backend

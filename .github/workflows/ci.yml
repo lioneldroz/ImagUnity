@@ -29,18 +29,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1  — Récupère le code du dépôt sur la machine
         with:
           persist-credentials: false   # le jeton GitHub ne reste pas dans le dépôt cloné
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0  — Installe le JDK
+      - uses: ./.github/actions/java-maven   # JDK 25 et cache Maven
         with:
-          distribution: temurin     # JDK Eclipse Temurin (build OpenJDK)
-          java-version: '25'
-          # Met en cache ~/.m2 pour accélérer les builds suivants. Cette tâche est la seule à l'enregistrer : un cache
-          # n'est jamais réécrit sous la même clé, et une tâche plus courte y laisserait trop peu (téléchargements à
-          # chaque passage, refusés parfois par Maven Central : erreur 429). Les autres ne font que le lire.
-          cache: maven
-          cache-dependency-path: |         # Même clé dans toutes les tâches ; ci.yml : changer les commandes la renouvelle
-            **/pom.xml
-            **/maven-wrapper.properties
-            .github/workflows/ci.yml
+          enregistrer: 'true'   # Seule cette tâche enregistre le cache ; les autres ne font que le lire
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0  — La console React est construite et embarquée dans le jar de la box
         with:
           node-version: '24'
@@ -124,16 +115,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false   # le jeton GitHub ne reste pas dans le dépôt cloné
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-          cache-read-only: true      # Enregistré par la tâche « backend » seule
-          cache-dependency-path: |         # Même clé dans toutes les tâches ; ci.yml : changer les commandes la renouvelle
-            **/pom.xml
-            **/maven-wrapper.properties
-            .github/workflows/ci.yml
+      - uses: ./.github/actions/java-maven
       - name: Nomenclature du backend (CycloneDX)
         working-directory: backend
         run: >
@@ -239,16 +221,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false   # le jeton GitHub ne reste pas dans le dépôt cloné
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: maven
-          cache-read-only: true      # Enregistré par la tâche « backend » seule
-          cache-dependency-path: |         # Même clé dans toutes les tâches ; ci.yml : changer les commandes la renouvelle
-            **/pom.xml
-            **/maven-wrapper.properties
-            .github/workflows/ci.yml
+      - uses: ./.github/actions/java-maven
 
       - name: Scripts shell (shellcheck)
         run: >
