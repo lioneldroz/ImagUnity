@@ -58,6 +58,8 @@ deploy/      installation (site central, box systemd), livraison, banc d'essai (
 docs/        guides, référence, historique, audit : voir l'index docs/README.md
 ```
 
+Schéma des modules du backend et de leurs dépendances : [docs/reference/modules.md](docs/reference/modules.md).
+
 ## Installation
 
 Sous Rocky Linux 10, en deux parties :

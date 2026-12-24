@@ -15,6 +15,7 @@
 
 | Document | Sujet |
 |---|---|
+| [Modules du backend](reference/modules.md) | schéma des modules, contenu, dépendances, ce que contient chaque logiciel livré |
 | [Spécification du protocole IU-T](reference/specification-protocole.md) | transport : relais IU-FILE et IU-MSG, files, morceaux, plusieurs relais, relais réparti |
 | [Annuaire signé](reference/annuaire-signe.md) | identité des box, enrôlement, révocation, messages signés, protection des clés |
 | [Chiffrement applicatif des paquets](reference/chiffrement-applicatif.md) | chiffrement pour la box destinataire (X25519 + ML-KEM-768) |
