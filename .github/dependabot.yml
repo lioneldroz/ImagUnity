@@ -29,6 +29,11 @@ updates:
     schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Paris }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 5
+    ignore:
+      # Types de Node : même version majeure que le Node qui construit la console (24, voir node-version dans les
+      # workflows). À changer à la main, en même temps que lui.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
     groups:
       npm-mineures:
         update-types: [minor, patch]
