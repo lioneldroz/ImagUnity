@@ -12,9 +12,9 @@ Le code source de ces composants est disponible auprès de leurs auteurs. ImagUn
 - ch.qos.logback:logback-core 1.6.8 : EPL-2.0
 - com.h2database:h2 2.4.240 : MPL-2.0
 - jakarta.annotation:jakarta.annotation-api 3.0.0 : EPL-2.0
-- org.dcm4che:dcm4che-core 5.35.2 : MPL-1.1
-- org.dcm4che:dcm4che-dict 5.35.2 : MPL-1.1
-- org.dcm4che:dcm4che-net 5.35.2 : MPL-1.1
+- org.dcm4che:dcm4che-core 5.36.0 : MPL-1.1
+- org.dcm4che:dcm4che-dict 5.36.0 : MPL-1.1
+- org.dcm4che:dcm4che-net 5.36.0 : MPL-1.1
 
 ## Liste complète
 
@@ -51,9 +51,9 @@ Le code source de ces composants est disponible auprès de leurs auteurs. ImagUn
 | org.apache.tomcat.embed:tomcat-embed-el | 11.0.30 | Apache-2.0 |  |
 | org.apache.tomcat.embed:tomcat-embed-websocket | 11.0.30 | Apache-2.0 |  |
 | org.checkerframework:checker-qual | 3.55.1 | MIT |  |
-| org.dcm4che:dcm4che-core | 5.35.2 | MPL-1.1 | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later |
-| org.dcm4che:dcm4che-dict | 5.35.2 | MPL-1.1 | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later |
-| org.dcm4che:dcm4che-net | 5.35.2 | MPL-1.1 | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later |
+| org.dcm4che:dcm4che-core | 5.36.0 | MPL-1.1 | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later |
+| org.dcm4che:dcm4che-dict | 5.36.0 | MPL-1.1 | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later |
+| org.dcm4che:dcm4che-net | 5.36.0 | MPL-1.1 | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later |
 | org.flywaydb:flyway-core | 12.11.0 | Apache-2.0 |  |
 | org.flywaydb:flyway-database-postgresql | 12.11.0 | Apache-2.0 |  |
 | org.hdrhistogram:HdrHistogram | 2.2.2 | CC0-1.0 | CC0-1.0 OR BSD-2-Clause |
