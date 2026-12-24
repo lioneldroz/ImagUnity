@@ -10,7 +10,6 @@ import com.imagunity.directory.DirectoryException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Json;
-import com.imagunity.directory.MuteServer;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;

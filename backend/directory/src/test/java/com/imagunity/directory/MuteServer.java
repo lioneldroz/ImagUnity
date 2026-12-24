@@ -10,12 +10,12 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Serveur qui répond ce texte à chaque connexion, puis se tait sans la fermer : annuaire ou intermédiaire figé. */
-public final class MuteServer implements AutoCloseable {
+final class MuteServer implements AutoCloseable {
 
     private final ServerSocket server;
     private final List<Socket> open = new CopyOnWriteArrayList<>();
 
-    public MuteServer(String said) throws IOException {
+    MuteServer(String said) throws IOException {
         server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
         Thread.ofVirtual().start(() -> {
             try {
@@ -32,7 +32,7 @@ public final class MuteServer implements AutoCloseable {
         });
     }
 
-    public URI url() {
+    URI url() {
         return URI.create("http://127.0.0.1:" + server.getLocalPort());
     }
 

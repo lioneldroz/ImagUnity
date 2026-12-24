@@ -40,7 +40,7 @@ Documents de référence (tous dans `docs/`) :
 **Tout le système** :
 
 1. **Conception cryptographique** : suite `IU1`, construction hybride post-quantique, documents signés, anti-rejeu, anti-retour en arrière, chiffrement applicatif, protection des clés (phrase de passe, TPM), mises à jour signées.
-2. **Revue de code ciblée** (Java 25, Spring Boot 4) : modules `protocol`, `directory`, `packaging`, `transport`, `relay`, `orchestration`, `rules`, `dicom`, `configuration`, `api`, `app`, `directory-server`, `release` ; console React (`frontend/`).
+2. **Revue de code ciblée** (Java 25, Spring Boot 4) : modules `protocol`, `directory`, `packaging`, `transport`, `relay`, `orchestration`, `rules`, `dicom`, `configuration`, `api`, `app`, `directory-admin`, `directory-server`, `release` ; console React (`frontend/`).
 3. **Tests d'intrusion boîte grise** sur une pile déployée (§ 7) : box (console, API, DICOM, STOW-RS), relais (IU-FILE, IU-MSG, répartiteur), service d'annuaire (API, interface d'administration).
 4. **Déploiement** : images, Compose, manifestes K3s, chaîne d'intégration (GitHub Actions).
 

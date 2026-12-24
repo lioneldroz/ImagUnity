@@ -4,7 +4,7 @@ Tests automatiques des interfaces web d'ImagUnity au regard du [RGAA 4.1.2](http
 
 **Interfaces couvertes** :
 - administration du service d'annuaire (`/admin/`, fichiers de `backend/directory-server/src/main/resources/static/admin/`) : `tests/admin.spec.js` ;
-- interface locale du responsable (outil du poste du responsable, fichiers de `backend/directory/src/main/resources/com/imagunity/directory/admin/interface/`) : `tests/responsable.spec.js`, dans chacun des huit onglets, sans organisation et avec, et dans les fenêtres de signature et de confirmation ;
+- interface locale du responsable (outil du poste du responsable, fichiers de `backend/directory-admin/src/main/resources/com/imagunity/directory/admin/interface/`) : `tests/responsable.spec.js`, dans chacun des huit onglets, sans organisation et avec, et dans les fenêtres de signature et de confirmation ;
 - console de la box (React, `frontend/`), **telle qu'elle est construite** (`frontend/dist`) : `tests/console.spec.js`, flux d'événements de la box simulé lui aussi.
 
 ## Ce qui est contrôlé

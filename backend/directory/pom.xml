@@ -12,7 +12,7 @@
 
     <artifactId>imagunity-directory</artifactId>
     <name>ImagUnity — directory</name>
-    <description>Annuaire signé : identités hybrides des box, entrées signées par le responsable, vérification, outil du responsable</description>
+    <description>Annuaire signé : identités hybrides des box, entrées signées par le responsable, vérification</description>
 
     <dependencies>
         <dependency>

@@ -94,11 +94,12 @@ L'outil est en ligne de commande, et le responsable l'exécute sur un poste qui 
 | `verifier --cle-publique <fichier> --entree <fichier>` | Vérifie une entrée et affiche son état |
 | `proteger --cles <fichier> [--box]` | Chiffre par phrase de passe une clé existante en clair (§ 9) |
 
-Lancement, en attendant un paquet dédié (étape B) :
+L'outil (module `backend/directory-admin`) est livré dans le jar du service d'annuaire et se lance depuis ce jar :
 
 ```bash
-cd backend && ./mvnw -q -pl directory package dependency:build-classpath -Dmdep.outputFile=cp.txt
-LANG=C.UTF-8 java -cp directory/target/classes:$(cat cp.txt) com.imagunity.directory.DirectoryAdmin <commande> …
+cd backend && sh ./mvnw -q -DskipTests -pl directory-server -am package
+LANG=C.UTF-8 java -cp directory-server/target/imagunity-directory.jar -Dloader.main=com.imagunity.directory.DirectoryAdmin \
+    org.springframework.boot.loader.launch.PropertiesLauncher <commande> …
 ```
 
 Le terminal doit être en UTF-8 (`LANG=C.UTF-8` ou équivalent). Sinon, la JVM décode mal les arguments accentués, par exemple un nom de box avec « — ».
