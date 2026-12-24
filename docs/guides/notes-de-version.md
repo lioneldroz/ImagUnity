@@ -7,7 +7,7 @@
 - **Spring Boot 4.2.1** (au lieu de 4.1.4), avec les composants qui l'accompagnent. À déployer : service d'annuaire, relais et box. Aucun réglage à changer.
   - La base H2 de la box reste en version 2.4.240 : la suivante n'ouvre pas toujours une base laissée par une coupure de courant.
 
-- **Autres bibliothèques** : dcm4che 5.36.0 (échanges DICOM) et zstd 1.6.0 (compression) dans la box, SDK S3 2.61.1 dans le relais. Aucun réglage à changer.
+- **Autres bibliothèques** : dcm4che 5.36.0 (échanges DICOM) et zstd 1.6.0 (compression) dans la box, SDK S3 2.61.2 dans le relais. Aucun réglage à changer.
   - Des box de versions différentes continuent d'échanger : les paquets compressés se relisent dans les deux sens.
   - À essayer sur une première box avec le PACS du site, et sur un relais de recette si les morceaux sont gardés en S3 : ces deux échanges ne sont que simulés dans les essais.
 
