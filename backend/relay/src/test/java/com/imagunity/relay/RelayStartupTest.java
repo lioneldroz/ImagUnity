@@ -3,8 +3,8 @@ package com.imagunity.relay;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.SignedDocument;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.relay.chunks.IncomingChunks;
 import com.imagunity.relay.common.RelayException;
 import com.imagunity.relay.directory.RelayDirectoryStore;

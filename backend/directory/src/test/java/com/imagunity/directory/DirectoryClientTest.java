@@ -2,6 +2,7 @@ package com.imagunity.directory;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.TrustException;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;

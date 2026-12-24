@@ -1,12 +1,12 @@
 package com.imagunity.directoryserver.configuration;
 
 import com.imagunity.configuration.ConfigurationCompiler;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationReport;
-import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.common.ConflictException;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.common.Outcome;

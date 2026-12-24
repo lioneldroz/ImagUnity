@@ -1,9 +1,9 @@
 package com.imagunity.orchestration;
 
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.EnrollmentRequest;
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;

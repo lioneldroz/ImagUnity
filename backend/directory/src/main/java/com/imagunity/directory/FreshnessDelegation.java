@@ -1,6 +1,7 @@
 package com.imagunity.directory;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.imagunity.crypto.HybridPublicKey;
 import java.time.Instant;
 import java.util.Objects;
 

@@ -1,6 +1,6 @@
 package com.imagunity.transport.iu;
 
-import com.imagunity.directory.Digests;
+import com.imagunity.crypto.Digests;
 import com.imagunity.protocol.Codec;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportException;

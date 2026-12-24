@@ -1,14 +1,14 @@
 package com.imagunity.directory.admin;
 
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.KeyFiles;
+import com.imagunity.crypto.KeyProtection;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.EnrollmentRequest;
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
-import com.imagunity.directory.KeyProtection;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.OrganizationFingerprint;
 import com.imagunity.directory.OrganizationPublicKey;
-import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

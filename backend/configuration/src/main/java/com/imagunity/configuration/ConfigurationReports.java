@@ -1,9 +1,9 @@
 package com.imagunity.configuration;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.ConfigurationReport;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.NodeCheck;
-import com.imagunity.directory.SignedDocument;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

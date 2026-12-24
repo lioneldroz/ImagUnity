@@ -3,9 +3,9 @@ package com.imagunity.release;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.Suite;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.Suite;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

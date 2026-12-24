@@ -3,10 +3,10 @@ package com.imagunity.protocol;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.SignedDocument;
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.SignedDocument;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;

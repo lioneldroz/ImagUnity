@@ -1,7 +1,7 @@
 package com.imagunity.directoryserver.configuration;
 
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.OrganizationPublicKey;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.directoryserver.common.Deposits;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;

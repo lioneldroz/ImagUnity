@@ -2,6 +2,11 @@ package com.imagunity.directory;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

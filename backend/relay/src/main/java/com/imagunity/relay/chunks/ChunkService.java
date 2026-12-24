@@ -1,6 +1,6 @@
 package com.imagunity.relay.chunks;
 
-import com.imagunity.directory.Suite;
+import com.imagunity.crypto.Suite;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.OpaqueIds;

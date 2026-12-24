@@ -1,8 +1,8 @@
 package com.imagunity.persistence;
 
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.SerialMemory;
-import com.imagunity.directory.SignedDocument;
 import java.lang.System.Logger.Level;
 import java.time.Instant;
 import java.util.List;

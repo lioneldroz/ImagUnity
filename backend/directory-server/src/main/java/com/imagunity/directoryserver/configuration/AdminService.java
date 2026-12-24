@@ -1,7 +1,7 @@
 package com.imagunity.directoryserver.configuration;
 
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.entries.PublishedBoxes;
 import com.imagunity.rules.PriorityRule;

@@ -1,9 +1,9 @@
 package com.imagunity.directoryserver.enrollment;
 
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EnrollmentSubmission;
-import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.common.ConflictException;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.entries.PublicationService;

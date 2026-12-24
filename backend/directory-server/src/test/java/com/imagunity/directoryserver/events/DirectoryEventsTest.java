@@ -3,12 +3,12 @@ package com.imagunity.directoryserver.events;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EntryVerifier;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SerialMemory;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.directoryserver.TestDatabase;
 import com.imagunity.directoryserver.entries.EntryStore;
 import java.time.Clock;

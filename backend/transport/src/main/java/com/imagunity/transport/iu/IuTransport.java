@@ -1,7 +1,7 @@
 package com.imagunity.transport.iu;
 
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.transport.PeerId;
 import com.imagunity.transport.TransportEvent;

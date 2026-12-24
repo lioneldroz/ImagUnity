@@ -3,16 +3,16 @@ package com.imagunity.relay.directory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.EntryVerifier;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SerialMemory;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.SignedRequest;
 import com.imagunity.relay.RelayFixture;

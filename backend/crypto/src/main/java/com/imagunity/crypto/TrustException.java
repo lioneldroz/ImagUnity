@@ -1,4 +1,4 @@
-package com.imagunity.directory;
+package com.imagunity.crypto;
 
 /**
  * Pièce à laquelle on ne peut pas se fier : signature fausse, clé altérée, autre organisation, retour en arrière, format

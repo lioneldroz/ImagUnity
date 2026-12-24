@@ -1,6 +1,6 @@
 package com.imagunity.orchestration;
 
-import com.imagunity.directory.SealedFiles;
+import com.imagunity.crypto.SealedFiles;
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.domain.storage.DurableFiles;

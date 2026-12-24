@@ -1,10 +1,10 @@
 package com.imagunity.config.directory;
 
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
-import com.imagunity.directory.TpmSeal;
-import com.imagunity.directory.TrustException;
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.KeyFiles;
+import com.imagunity.crypto.TpmSeal;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.orchestration.BoxIdentity;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

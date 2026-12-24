@@ -1,7 +1,7 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.TrustException;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.io.UncheckedIOException;

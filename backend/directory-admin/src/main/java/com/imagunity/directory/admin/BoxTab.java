@@ -1,7 +1,7 @@
 package com.imagunity.directory.admin;
 
+import com.imagunity.crypto.HybridPublicKey;
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.admin.LocalInterface.Refusal;
 import com.imagunity.directory.admin.PublishedDirectory.Published;

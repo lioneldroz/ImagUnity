@@ -3,8 +3,8 @@ package com.imagunity.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.SealedFiles;
 import com.imagunity.directory.LocalDirectory;
-import com.imagunity.directory.SealedFiles;
 import com.imagunity.domain.exam.ReceivedInstance;
 import com.imagunity.domain.exam.ReceivedStudy;
 import com.imagunity.domain.exam.StudyRestorer;

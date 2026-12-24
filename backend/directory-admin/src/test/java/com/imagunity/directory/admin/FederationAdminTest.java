@@ -2,13 +2,13 @@ package com.imagunity.directory.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.Json;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.Recognition;
-import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

@@ -3,8 +3,8 @@ package com.imagunity.transport.iu;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.FileDescription;
 import com.imagunity.protocol.MessageEnvelope;

@@ -2,9 +2,9 @@ package com.imagunity.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.HybridSignature;
-import com.imagunity.directory.SignedDocument;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridSignature;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.domain.peer.Peer;
 import java.time.Instant;
 import java.time.ZoneOffset;

@@ -1,8 +1,8 @@
 package com.imagunity.transport.iu.file;
 
-import com.imagunity.directory.Digests;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.Suite;
+import com.imagunity.crypto.Digests;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.Suite;
 import com.imagunity.domain.storage.FileDigests;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Chunks;

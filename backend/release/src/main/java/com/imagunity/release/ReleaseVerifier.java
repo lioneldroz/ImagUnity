@@ -1,7 +1,7 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.SignedDocument;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.SignedDocument;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;

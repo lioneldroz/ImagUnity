@@ -3,10 +3,10 @@ package com.imagunity.directoryserver.federation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.EnrollmentRequest;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Organization;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.directoryserver.TestDatabase;
 import java.time.Duration;
 import java.time.Instant;

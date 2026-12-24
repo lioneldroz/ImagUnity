@@ -1,8 +1,8 @@
 package com.imagunity.transport.iu.message;
 
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.HybridPublicKey;
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
 import com.imagunity.protocol.SignedMessage;
 import com.imagunity.transport.iu.relay.Backoff;
 import com.imagunity.transport.iu.relay.CapabilityKeys;

@@ -1,10 +1,10 @@
 package com.imagunity.relay;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.EnrollmentRequest;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.OrganizationPublicKey;
-import com.imagunity.directory.SignedDocument;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;

@@ -1,6 +1,6 @@
 package com.imagunity.relay.queues;
 
-import com.imagunity.directory.Suite;
+import com.imagunity.crypto.Suite;
 import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.OpaqueIds;
 import com.imagunity.relay.RelayProperties;

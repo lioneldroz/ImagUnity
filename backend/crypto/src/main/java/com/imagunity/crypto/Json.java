@@ -1,10 +1,10 @@
-package com.imagunity.directory;
+package com.imagunity.crypto;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Lecture et écriture JSON des pièces de l'annuaire ; un champ inconnu est refusé. */
+/** Lecture et écriture JSON des pièces signées et des fichiers de clés ; un champ inconnu est refusé. */
 public final class Json {
 
     public static final JsonMapper MAPPER = JsonMapper.builder()

@@ -1,6 +1,6 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.TrustException;
+import com.imagunity.crypto.TrustException;
 import java.io.Console;
 import java.io.IOException;
 import java.io.PrintStream;

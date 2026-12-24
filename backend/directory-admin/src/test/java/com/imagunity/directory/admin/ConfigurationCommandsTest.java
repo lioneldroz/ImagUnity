@@ -2,9 +2,9 @@ package com.imagunity.directory.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.OrganizationPublicKey;
-import com.imagunity.directory.SignedDocument;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;

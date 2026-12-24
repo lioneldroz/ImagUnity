@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.imagunity.configuration.ConfigurationCompiler;
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Organization;
 import com.imagunity.directoryserver.TestDatabase;
 import com.imagunity.directoryserver.common.InvalidDocumentException;

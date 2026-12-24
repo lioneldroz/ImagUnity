@@ -1,7 +1,7 @@
 package com.imagunity.transport.iu.message;
 
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.Suite;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.Suite;
 import com.imagunity.protocol.Codec;
 import com.imagunity.transport.iu.relay.RelayHttp;
 import com.imagunity.transport.iu.relay.RelayRefusedException;

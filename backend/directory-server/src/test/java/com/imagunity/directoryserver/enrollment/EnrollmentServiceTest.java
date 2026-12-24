@@ -3,9 +3,9 @@ package com.imagunity.directoryserver.enrollment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EnrollmentSubmission;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Organization;
 import com.imagunity.directoryserver.TestDatabase;
 import com.imagunity.directoryserver.entries.EntryStore;

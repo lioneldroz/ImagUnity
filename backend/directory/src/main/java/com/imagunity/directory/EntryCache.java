@@ -1,5 +1,6 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.SignedDocument;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

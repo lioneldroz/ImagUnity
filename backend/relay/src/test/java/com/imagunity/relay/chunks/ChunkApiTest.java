@@ -2,8 +2,8 @@ package com.imagunity.relay.chunks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.directory.Digests;
-import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.crypto.Digests;
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.Codec;

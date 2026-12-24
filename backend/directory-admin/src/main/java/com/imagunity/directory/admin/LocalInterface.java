@@ -1,7 +1,7 @@
 package com.imagunity.directory.admin;
 
-import com.imagunity.directory.Json;
-import com.imagunity.directory.TrustException;
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.TrustException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

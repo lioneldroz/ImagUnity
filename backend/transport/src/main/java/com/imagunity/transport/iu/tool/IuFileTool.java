@@ -1,7 +1,7 @@
 package com.imagunity.transport.iu.tool;
 
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.KeyFiles;
 import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.FileDescription;
@@ -167,7 +167,7 @@ public final class IuFileTool {
 
     private int sendMessage(Map<String, String> o) throws IOException {
         Path keys = Path.of(require(o, "cles"));
-        com.imagunity.directory.HybridKemPublicKey recipient = KeyFiles.readEncryptionPrivate(
+        com.imagunity.crypto.HybridKemPublicKey recipient = KeyFiles.readEncryptionPrivate(
                 Path.of(require(o, "destinataire-chiffrement")), phrase()).publicKey();
         IuMessenger messenger = new IuMessenger(new IuMsgClient(http, Clock.systemUTC()), boxId(keys),
                 identity(keys), Clock.systemUTC(), retry);
@@ -187,12 +187,12 @@ public final class IuFileTool {
                         com.imagunity.directory.SerialMemory.inMemory(), Clock.systemUTC()),
                 new com.imagunity.directory.EntryCache() {
                     @Override
-                    public void save(UUID boxId, long serial, com.imagunity.directory.SignedDocument document,
+                    public void save(UUID boxId, long serial, com.imagunity.crypto.SignedDocument document,
                                      Instant fetchedAt) {
                     }
 
                     @Override
-                    public List<com.imagunity.directory.SignedDocument> entries() {
+                    public List<com.imagunity.crypto.SignedDocument> entries() {
                         return List.of();
                     }
                 }, Clock.systemUTC());

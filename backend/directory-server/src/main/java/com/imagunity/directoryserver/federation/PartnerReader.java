@@ -1,12 +1,12 @@
 package com.imagunity.directoryserver.federation;
 
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.EntryVerifier;
 import com.imagunity.directory.FreshnessProof;
 import com.imagunity.directory.Recognition;
 import com.imagunity.directory.SerialMemory;
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.TrustException;
 import java.net.URI;
 import java.time.Clock;
 import java.util.List;

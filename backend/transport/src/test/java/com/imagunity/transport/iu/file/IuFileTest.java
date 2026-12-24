@@ -3,7 +3,7 @@ package com.imagunity.transport.iu.file;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.protocol.FileDescription;
 import com.imagunity.transport.TransportException;

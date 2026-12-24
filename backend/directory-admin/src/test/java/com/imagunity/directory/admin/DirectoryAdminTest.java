@@ -2,9 +2,9 @@ package com.imagunity.directory.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.KeyFiles;
 import com.imagunity.directory.EnrollmentRequest;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;

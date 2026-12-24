@@ -2,6 +2,7 @@ package com.imagunity.directory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.crypto.HybridKeyPair;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

@@ -1,11 +1,11 @@
 package com.imagunity.directoryserver.federation;
 
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.Freshness;
 import com.imagunity.directory.FreshnessDelegation;
-import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.Recognition;
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.TrustException;
 import java.time.Clock;
 import java.util.List;
 import java.util.NoSuchElementException;

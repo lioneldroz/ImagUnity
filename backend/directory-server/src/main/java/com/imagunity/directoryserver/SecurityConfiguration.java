@@ -1,6 +1,6 @@
 package com.imagunity.directoryserver;
 
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.crypto.KeyFiles;
 import com.imagunity.directoryserver.access.AdminHeaderFilter;
 import com.imagunity.directoryserver.access.RestrictedReadFilter;
 import com.imagunity.directoryserver.entries.PublishedBoxes;

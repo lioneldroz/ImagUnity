@@ -1,6 +1,6 @@
 package com.imagunity.orchestration;
 
-import com.imagunity.directory.SealedFiles;
+import com.imagunity.crypto.SealedFiles;
 import com.imagunity.domain.peer.Peer;
 import java.io.IOException;
 import java.nio.file.Path;

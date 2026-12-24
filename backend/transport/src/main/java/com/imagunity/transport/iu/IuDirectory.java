@@ -1,8 +1,8 @@
 package com.imagunity.transport.iu;
 
+import com.imagunity.crypto.HybridKemPublicKey;
+import com.imagunity.crypto.HybridPublicKey;
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.HybridKemPublicKey;
-import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.transport.TransportException;
 import com.imagunity.transport.iu.message.QueueAddress;

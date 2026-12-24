@@ -1,6 +1,6 @@
 package com.imagunity.protocol;
 
-import com.imagunity.directory.Suite;
+import com.imagunity.crypto.Suite;
 import java.net.URI;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;

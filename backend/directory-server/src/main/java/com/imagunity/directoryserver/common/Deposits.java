@@ -1,6 +1,6 @@
 package com.imagunity.directoryserver.common;
 
-import com.imagunity.directory.SignedDocument;
+import com.imagunity.crypto.SignedDocument;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

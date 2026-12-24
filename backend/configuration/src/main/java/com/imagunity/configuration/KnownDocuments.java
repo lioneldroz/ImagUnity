@@ -1,9 +1,9 @@
 package com.imagunity.configuration;
 
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.TrustException;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashSet;

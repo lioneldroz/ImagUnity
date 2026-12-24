@@ -2,7 +2,7 @@ package com.imagunity.transport.iu.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.crypto.KeyFiles;
 import com.imagunity.protocol.ChunkLayout;
 import com.imagunity.transport.iu.relay.RelayHarness;
 import com.imagunity.transport.iu.relay.Retry;

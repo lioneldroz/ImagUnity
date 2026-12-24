@@ -1,11 +1,11 @@
 package com.imagunity.config.directory;
 
 import com.imagunity.api.directory.EnrollmentProgress;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EnrollmentCode;
 import com.imagunity.directory.EnrollmentSubmission;
 import com.imagunity.directory.LocalDirectory;
-import com.imagunity.directory.TrustException;
 import com.imagunity.orchestration.BoxIdentity;
 import com.imagunity.transport.TransportException;
 import com.imagunity.transport.TransportPort;

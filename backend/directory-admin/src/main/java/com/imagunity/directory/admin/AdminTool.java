@@ -1,7 +1,7 @@
 package com.imagunity.directory.admin;
 
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.JavaRuntimeCheck;
-import com.imagunity.directory.TrustException;
 import java.io.Console;
 import java.io.IOException;
 import java.io.PrintStream;

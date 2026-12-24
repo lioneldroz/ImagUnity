@@ -3,9 +3,9 @@ package com.imagunity.relay;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.Organization;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.protocol.SignedRequest;
 import com.imagunity.relay.access.ReplayStore;
 import com.imagunity.relay.chunks.ChunkContents;

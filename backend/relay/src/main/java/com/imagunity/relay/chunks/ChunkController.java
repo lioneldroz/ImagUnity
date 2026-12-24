@@ -1,6 +1,6 @@
 package com.imagunity.relay.chunks;
 
-import com.imagunity.directory.Digests;
+import com.imagunity.crypto.Digests;
 import com.imagunity.relay.access.RequestAuthenticator;
 import com.imagunity.relay.common.RelayException;
 import com.imagunity.relay.common.Requests;

@@ -1,13 +1,13 @@
 package com.imagunity.directory.admin;
 
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationTrial;
-import com.imagunity.directory.Json;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.Recognition;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.TestRequest;
 import com.imagunity.directory.admin.LocalInterface.Refusal;
 import com.imagunity.directory.admin.PublishedDirectory.Published;

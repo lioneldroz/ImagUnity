@@ -3,6 +3,13 @@ package com.imagunity.directory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKemPublicKey;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.Suite;
+import com.imagunity.crypto.TrustException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

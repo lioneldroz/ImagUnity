@@ -1,5 +1,8 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;

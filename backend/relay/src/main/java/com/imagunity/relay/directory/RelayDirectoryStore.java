@@ -2,9 +2,9 @@ package com.imagunity.relay.directory;
 
 import static com.imagunity.relay.common.Times.utc;
 
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.SerialMemory;
-import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;

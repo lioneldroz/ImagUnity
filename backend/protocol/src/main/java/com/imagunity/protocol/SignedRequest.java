@@ -1,10 +1,10 @@
 package com.imagunity.protocol;
 
-import com.imagunity.directory.Digests;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.HybridSignature;
-import com.imagunity.directory.Suite;
+import com.imagunity.crypto.Digests;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.HybridSignature;
+import com.imagunity.crypto.Suite;
 import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
 import java.security.PublicKey;

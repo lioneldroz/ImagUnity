@@ -1,7 +1,7 @@
 package com.imagunity.directoryserver.access;
 
+import com.imagunity.crypto.HybridPublicKey;
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SignedRead;
 import com.imagunity.directoryserver.entries.PublishedBoxes;
 import com.imagunity.directoryserver.federation.PartnerRelay;

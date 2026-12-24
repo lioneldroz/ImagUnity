@@ -2,6 +2,8 @@ package com.imagunity.directory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;

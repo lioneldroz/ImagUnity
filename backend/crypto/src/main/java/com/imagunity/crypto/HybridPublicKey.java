@@ -1,4 +1,4 @@
-package com.imagunity.directory;
+package com.imagunity.crypto;
 
 import java.security.PublicKey;
 import java.util.Arrays;

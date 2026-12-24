@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import com.imagunity.directory.KeyFiles;
-import com.imagunity.directory.TpmSeal;
+import com.imagunity.crypto.KeyFiles;
+import com.imagunity.crypto.TpmSeal;
 import com.imagunity.orchestration.BoxIdentity;
 import java.io.IOException;
 import java.net.ServerSocket;

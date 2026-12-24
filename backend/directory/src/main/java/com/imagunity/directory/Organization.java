@@ -1,5 +1,11 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.Suite;
+import com.imagunity.crypto.TrustException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;

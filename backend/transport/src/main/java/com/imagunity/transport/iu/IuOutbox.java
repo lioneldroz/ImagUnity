@@ -1,6 +1,6 @@
 package com.imagunity.transport.iu;
 
-import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.protocol.Codec;
 import com.imagunity.transport.iu.message.IuMsgClient;
 import com.imagunity.transport.iu.message.QueueAddress;

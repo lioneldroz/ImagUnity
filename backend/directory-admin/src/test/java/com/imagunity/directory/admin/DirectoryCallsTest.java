@@ -4,14 +4,14 @@ package com.imagunity.directory.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.EnrollmentRequest;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.Json;
 import com.imagunity.directory.Organization;
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.TrustException;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;

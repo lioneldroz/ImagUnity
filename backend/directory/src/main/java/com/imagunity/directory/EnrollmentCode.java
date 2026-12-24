@@ -1,5 +1,8 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.Digests;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TypedCode;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;

@@ -1,9 +1,9 @@
 package com.imagunity.directoryserver.entries;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.imagunity.directory.HybridPublicKey;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.OrganizationPublicKey;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.directoryserver.common.Deposits;
 import java.util.List;
 import java.util.NoSuchElementException;

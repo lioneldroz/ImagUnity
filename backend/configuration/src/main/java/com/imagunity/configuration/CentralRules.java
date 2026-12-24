@@ -1,13 +1,13 @@
 package com.imagunity.configuration;
 
 import com.imagunity.configuration.KnownDocuments.Verified;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.DirectoryClient;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.NodeCheck;
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.TrustException;
 import com.imagunity.domain.storage.DurableFiles;
 import com.imagunity.domain.transfer.HistoryPolicy;
 import com.imagunity.rules.DicomRouting;

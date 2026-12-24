@@ -3,6 +3,8 @@ package com.imagunity.directory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.TrustException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

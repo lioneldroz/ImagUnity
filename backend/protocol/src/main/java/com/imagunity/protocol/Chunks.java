@@ -1,6 +1,6 @@
 package com.imagunity.protocol;
 
-import com.imagunity.directory.Digests;
+import com.imagunity.crypto.Digests;
 import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.nio.ByteBuffer;

@@ -2,7 +2,7 @@ package com.imagunity.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.directory.SignedDocument;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.domain.peer.Peer;
 import java.time.Clock;
 import java.time.Duration;
@@ -56,11 +56,11 @@ class DirectoryPeerAuthorizationTest {
                 self.encryption().publicKey(), self.boxId(), "Box locale", Map.of(), now), now,
                 Duration.ofDays(30), 1, List.of("imagerie"), "Box locale"));
         com.imagunity.directory.Organization partner = new com.imagunity.directory.Organization("bourgogne-fc",
-                com.imagunity.directory.HybridKeyPair.generate());
+                com.imagunity.crypto.HybridKeyPair.generate());
         UUID foreign = UUID.randomUUID();
         String relay = "https://relais.bourgogne-fc.example";
         SignedDocument entry = partner.enroll(com.imagunity.directory.EnrollmentRequest.create(
-                com.imagunity.directory.HybridKeyPair.generate(), foreign, "Box de Bourgogne",
+                com.imagunity.crypto.HybridKeyPair.generate(), foreign, "Box de Bourgogne",
                 Map.of("iu", relay + "/iu/v1/queues/q"), now), now, Duration.ofDays(30), 1);
         com.imagunity.directory.LocalDirectory directory = fixture.directory(clock);
         directory.federate(new com.imagunity.directory.RecognitionVerifier("chu-exemple",

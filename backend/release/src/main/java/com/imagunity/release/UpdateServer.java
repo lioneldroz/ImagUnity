@@ -1,6 +1,6 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.SignedDocument;
+import com.imagunity.crypto.SignedDocument;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;

@@ -1,11 +1,10 @@
 package com.imagunity.directory.admin;
 
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EnrollmentSubmission;
-import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.Suite;
-import com.imagunity.directory.TrustException;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.ZoneOffset;

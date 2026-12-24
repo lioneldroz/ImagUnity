@@ -2,7 +2,7 @@ package com.imagunity.release;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.crypto.KeyFiles;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

@@ -1,4 +1,4 @@
-package com.imagunity.directory;
+package com.imagunity.crypto;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

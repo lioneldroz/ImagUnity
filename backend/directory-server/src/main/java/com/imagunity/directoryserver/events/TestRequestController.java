@@ -1,9 +1,9 @@
 package com.imagunity.directoryserver.events;
 
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.OrganizationPublicKey;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.TestRequest;
-import com.imagunity.directory.TrustException;
 import com.imagunity.directoryserver.common.Deposits;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.entries.PublishedBoxes;

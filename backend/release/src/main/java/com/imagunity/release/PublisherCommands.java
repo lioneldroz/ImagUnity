@@ -1,10 +1,10 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
-import com.imagunity.directory.KeyProtection;
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.Suite;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.KeyFiles;
+import com.imagunity.crypto.KeyProtection;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.Suite;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;

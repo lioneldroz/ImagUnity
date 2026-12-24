@@ -3,9 +3,9 @@ package com.imagunity.transport.iu.message;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.HybridPublicKey;
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
 import com.imagunity.protocol.MessageEnvelope;
 import com.imagunity.protocol.SignedMessage;
 import com.imagunity.transport.TransportException;

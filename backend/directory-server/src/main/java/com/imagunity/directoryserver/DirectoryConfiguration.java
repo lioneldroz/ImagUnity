@@ -1,9 +1,9 @@
 package com.imagunity.directoryserver;
 
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.KeyFiles;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.KeyFiles;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.OrganizationPublicKey;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.SignedRead;
 import com.imagunity.directoryserver.configuration.AdminService;
 import com.imagunity.directoryserver.configuration.ConfigurationService;

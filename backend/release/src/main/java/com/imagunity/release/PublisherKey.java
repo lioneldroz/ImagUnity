@@ -1,8 +1,8 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.HybridPublicKey;
-import com.imagunity.directory.Json;
-import com.imagunity.directory.Suite;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.Suite;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

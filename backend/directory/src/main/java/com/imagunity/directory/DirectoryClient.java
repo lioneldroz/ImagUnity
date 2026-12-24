@@ -1,6 +1,9 @@
 package com.imagunity.directory;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;

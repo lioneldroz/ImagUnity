@@ -1,7 +1,7 @@
 package com.imagunity.config.directory;
 
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.DirectoryClient;
-import com.imagunity.directory.TrustException;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;

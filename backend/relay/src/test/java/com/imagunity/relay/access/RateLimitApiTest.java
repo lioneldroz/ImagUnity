@@ -2,7 +2,7 @@ package com.imagunity.relay.access;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.SignedRequest;

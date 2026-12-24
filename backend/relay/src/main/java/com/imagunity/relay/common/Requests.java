@@ -1,6 +1,6 @@
 package com.imagunity.relay.common;
 
-import com.imagunity.directory.Digests;
+import com.imagunity.crypto.Digests;
 import com.imagunity.protocol.Codec;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;

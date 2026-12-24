@@ -1,11 +1,11 @@
 package com.imagunity.protocol;
 
-import com.imagunity.directory.Digests;
-import com.imagunity.directory.HybridKem;
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKemPublicKey;
-import com.imagunity.directory.Suite;
-import com.imagunity.directory.TrustException;
+import com.imagunity.crypto.Digests;
+import com.imagunity.crypto.HybridKem;
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKemPublicKey;
+import com.imagunity.crypto.Suite;
+import com.imagunity.crypto.TrustException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;

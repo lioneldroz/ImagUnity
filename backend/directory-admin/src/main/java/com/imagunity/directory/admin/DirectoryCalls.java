@@ -1,12 +1,12 @@
 package com.imagunity.directory.admin;
 
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.BoxEntry;
 import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.EntryVerifier;
-import com.imagunity.directory.HybridPublicKey;
 import com.imagunity.directory.SerialMemory;
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.TrustException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;

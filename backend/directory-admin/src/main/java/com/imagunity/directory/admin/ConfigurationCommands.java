@@ -1,9 +1,9 @@
 package com.imagunity.directory.admin;
 
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.CentralConfiguration;
-import com.imagunity.directory.Json;
 import com.imagunity.directory.Organization;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.directory.TestRequest;
 import java.io.IOException;
 import java.net.http.HttpResponse;

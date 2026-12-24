@@ -1,6 +1,6 @@
 package com.imagunity.relay.queues;
 
-import com.imagunity.directory.Digests;
+import com.imagunity.crypto.Digests;
 import com.imagunity.relay.access.RequestAuthenticator;
 import com.imagunity.relay.common.Requests;
 import jakarta.servlet.http.HttpServletRequest;

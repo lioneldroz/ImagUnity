@@ -3,8 +3,8 @@ package com.imagunity.directoryserver.configuration;
 import static com.imagunity.directoryserver.common.Times.instant;
 import static com.imagunity.directoryserver.common.Times.utc;
 
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.ConfigurationReport;
-import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;

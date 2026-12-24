@@ -3,11 +3,11 @@ package com.imagunity.directoryserver;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.EnrollmentRequest;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.OrganizationPublicKey;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.directoryserver.common.ConflictException;
 import com.imagunity.directoryserver.configuration.ConfigurationService;
 import com.imagunity.directoryserver.configuration.ConfigurationStore;
@@ -264,7 +264,7 @@ class DirectoryServerTest {
                 .hasMessageContaining("non confirmée").hasMessageContaining(code)
                 .hasMessageContaining("IMAGUNITY_DIRECTORY_ORGANIZATION_CODE");
         assertThatThrownBy(() -> configuration.organizationKey(with.apply(
-                com.imagunity.directory.HybridKeyPair.generate().publicKey().shortCode())))
+                com.imagunity.crypto.HybridKeyPair.generate().publicKey().shortCode())))
                 .as("empreinte d'une autre clé").hasMessageContaining("non confirmée");
         assertThat(configuration.organizationKey(with.apply(code)).organization()).isEqualTo("chu-exemple");
         assertThat(configuration.organizationKey(with.apply(" " + code.toLowerCase().replace("-", " ") + " "))

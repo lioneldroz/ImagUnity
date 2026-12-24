@@ -1,5 +1,6 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.TrustException;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Path;

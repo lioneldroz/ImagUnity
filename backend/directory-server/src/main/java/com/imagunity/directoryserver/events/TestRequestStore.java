@@ -2,7 +2,7 @@ package com.imagunity.directoryserver.events;
 
 import static com.imagunity.directoryserver.common.Times.utc;
 
-import com.imagunity.directory.SignedDocument;
+import com.imagunity.crypto.SignedDocument;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;

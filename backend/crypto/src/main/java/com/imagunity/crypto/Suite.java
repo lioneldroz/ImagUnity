@@ -1,4 +1,4 @@
-package com.imagunity.directory;
+package com.imagunity.crypto;
 
 /**
  * Suite cryptographique {@code IU1} : double signature Ed25519 + ML-DSA-65, chiffrement par KEM hybride X25519 +
@@ -16,7 +16,7 @@ public final class Suite {
     }
 
     /** Refuse une autre suite que {@code IU1}. */
-    static void require(String suite) {
+    public static void require(String suite) {
         if (!ID.equals(suite)) {
             throw new TrustException("Suite cryptographique non prise en charge : " + suite);
         }

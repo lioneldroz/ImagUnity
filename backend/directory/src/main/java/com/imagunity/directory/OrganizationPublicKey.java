@@ -1,5 +1,9 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.Suite;
+import com.imagunity.crypto.TrustException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

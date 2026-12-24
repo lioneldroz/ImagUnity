@@ -1,6 +1,6 @@
 package com.imagunity.orchestration;
 
-import com.imagunity.directory.SealedFiles;
+import com.imagunity.crypto.SealedFiles;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 

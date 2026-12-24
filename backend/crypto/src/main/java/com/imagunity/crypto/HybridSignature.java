@@ -1,4 +1,4 @@
-package com.imagunity.directory;
+package com.imagunity.crypto;
 
 /**
  * Double signature {@code IU1} : les deux doivent être valides.

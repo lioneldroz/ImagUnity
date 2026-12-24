@@ -3,6 +3,8 @@ package com.imagunity.directory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -1,5 +1,7 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.LocalDirectory.Collision;
 import java.lang.System.Logger.Level;
 import java.time.Clock;

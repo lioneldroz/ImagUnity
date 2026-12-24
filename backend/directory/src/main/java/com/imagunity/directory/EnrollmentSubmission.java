@@ -1,5 +1,8 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import java.util.Objects;
 
 /**

@@ -1,7 +1,7 @@
 package com.imagunity.transport.iu.message;
 
-import com.imagunity.directory.HybridKemPublicKey;
-import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.crypto.HybridKemPublicKey;
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.protocol.SignedMessage;
 import com.imagunity.transport.iu.relay.Retry;
 import java.time.Clock;

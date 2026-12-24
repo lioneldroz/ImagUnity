@@ -2,9 +2,9 @@ package com.imagunity.config.directory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.EntryVerifier;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.SerialMemory;
 import com.imagunity.orchestration.BoxIdentity;

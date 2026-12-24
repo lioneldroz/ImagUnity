@@ -1,6 +1,6 @@
 package com.imagunity.transport.iu;
 
-import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.protocol.ProtocolException;
 import com.imagunity.protocol.SignedMessage;
 import com.imagunity.transport.TransportException;

@@ -3,8 +3,8 @@ package com.imagunity.protocol;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.imagunity.directory.Digests;
-import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.crypto.Digests;
+import com.imagunity.crypto.HybridKeyPair;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;

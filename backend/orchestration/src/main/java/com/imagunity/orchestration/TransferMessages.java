@@ -1,6 +1,6 @@
 package com.imagunity.orchestration;
 
-import com.imagunity.directory.Digests;
+import com.imagunity.crypto.Digests;
 import com.imagunity.domain.peer.Peer;
 import java.util.Comparator;
 import java.util.List;

@@ -2,7 +2,7 @@ package com.imagunity.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.directory.HybridKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.domain.peer.Peer;
 import com.imagunity.transport.PeerId;

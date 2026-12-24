@@ -1,5 +1,9 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.LocalDirectory.SyncStatus;
 import java.lang.System.Logger.Level;
 import java.nio.charset.StandardCharsets;

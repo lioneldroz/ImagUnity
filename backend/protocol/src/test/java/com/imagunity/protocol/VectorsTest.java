@@ -2,9 +2,9 @@ package com.imagunity.protocol;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.imagunity.directory.Digests;
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridPublicKey;
+import com.imagunity.crypto.Digests;
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;

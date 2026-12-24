@@ -2,8 +2,8 @@ package com.imagunity.directoryserver.entries;
 
 import static com.imagunity.directoryserver.common.Times.utc;
 
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.SignedDocument;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

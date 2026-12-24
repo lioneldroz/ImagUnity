@@ -1,11 +1,11 @@
 package com.imagunity.scenarios;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.EnrollmentRequest;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.OrganizationPublicKey;
-import com.imagunity.directory.SignedDocument;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpRequest;

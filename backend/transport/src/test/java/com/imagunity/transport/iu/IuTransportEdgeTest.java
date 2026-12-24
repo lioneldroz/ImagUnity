@@ -3,15 +3,15 @@ package com.imagunity.transport.iu;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.imagunity.crypto.HybridKemKeyPair;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.EntryCache;
 import com.imagunity.directory.EntryVerifier;
-import com.imagunity.directory.HybridKemKeyPair;
-import com.imagunity.directory.HybridKeyPair;
 import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.Organization;
 import com.imagunity.directory.SerialMemory;
-import com.imagunity.directory.SignedDocument;
 import com.imagunity.protocol.Codec;
 import com.imagunity.protocol.SignedMessage;
 import com.imagunity.transport.PeerId;

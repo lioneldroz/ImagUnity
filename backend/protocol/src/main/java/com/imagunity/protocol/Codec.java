@@ -1,6 +1,6 @@
 package com.imagunity.protocol;
 
-import com.imagunity.directory.Json;
+import com.imagunity.crypto.Json;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.regex.Pattern;

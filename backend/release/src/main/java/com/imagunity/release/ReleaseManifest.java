@@ -1,10 +1,10 @@
 package com.imagunity.release;
 
-import com.imagunity.directory.HybridKeyPair;
-import com.imagunity.directory.Json;
-import com.imagunity.directory.SignedDocument;
-import com.imagunity.directory.Suite;
-import com.imagunity.directory.TrustException;
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.Json;
+import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.Suite;
+import com.imagunity.crypto.TrustException;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.regex.Pattern;

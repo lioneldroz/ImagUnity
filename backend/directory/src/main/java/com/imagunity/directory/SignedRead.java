@@ -1,5 +1,9 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.HybridKeyPair;
+import com.imagunity.crypto.HybridPublicKey;
+import com.imagunity.crypto.HybridSignature;
+import com.imagunity.crypto.Suite;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;

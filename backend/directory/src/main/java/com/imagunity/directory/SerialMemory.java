@@ -1,5 +1,7 @@
 package com.imagunity.directory;
 
+import com.imagunity.crypto.Digests;
+import com.imagunity.crypto.TrustException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;

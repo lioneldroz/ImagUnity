@@ -28,6 +28,7 @@
 
     <modules>
         <module>domain</module>
+        <module>crypto</module>
         <module>directory</module>
         <module>directory-admin</module>
         <module>directory-server</module>
@@ -78,6 +79,11 @@
             <dependency>
                 <groupId>com.imagunity</groupId>
                 <artifactId>imagunity-domain</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.imagunity</groupId>
+                <artifactId>imagunity-crypto</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

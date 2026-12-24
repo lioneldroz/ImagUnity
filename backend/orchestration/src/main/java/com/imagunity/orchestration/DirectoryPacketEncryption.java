@@ -1,9 +1,9 @@
 package com.imagunity.orchestration;
 
+import com.imagunity.crypto.HybridKemPublicKey;
+import com.imagunity.crypto.SealedFiles;
 import com.imagunity.directory.BoxEntry;
-import com.imagunity.directory.HybridKemPublicKey;
 import com.imagunity.directory.LocalDirectory;
-import com.imagunity.directory.SealedFiles;
 import com.imagunity.domain.peer.Peer;
 import java.io.IOException;
 import java.nio.file.Files;
