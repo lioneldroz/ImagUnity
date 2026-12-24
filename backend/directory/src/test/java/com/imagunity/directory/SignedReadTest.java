@@ -129,6 +129,35 @@ class SignedReadTest {
     }
 
     @Test
+    void aReadWhoseResultCouldNotBeSavedIsMadeAgainInFull() {
+        DirectoryClient client = client();
+        client.reading(client::fetch);
+
+        assertThatThrownBy(() -> client.reading(() -> {
+            client.fetch();
+            throw new IllegalStateException("base indisponible");
+        })).hasMessage("base indisponible");
+        client.reading(client::fetch);
+
+        assertThat(seen).extracting(Seen::pathAndQuery).containsExactly("/directory/v1/entries?since=0",
+                "/directory/v1/entries?since=7", "/directory/v1/entries?since=0");
+    }
+
+    @Test
+    void theTestRequestOfABoxIsReadIfThereIsOne() {
+        UUID box = UUID.randomUUID();
+        SignedDocument request = A.signTestRequest(box, NOW);
+        listBody = request.toJson();
+
+        assertThat(client().fetchTestRequest(box)).contains(request);
+        assertThat(seen.getLast().pathAndQuery()).isEqualTo("/directory/v1/test-requests/" + box);
+        listStatus = 404;
+        assertThat(client().fetchTestRequest(box)).as("aucune demande, ou annuaire antérieur").isEmpty();
+        listStatus = 500;
+        assertThatThrownBy(() -> client().fetchTestRequest(box)).hasMessageContaining("500");
+    }
+
+    @Test
     void partnerEntriesHaveTheirOwnCursor() {
         String partner = B.publicKey().fingerprint();
         DirectoryClient client = client().account("lecteur:secret");
