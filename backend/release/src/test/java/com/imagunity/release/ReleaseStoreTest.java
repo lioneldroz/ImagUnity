@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +27,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class ReleaseStoreTest {
@@ -173,6 +176,18 @@ class ReleaseStoreTest {
         forced.clear();
         durable.choose(dir.resolve("absent.jar"));
         assertThat(forced).containsExactly("etat.json.nouveau", "", "etat.copie.json.nouveau", "");
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void anInstalledVersionIsReadableByTheAccountOfTheBox() throws IOException {
+        Path deposited = Files.writeString(Files.createDirectories(dir.resolve("maj/depot")).resolve("box.jar"), "v2");
+        Files.writeString(Path.of(deposited + ReleaseStore.MANIFEST_SUFFIX), manifest(deposited, "0.2.0", 2).toJson());
+
+        store().importDepot();
+
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(dir.resolve("maj/versions/2"))))
+                .isEqualTo("rwxr-xr-x");
     }
 
     @Test

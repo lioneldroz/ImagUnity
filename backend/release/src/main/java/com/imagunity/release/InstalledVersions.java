@@ -9,6 +9,8 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
@@ -49,6 +51,7 @@ final class InstalledVersions {
         // (choix au démarrage et mise à jour de la nuit) ne se mélangent pas ; la première arrivée l'emporte.
         Path staging = Files.createTempDirectory(versions, STAGING + manifest.sequence() + "-");
         try {
+            readableByTheBox(staging);
             Files.copy(artifact, staging.resolve(manifest.artifact().name()));
             Files.writeString(staging.resolve(MANIFEST), document.toJson(), StandardCharsets.UTF_8);
             // Revérifie la copie : c'est elle qui sera exécutée.
@@ -66,6 +69,16 @@ final class InstalledVersions {
             DurableFiles.forceDirectories(versions, versions.getParent(), flusher);
         } finally {
             delete(staging);
+        }
+    }
+
+    /**
+     * Un dossier temporaire est fermé aux autres comptes. Sous systemd, la box tourne sous un autre compte que le
+     * lanceur : sans ces droits, elle ne pourrait pas lire la version installée, et ne démarrerait pas.
+     */
+    private static void readableByTheBox(Path folder) throws IOException {
+        if (Files.getFileStore(folder).supportsFileAttributeView(PosixFileAttributeView.class)) {
+            Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwxr-xr-x"));
         }
     }
 
