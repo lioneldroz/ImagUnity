@@ -1,16 +1,22 @@
 #!/bin/sh
 # Publie une version signée de la box sur le serveur de mises à jour du site central, après vérification :
-#   sh publier-version.sh <dossier> <canal>        canal : pilote ou general
+#   sh publier-version.sh <dossier> <canal> [<part>]     canal : pilote ou general
+# <part> : part des box qui prennent la version, de 0 à 100 (100 par défaut).
 # <dossier> contient imagunity-box.jar, imagunity-box.jar.manifeste.json et imagunity-release.jar (dossier « box »
 # d'une livraison signée, ou mises-a-jour/pilote pour promouvoir la version pilote vers « general »).
 # Vérifie la signature avec config/editeur.pub.json (empreinte EMPREINTE_EDITEUR du .env) et la présence de la
 # version dans le registre (deploy/livraison/registre-versions.json), puis dépose le jar, et seulement ensuite le
-# manifeste (latest.json) : une box ne voit jamais un manifeste sans son jar.
+# manifeste (latest.json) : une box ne voit jamais un manifeste sans son jar. Pour élargir ensuite le déploiement ou le
+# suspendre : deployer.sh.
 set -eu
 ICI=$(cd "$(dirname "$0")" && pwd)
 SOURCE=$(cd "${1:?dossier de la version}" && pwd)
 CANAL=${2:?canal : pilote ou general}
 case "$CANAL" in pilote|general) ;; *) echo "Canal inconnu : $CANAL (pilote ou general)" >&2; exit 1 ;; esac
+PART=${3:-100}
+PART_DONNEE=${3:+oui}
+case "$PART" in *[!0-9]* | ????*) PART=-1 ;; esac
+if [ "$PART" -lt 0 ] || [ "$PART" -gt 100 ]; then echo "Part des box attendue : de 0 à 100" >&2; exit 1; fi
 CLE="$ICI/config/editeur.pub.json"
 REGISTRE="$ICI/../livraison/registre-versions.json"
 for f in "$SOURCE/imagunity-box.jar" "$SOURCE/imagunity-box.jar.manifeste.json" "$SOURCE/imagunity-release.jar" \
@@ -59,11 +65,22 @@ fi
 
 CIBLE="$ICI/mises-a-jour/$CANAL"
 mkdir -p "$CIBLE"
+# Même version publiée de nouveau, sans part donnée : le déploiement en cours (part, pause) est gardé.
+DEPLOIEMENT_GARDE=
+if [ -z "$PART_DONNEE" ] && grep -qs "\"sequence\":$NUMERO," "$CIBLE/deploiement.json"; then DEPLOIEMENT_GARDE=oui; fi
 if [ "$SOURCE" != "$CIBLE" ]; then
     cp "$SOURCE/imagunity-box.jar" "$CIBLE/.$NOM_JAR.nouveau" && mv "$CIBLE/.$NOM_JAR.nouveau" "$CIBLE/$NOM_JAR"
     cp "$SOURCE/imagunity-box.jar.manifeste.json" "$CIBLE/.manifeste.nouveau"
     cp "$SOURCE/imagunity-release.jar" "$CIBLE/imagunity-release.jar"
     cp "$SOURCE/imagunity-box.jar.manifeste.json" "$CIBLE/imagunity-box.jar.manifeste.json"
+    # Déploiement avant le manifeste : aucune box ne prend la version avant de savoir si c'est son tour.
+    if [ -z "$DEPLOIEMENT_GARDE" ]; then
+        printf '{"sequence":%s,"percentage":%s,"paused":false}\n' "$NUMERO" "$PART" > "$CIBLE/.deploiement.nouveau"
+        mv "$CIBLE/.deploiement.nouveau" "$CIBLE/deploiement.json"
+    fi
     mv "$CIBLE/.manifeste.nouveau" "$CIBLE/latest.json"
+    echo "Version $VERSION (n° $NUMERO) publiée sur le canal « $CANAL »"
+else
+    echo "Version $VERSION (n° $NUMERO) déjà en place sur le canal « $CANAL »"
 fi
-echo "Version $VERSION (n° $NUMERO) publiée sur le canal « $CANAL »"
+sh "$ICI/deployer.sh" "$CANAL"

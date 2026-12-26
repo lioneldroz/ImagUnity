@@ -226,7 +226,7 @@ jobs:
       - name: Scripts shell (shellcheck)
         run: >
           shellcheck deploy/box-systemd/*.sh deploy/box-systemd/bin/*.sh deploy/box-systemd/tests/*.sh
-          deploy/site-central/*.sh deploy/livraison/*.sh backend/.mvn/*.sh
+          deploy/site-central/*.sh deploy/site-central/tests/*.sh deploy/livraison/*.sh backend/.mvn/*.sh
 
       - name: Site central (Compose et Caddy)
         working-directory: deploy/site-central
@@ -246,7 +246,11 @@ jobs:
         working-directory: backend
         run: sh ./mvnw -B -ntp -DskipTests -Djacoco.skip=true -Dconsole.skip=true -pl app,release -am package
 
-      # Fausse box signée, sous le systemd de la machine : essai d'une version, retour en arrière, confirmation.
+      - name: Publication et déploiement par vagues (site central)
+        run: sh deploy/site-central/tests/essai-deploiement.sh
+
+      # Fausse box signée, sous le systemd de la machine : essai d'une version, retour en arrière, attente d'une
+      # réception DICOM, confirmation.
       - name: Mises à jour automatiques de la box (systemd)
         run: |
           command -v pkcheck >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q polkitd; }
