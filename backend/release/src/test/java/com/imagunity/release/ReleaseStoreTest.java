@@ -220,7 +220,7 @@ class ReleaseStoreTest {
         server.start();
         try (HttpClient http = HttpClient.newHttpClient()) {
             URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
-            store().fetch(new UpdateServer(base, http, limits), 0, 0);
+            store().fetch(new UpdateServer(base, http, limits), 0, 0, "box");
         } finally {
             executor.shutdownNow();
             server.stop(0);

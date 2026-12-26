@@ -12,15 +12,17 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Optional;
 
 /**
- * Serveur de mises à jour : {@code <base>/latest.json} (manifeste signé de la dernière version) et
- * {@code <base>/<artefact>}. Il n'est pas de confiance : ce qu'il envoie est limité en taille et en temps, et vérifié
+ * Serveur de mises à jour : {@code <base>/latest.json} (manifeste signé de la dernière version),
+ * {@code <base>/deploiement.json} (facultatif : {@link Rollout}) et {@code <base>/<artefact>}. Il n'est pas de confiance : ce qu'il envoie est limité en taille et en temps, et vérifié
  * ensuite par {@link ReleaseStore}.
  */
 final class UpdateServer {
 
     static final String LATEST = "latest.json";
+    static final String ROLLOUT = "deploiement.json";
     /** Plus long manifeste lu. */
     static final int MAX_MANIFEST = 1024 * 1024;
 
@@ -41,12 +43,25 @@ final class UpdateServer {
     /** Manifeste de la dernière version publiée, non vérifié. */
     SignedDocument latest() throws IOException, InterruptedException {
         try (InputStream body = get(LATEST)) {
-            byte[] manifest = body.readNBytes(MAX_MANIFEST + 1);
-            if (manifest.length > MAX_MANIFEST) {
-                throw new IOException(LATEST + " trop long");
-            }
-            return SignedDocument.fromJson(new String(manifest, StandardCharsets.UTF_8));
+            return SignedDocument.fromJson(text(body, LATEST));
         }
+    }
+
+    /** Déploiement de la version publiée ; vide si le serveur n'en a pas : toutes les box sont concernées. */
+    Optional<Rollout> rollout() throws IOException, InterruptedException {
+        try (InputStream body = get(ROLLOUT)) {
+            return Optional.of(Rollout.parse(text(body, ROLLOUT)));
+        } catch (NotFoundException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static String text(InputStream body, String name) throws IOException {
+        byte[] content = body.readNBytes(MAX_MANIFEST + 1);
+        if (content.length > MAX_MANIFEST) {
+            throw new IOException(name + " trop long");
+        }
+        return new String(content, StandardCharsets.UTF_8);
     }
 
     /**
@@ -78,8 +93,21 @@ final class UpdateServer {
         HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
         if (response.statusCode() != 200) {
             response.body().close();
+            if (response.statusCode() == 404) {
+                throw new NotFoundException(name);
+            }
             throw new IOException("HTTP " + response.statusCode() + " pour " + name);
         }
         return new TimedInputStream(response.body(), limits);
+    }
+
+    /** Fichier absent du serveur. */
+    private static final class NotFoundException extends IOException {
+
+        private static final long serialVersionUID = 1L;
+
+        NotFoundException(String name) {
+            super("HTTP 404 pour " + name);
+        }
     }
 }

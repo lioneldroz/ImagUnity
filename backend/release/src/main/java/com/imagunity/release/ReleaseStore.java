@@ -139,9 +139,11 @@ public final class ReleaseStore {
      * <p>La version retenue comme exécutée ({@code knownSequence}) est téléchargée de nouveau si elle n'est plus
      * disponible (ni installée, ni livrée avec l'image) : {@link #choose} supprime une version installée altérée, et
      * sans ce nouveau téléchargement, la box ne démarrerait plus jusqu'à la version suivante de l'éditeur
-     * (anti-retour en arrière).
+     * (anti-retour en arrière). Elle n'attend pas les vagues du déploiement : la box l'a déjà confirmée.
+     *
+     * @param box ce qui distingue cette box des autres, pour les vagues du déploiement ({@link Rollout})
      */
-    public void fetch(UpdateServer server, long knownSequence, long bundledSequence) {
+    public void fetch(UpdateServer server, long knownSequence, long bundledSequence, String box) {
         try {
             SignedDocument document = server.latest();
             ReleaseManifest manifest = verifier.verifyManifest(document);
@@ -154,6 +156,12 @@ public final class ReleaseStore {
             if (rejected.contains(manifest.sequence())) {
                 log.accept("Serveur de mises à jour : version " + manifest.label() + " écartée par cette box après un "
                         + "essai manqué, attente d'une version suivante");
+                return;
+            }
+            String waiting = manifest.sequence() == knownSequence ? null
+                    : server.rollout().map(r -> r.waiting(box, manifest.sequence())).orElse(null);
+            if (waiting != null) {
+                log.accept("Serveur de mises à jour : version " + manifest.label() + " disponible, " + waiting);
                 return;
             }
             Path download = Files.createDirectories(dir.resolve("telechargement"))

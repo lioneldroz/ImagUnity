@@ -25,6 +25,7 @@ import java.util.Map;
  *   <li>{@code IMAGUNITY_RELEASE_DIR} (défaut {@code /data/mises-a-jour}) : versions installées et dépôt manuel ;</li>
  *   <li>{@code IMAGUNITY_RELEASE_BUNDLED} (défaut {@code /app/imagunity-box.jar}) : version livrée avec l'image ;</li>
  *   <li>{@code IMAGUNITY_UPDATE_URL} (facultatif) : serveur de mises à jour ;</li>
+ *   <li>{@code IMAGUNITY_BOX_NAME} : nom de la box, pour les vagues du déploiement ;</li>
  *   <li>{@code IMAGUNITY_RELEASE_TRIAL} ({@code true}) : une nouvelle version est mise à l'essai. À n'activer que si
  *       quelqu'un rend le verdict ({@code confirmer} ou {@code ecarter}), comme imagunity-box-essai.service sous
  *       systemd ; sinon elle ne serait jamais retenue ;</li>
@@ -149,8 +150,22 @@ final class BoxCommands {
     private void fetch(ReleaseStore store, long running, long bundledSequence) {
         String url = environment.get("IMAGUNITY_UPDATE_URL");
         if (url != null && !url.isBlank()) {
-            store.fetch(new UpdateServer(updateServer(url), http), running, bundledSequence);
+            store.fetch(new UpdateServer(updateServer(url), http), running, bundledSequence, box());
         }
+    }
+
+    /**
+     * Ce qui distingue cette box des autres : son nom, et l'identifiant de la machine s'il est lisible (deux box
+     * peuvent porter le même nom). Le compte des mises à jour ne peut pas lire l'identité de la box.
+     */
+    private String box() {
+        String machine;
+        try {
+            machine = Files.readString(Path.of("/etc/machine-id"), StandardCharsets.UTF_8).strip();
+        } catch (IOException e) {
+            machine = "";
+        }
+        return environment.getOrDefault("IMAGUNITY_BOX_NAME", "") + "\n" + machine;
     }
 
     private static URI updateServer(String url) {

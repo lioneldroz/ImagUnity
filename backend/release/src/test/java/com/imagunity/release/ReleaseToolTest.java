@@ -263,6 +263,57 @@ class ReleaseToolTest {
         assertThat(run("ecarter", "--numero", "trois")).isEqualTo(2);
     }
 
+    /** Serveur de mises à jour : les fichiers de ce dossier, 404 pour les autres. */
+    private static HttpServer serve(Path site) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            Path file = site.resolve(exchange.getRequestURI().getPath().substring(1));
+            byte[] body = Files.exists(file) ? Files.readAllBytes(file) : new byte[0];
+            exchange.sendResponseHeaders(Files.exists(file) ? 200 : 404, body.length == 0 ? -1 : body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        return server;
+    }
+
+    @Test
+    void theBoxWaitsForItsWaveOfTheDeployment() throws IOException {
+        publisher();
+        bundled("0.1.0", 1);
+        Path jar = jar("imagunity-box-0.2.0.jar", "logiciel 0.2.0");
+        sign(jar, "0.2.0", 2, jar.resolveSibling("latest.json").toString());
+        Path rollout = jar.resolveSibling("deploiement.json");
+        HttpServer server = serve(jar.getParent());
+        try {
+            assertThat(run("choisir")).isZero();
+            environment.put("IMAGUNITY_UPDATE_URL", "http://127.0.0.1:" + server.getAddress().getPort());
+            for (String waiting : new String[] {"{\"sequence\":2,\"percentage\":0}",
+                "{\"sequence\":2,\"percentage\":100,\"paused\":true}", "{\"sequence\":1,\"percentage\":100}", "{"}) {
+                Files.writeString(rollout, waiting);
+                assertThat(run("telecharger")).isZero();
+                assertThat(output()).as(waiting).isEqualTo("a-jour\t1\n");
+            }
+            assertThat(errors()).as("illisible : la box attend").contains("Déploiement illisible");
+
+            Files.writeString(rollout, "{\"sequence\":2,\"percentage\":100,\"paused\":false}");
+            assertThat(run("telecharger")).isZero();
+            assertThat(output()).isEqualTo("nouvelle\t2\n");
+
+            // Version confirmée, puis altérée sur le disque : reprise même si le déploiement est suspendu.
+            environment.remove("IMAGUNITY_UPDATE_URL");
+            assertThat(run("choisir")).isZero();
+            Files.writeString(dir.resolve("data/mises-a-jour/versions/2/imagunity-box-0.2.0.jar"), "altéré");
+            assertThat(run("choisir")).isEqualTo(1);
+            Files.writeString(rollout, "{\"sequence\":2,\"percentage\":0,\"paused\":true}");
+            environment.put("IMAGUNITY_UPDATE_URL", "http://127.0.0.1:" + server.getAddress().getPort());
+            assertThat(run("telecharger")).isZero();
+            assertThat(output()).isEqualTo("nouvelle\t2\n");
+        } finally {
+            server.stop(0);
+        }
+    }
+
     @Test
     void aRejectedVersionIsNotDownloadedAgain() throws IOException {
         publisher();
@@ -271,14 +322,7 @@ class ReleaseToolTest {
         assertThat(run("choisir")).isZero();
         Path jar = jar("imagunity-box-0.2.0.jar", "logiciel 0.2.0");
         sign(jar, "0.2.0", 2, jar.resolveSibling("latest.json").toString());
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/", exchange -> {
-            byte[] body = Files.readAllBytes(jar.resolveSibling(exchange.getRequestURI().getPath().substring(1)));
-            exchange.sendResponseHeaders(200, body.length);
-            exchange.getResponseBody().write(body);
-            exchange.close();
-        });
-        server.start();
+        HttpServer server = serve(jar.getParent());
         try {
             environment.put("IMAGUNITY_UPDATE_URL", "http://127.0.0.1:" + server.getAddress().getPort());
             assertThat(run("telecharger")).isZero();
