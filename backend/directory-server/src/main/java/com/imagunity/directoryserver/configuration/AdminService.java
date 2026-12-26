@@ -2,6 +2,7 @@ package com.imagunity.directoryserver.configuration;
 
 import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.CentralConfiguration;
+import com.imagunity.directory.SoftwareState;
 import com.imagunity.directoryserver.common.InvalidDocumentException;
 import com.imagunity.directoryserver.entries.PublishedBoxes;
 import com.imagunity.rules.PriorityRule;
@@ -39,7 +40,8 @@ public class AdminService {
 
     /** Box de l'annuaire, pour l'interface. */
     public record BoxView(UUID boxId, String displayName, String status, List<String> groups, Long applied,
-                          Instant appliedAt, Long refused, String refusal, Instant reportedAt) {
+                          Instant appliedAt, Long refused, String refusal, Instant reportedAt,
+                          SoftwareState software) {
     }
 
     /** Version publiée, décodée pour l'interface. */
@@ -64,7 +66,8 @@ public class AdminService {
             ConfigurationStore.Report r = reports.get(e.boxId());
             return new BoxView(e.boxId(), e.displayName(), e.statusAt(clock.instant()).name(), e.groups(),
                     r == null ? null : r.applied(), r == null ? null : r.appliedAt(), r == null ? null : r.refused(),
-                    r == null ? null : r.refusal(), r == null ? null : r.reportedAt());
+                    r == null ? null : r.refusal(), r == null ? null : r.reportedAt(),
+                    r == null ? null : r.software());
         }).sorted(Comparator.comparing(BoxView::displayName)).toList();
         List<DocumentView> documents = configurations.published().reversed().stream().map(c -> new DocumentView(
                 c.sequence(), c.issuedAt(), c.author(), c.comment(), c.target(), c.priority(), c.routing(), c.dicom(),

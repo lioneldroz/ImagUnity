@@ -5,6 +5,7 @@ import static com.imagunity.directoryserver.common.Times.utc;
 
 import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.ConfigurationReport;
+import com.imagunity.directory.SoftwareState;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -54,12 +55,17 @@ public class ConfigurationStore {
         if (last.isPresent() && !report.reportedAt().isAfter(last.get().toInstant())) {
             return false;
         }
+        SoftwareState software = report.software();
         jdbc.sql("DELETE FROM configuration_report WHERE box_id = ?").param(report.boxId()).update();
         jdbc.sql("INSERT INTO configuration_report (box_id, applied, applied_at, refused, refusal, reported_at, "
-                        + "received_at, document) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                        + "received_at, document, software_version, software_sequence, rejected_version, "
+                        + "rejected_sequence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(report.boxId(), report.applied(), report.appliedAt() == null ? null : utc(report.appliedAt()),
                         report.refused(), report.refusal(), utc(report.reportedAt()), utc(receivedAt),
-                        document == null ? null : document.toJson()).update();
+                        document == null ? null : document.toJson(), software == null ? null : software.version(),
+                        software == null ? null : software.sequence(),
+                        software == null ? null : software.rejectedVersion(),
+                        software == null ? null : software.rejectedSequence()).update();
         return true;
     }
 
@@ -71,14 +77,19 @@ public class ConfigurationStore {
 
     /** Dernier compte rendu de chaque box. */
     List<Report> reports() {
-        return jdbc.sql("SELECT box_id, applied, applied_at, refused, refusal, reported_at FROM configuration_report")
+        return jdbc.sql("SELECT box_id, applied, applied_at, refused, refusal, reported_at, software_version, "
+                        + "software_sequence, rejected_version, rejected_sequence FROM configuration_report")
                 .query((rs, n) -> new Report(rs.getObject("box_id", UUID.class), rs.getLong("applied"),
                         instant(rs.getObject("applied_at", OffsetDateTime.class)), rs.getLong("refused"),
-                        rs.getString("refusal"), instant(rs.getObject("reported_at", OffsetDateTime.class))))
+                        rs.getString("refusal"), instant(rs.getObject("reported_at", OffsetDateTime.class)),
+                        rs.getString("software_version") == null ? null : new SoftwareState(
+                                rs.getString("software_version"), rs.getLong("software_sequence"),
+                                rs.getString("rejected_version"), rs.getLong("rejected_sequence"))))
                 .list();
     }
 
-    /** Compte rendu enregistré. */
-    record Report(UUID boxId, long applied, Instant appliedAt, long refused, String refusal, Instant reportedAt) {
+    /** Compte rendu enregistré ; {@code software} est {@code null} pour une box antérieure. */
+    record Report(UUID boxId, long applied, Instant appliedAt, long refused, String refusal, Instant reportedAt,
+                  SoftwareState software) {
     }
 }
