@@ -4,6 +4,7 @@ import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.NodeCheck;
+import com.imagunity.directory.SoftwareState;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -13,8 +14,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * Comptes rendus de la box à l'annuaire : version appliquée, refus, état des appareils DICOM. Un par changement, et au
- * moins un par heure.
+ * Comptes rendus de la box à l'annuaire : version appliquée, refus, état des appareils DICOM, logiciel. Un par
+ * changement, et au moins un par heure.
  */
 final class ConfigurationReports {
 
@@ -26,6 +27,8 @@ final class ConfigurationReports {
     private volatile Supplier<List<NodeCheck>> nodeChecks = List::of;
     /** Dernière demande d'essai traitée, reprise dans le compte rendu. */
     private volatile String answered;
+    /** Logiciel de la box ; il ne change pas sans redémarrage, donc sans nouveau compte rendu. */
+    private volatile SoftwareState software;
     private Instant reportedAt;
     private String reportedState;
     /** État décrit par le dernier compte rendu préparé : c'est lui que l'annuaire accuse, pas l'état du moment. */
@@ -48,6 +51,10 @@ final class ConfigurationReports {
         this.answered = requestId;
     }
 
+    void software(SoftwareState state) {
+        this.software = state;
+    }
+
     /** Compte rendu signé à envoyer, ou vide si rien n'a changé et que le dernier a moins d'une heure. */
     synchronized Optional<SignedDocument> due(CentralConfigurationStatus.View status, HybridKeyPair boxKeys) {
         List<NodeCheck> checks = nodeChecks.get();
@@ -59,7 +66,7 @@ final class ConfigurationReports {
         }
         preparedState = state;
         return Optional.of(ConfigurationReport.of(boxId, status.sequence(), status.appliedAt(), status.refused(),
-                status.refusal(), now).withNodes(checks).withAnswered(answer).sign(boxKeys));
+                status.refusal(), now).withNodes(checks).withAnswered(answer).withSoftware(software).sign(boxKeys));
     }
 
     /** Le dernier compte rendu préparé par {@link #due} a été reçu par l'annuaire. */

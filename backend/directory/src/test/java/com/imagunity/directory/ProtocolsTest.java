@@ -82,6 +82,12 @@ class ProtocolsTest {
         ConfigurationReport report = ConfigurationReport.of(box, 0, null, 0, null, NOW);
         assertThat(report.protocols()).isEqualTo(Protocols.SUPPORTED);
         assertThat(new ConfigurationReport(ConfigurationReport.TYPE, box, 0, null, 0, null, NOW).protocols()).isEmpty();
+        assertThat(report.software()).isNull();
+        SoftwareState software = new SoftwareState("v".repeat(80), 30, "-", 0);
+        assertThat(software.version()).as("bornée, comme en base").hasSize(64);
+        assertThat(software.rejectedVersion()).as("aucune version écartée").isNull();
+        assertThat(ConfigurationReport.verify(report.withSoftware(software).withAnswered("d").withNodes(List.of())
+                .sign(keys), id -> java.util.Optional.of(keys.publicKey())).software()).isEqualTo(software);
         SignedDocument future = SignedDocument.sign("{\"type\":\"" + ConfigurationReport.TYPE + "\",\"boxId\":\"" + box
                 + "\",\"applied\":0,\"refused\":0,\"reportedAt\":\"" + NOW + "\",\"protocols\":[\"iu1.0\",\"iu2.0\"],"
                 + "\"champFutur\":1}", keys);

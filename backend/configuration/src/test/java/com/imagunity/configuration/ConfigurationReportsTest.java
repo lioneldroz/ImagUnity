@@ -6,6 +6,7 @@ import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.ConfigurationReport;
 import com.imagunity.directory.NodeCheck;
+import com.imagunity.directory.SoftwareState;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -90,6 +91,14 @@ class ConfigurationReportsTest {
         reports.answered("demande-1");
         assertThat(read(reports.due(applied(1, 0, null), BOX)).answered())
                 .as("réponse à la demande d'essai, aussitôt").isEqualTo("demande-1");
+    }
+
+    @Test
+    void reportsCarryTheSoftwareOfTheBox() {
+        assertThat(read(reports.due(applied(1, 0, null), BOX)).software()).isNull();
+        SoftwareState software = new SoftwareState("0.15.0", 30, null, 0);
+        reports.software(software);
+        assertThat(read(reports.due(applied(1, 0, null), BOX)).software()).isEqualTo(software);
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.imagunity.crypto.TrustException;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.DirectoryClient;
 import com.imagunity.directory.NodeCheck;
+import com.imagunity.directory.SoftwareState;
 import com.imagunity.domain.storage.DurableFiles;
 import com.imagunity.domain.transfer.HistoryPolicy;
 import com.imagunity.rules.DicomRouting;
@@ -316,6 +317,11 @@ public final class CentralRules implements CentralConfigurationStatus {
     /** Une demande d'essai vient d'être traitée : le compte rendu suivant part tout de suite, et la nomme. */
     public void answered(String requestId) {
         reports.answered(requestId);
+    }
+
+    /** Logiciel de la box, joint au compte rendu. */
+    public void software(SoftwareState state) {
+        reports.software(state);
     }
 
     /** État des appareils DICOM du site, joint au compte rendu (essais de connexion, envois reçus). */

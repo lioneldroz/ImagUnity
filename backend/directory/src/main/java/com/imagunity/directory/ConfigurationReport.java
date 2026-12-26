@@ -31,6 +31,7 @@ import java.util.function.Function;
  * @param nodes       état des appareils DICOM du site (essais de connexion, envois reçus), si la configuration
  *                    centrale en déclare
  * @param answered    identifiant de la dernière demande d'essai traitée ({@link TestRequest}), ou {@code null}
+ * @param software    logiciel de la box, ou {@code null} (box antérieure)
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ConfigurationReport(String type, UUID boxId, long applied,
@@ -38,7 +39,8 @@ public record ConfigurationReport(String type, UUID boxId, long applied,
                                   @JsonInclude(JsonInclude.Include.NON_NULL) String refusal, Instant reportedAt,
                                   @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> protocols,
                                   @JsonInclude(JsonInclude.Include.NON_EMPTY) List<NodeCheck> nodes,
-                                  @JsonInclude(JsonInclude.Include.NON_NULL) String answered) {
+                                  @JsonInclude(JsonInclude.Include.NON_NULL) String answered,
+                                  @JsonInclude(JsonInclude.Include.NON_NULL) SoftwareState software) {
 
     public static final String TYPE = "imagunity.configuration.report";
 
@@ -58,13 +60,13 @@ public record ConfigurationReport(String type, UUID boxId, long applied,
     /** Compte rendu sans demande d'essai traitée. */
     public ConfigurationReport(String type, UUID boxId, long applied, Instant appliedAt, long refused, String refusal,
                                Instant reportedAt, List<String> protocols, List<NodeCheck> nodes) {
-        this(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols, nodes, null);
+        this(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols, nodes, null, null);
     }
 
     /** Compte rendu sans état des appareils. */
     public ConfigurationReport(String type, UUID boxId, long applied, Instant appliedAt, long refused, String refusal,
                                Instant reportedAt, List<String> protocols) {
-        this(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols, List.of(), null);
+        this(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols, List.of(), null, null);
     }
 
     /** Compte rendu sans version de protocole annoncée (box antérieure). */
@@ -82,13 +84,19 @@ public record ConfigurationReport(String type, UUID boxId, long applied,
     /** Compte rendu avec l'état des appareils du site. */
     public ConfigurationReport withNodes(List<NodeCheck> checks) {
         return new ConfigurationReport(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols,
-                checks, answered);
+                checks, answered, software);
     }
 
     /** Compte rendu qui répond à cette demande d'essai. */
     public ConfigurationReport withAnswered(String requestId) {
         return new ConfigurationReport(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols, nodes,
-                requestId);
+                requestId, software);
+    }
+
+    /** Compte rendu qui annonce le logiciel de la box. */
+    public ConfigurationReport withSoftware(SoftwareState state) {
+        return new ConfigurationReport(type, boxId, applied, appliedAt, refused, refusal, reportedAt, protocols, nodes,
+                answered, state);
     }
 
     /** Signé par la box. */
