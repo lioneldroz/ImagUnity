@@ -63,13 +63,10 @@ La **CI** vérifie en outre, à chaque modification :
 - les comptes et les droits, et la réinstallation sans perte de configuration ;
 - le lanceur sous `imagunity-maj`, puis le démarrage de la box sous `imagunity` ;
 - les unités systemd (`systemd-analyze verify`, complément TPM compris) et les scripts (`shellcheck`) ;
-- les mises à jour automatiques sous un vrai systemd (Ubuntu), avec une fausse box signée : une version qui ne démarre pas, le retour seul à la précédente avec sa base, puis une version corrigée. Les dépendances entre services, la règle polkit et les protections de systemd y sont en vigueur.
+- les mises à jour automatiques sous un vrai systemd (Ubuntu), avec une fausse box signée : une version qui ne démarre pas, le retour seul à la précédente avec sa base, puis une version corrigée, les dépendances entre services, la règle polkit et les protections de systemd étant en vigueur ;
+- les mises à jour de la vraie box sur Rocky Linux 10, avec son systemd et son polkit : une version dont la migration de la base échoue, le retour à la précédente avec l'historique des transferts, puis une version corrigée.
 
-Restent à essayer sur une vraie machine Rocky Linux 10, avec systemd comme premier processus :
-- les protections de systemd (`ProtectSystem`, `LoadCredential`…) ;
-- le lancement de `imagunity-box-choix.service` à chaque redémarrage, par dépendance ;
-- la règle polkit ;
-- le TPM.
+Restent à essayer sur une vraie machine Rocky Linux 10, avec la [procédure d'essai](essai-machine-rocky10.md) : SELinux, les redémarrages de la machine et une coupure de courant pendant une mise à jour, un vrai PACS, le TPM.
 
 ## 0. Prérequis
 
