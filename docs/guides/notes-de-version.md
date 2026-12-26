@@ -45,6 +45,11 @@
   - Une box en panne est rappelée chaque nuit par l'alerte ; la recherche de mise à jour répondait « à jour » sans la regarder.
   - Détails : [installation d'une box, § 10](installation-box-rocky10.md#10-mises-à-jour-automatiques).
 
+- **Mises à jour des box par vagues, avec pause**. À déployer : site central (`git pull`), et une nouvelle archive d'installation sur chaque box (la même que ci-dessus).
+  - Une version peut être proposée à 5 % des box, puis élargie, ou suspendue : `deployer.sh` ([site central, § 9](installation-site-central-rocky10.md#9-publier-les-mises-à-jour-des-box)). Sans part donnée, rien ne change : toutes les box du canal la prennent.
+  - **À savoir** : une box restée sur l'ancien lanceur ignore les vagues et la pause.
+  - Avant de redémarrer, la box attend la fin des réceptions DICOM, une heure au plus.
+
 - **Version du logiciel de chaque box visible au site central**. À déployer : service d'annuaire et box, dans n'importe quel ordre.
   - La page d'administration de l'annuaire montre la version de chaque box, celles en retard sur la plus récente du parc, et les mises à jour écartées. À regarder avant de passer une version du canal pilote au canal général.
   - Une box pas encore à jour affiche « — ».

@@ -190,7 +190,7 @@ Le relais et les autres box la refusent dès leur lecture suivante de l'annuaire
 
 Les box se mettent à jour seules : chaque nuit, elles interrogent `https://<annuaire>/mises-a-jour/<canal>/latest.json` ([guide de la box, § 10](installation-box-rocky10.md)). Le serveur n'est pas de confiance, puisque chaque box vérifie la signature de l'éditeur. Il sert seulement les fichiers de `deploy/site-central/mises-a-jour/`.
 
-Deux canaux permettent un déploiement progressif : `pilote` pour quelques box choisies, `general` pour toutes les autres.
+Deux canaux permettent un déploiement progressif : `pilote` pour quelques box choisies, `general` pour toutes les autres. Sur chaque canal, une version peut n'être proposée qu'à une part des box, élargie ensuite par **vagues**.
 
 L'éditeur signe la version sur son poste hors ligne, en inscrivant son numéro au registre du dépôt ([livrer une version](livraison.md)). On la publie ici avec `publier-version.sh`. Le script vérifie l'empreinte de la clé de l'éditeur (`EMPREINTE_EDITEUR` du `.env`, clé publique dans `config/editeur.pub.json`), la signature et la présence au registre. Il dépose ensuite **le jar d'abord, le manifeste ensuite** :
 
@@ -198,8 +198,24 @@ L'éditeur signe la version sur son poste hors ligne, en inscrivant son numéro 
 cd /opt/imagunity && git pull                                       # registre à jour
 sh deploy/site-central/publier-version.sh /chemin/box pilote        # dossier « box » de la livraison signée
 # Après quelques jours sans incident sur les box pilotes :
-sh deploy/site-central/publier-version.sh deploy/site-central/mises-a-jour/pilote general
+sh deploy/site-central/publier-version.sh deploy/site-central/mises-a-jour/pilote general 5     # 5 % des box
 ```
+
+**Conduire le déploiement**, avec `deployer.sh` :
+
+| Besoin | Commande (dans `deploy/site-central`) |
+|---|---|
+| Voir où il en est | `sh deployer.sh general` |
+| Élargir à 25 %, puis à toutes les box | `sh deployer.sh general 25`, puis `sh deployer.sh general 100` |
+| Suspendre : les box qui n'ont pas encore la version attendent | `sh deployer.sh general pause` |
+| Reprendre à la même part | `sh deployer.sh general reprise` |
+
+- Avant d'élargir, regarder la colonne « Logiciel » de la page d'administration ([guide du responsable](guide-responsable.md)) : aucune mise à jour écartée, et des box qui échangent normalement.
+- Chaque box en tient compte à sa recherche suivante, la nuit. Laisser au moins une nuit entre deux vagues.
+- La part est une proportion moyenne : chaque box calcule son rang seule. Sur un petit parc, 5 % peut ne concerner aucune box ; choisir plutôt les premières par le canal `pilote`.
+- Élargir garde les box déjà concernées ; les premières changent d'une version à l'autre. Réduire la part ou suspendre ne fait revenir aucune box en arrière.
+- Sans part donnée, une nouvelle version est proposée à toutes les box du canal.
+- Seules les box dont le lanceur connaît les vagues les respectent ([notes de version](notes-de-version.md)) ; les autres prennent la version dès sa publication.
 
 **Une version défectueuse ne se retire pas** : une box revient seule à la précédente si la nouvelle ne démarre pas, puis refuse tout retour en arrière. On publie une version corrigée de numéro supérieur.
 

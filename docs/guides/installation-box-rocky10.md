@@ -302,7 +302,11 @@ systemctl enable --now imagunity-box-maj.timer
 systemctl list-timers imagunity-box-maj.timer
 ```
 
-Chaque nuit, `imagunity-box-maj.service`, sous le compte `imagunity-maj`, télécharge et vérifie la dernière version publiée, sans l'exécuter. S'il y en a une plus récente, il redémarre la box. Au démarrage, la box la revérifie et la met **à l'essai**. Un transfert en cours reprend après le redémarrage, au morceau près.
+Chaque nuit, `imagunity-box-maj.service`, sous le compte `imagunity-maj`, télécharge et vérifie la dernière version publiée, sans l'exécuter. S'il y en a une plus récente, il attend un moment calme, puis redémarre la box. Au démarrage, la box la revérifie et la met **à l'essai**. Un transfert en cours reprend après le redémarrage, au morceau près.
+
+**Moment calme.** Le redémarrage attend une minute sans réception DICOM, une heure au plus (`IMAGUNITY_MAJ_CALME`, en secondes ; 0 : ne pas attendre). Passé ce délai, la box redémarre, et l'appareil devra renvoyer ce qui a été coupé. Un dépôt par DICOMweb n'est pas détecté.
+
+**Vagues.** L'éditeur ou le site central peut ne proposer une version qu'à une part des box, ou suspendre le déploiement ([site central, § 9](installation-site-central-rocky10.md#9-publier-les-mises-à-jour-des-box)). Une box qui attend son tour l'écrit dans son journal (`journalctl -u imagunity-box-maj`) : « version 0.16.0 (n° 31) disponible, déploiement à 5 % des box, cette box attend une vague suivante ». Déposer la version à la main l'installe sans attendre.
 
 **Essai et retour automatique.** `imagunity-box-essai.service` surveille chaque démarrage :
 

@@ -82,7 +82,12 @@ Une version est installée d'un coup : copiée, revérifiée, puis son dossier `
 - `nouvelle TAB n°` si une version plus récente que celle en marche est installée et prête ;
 - `a-jour TAB n°` sinon.
 
-Chaque nuit, le timer `imagunity-box-maj` la lance. Si une version est prête, il redémarre la box : `choisir` la revérifie alors et la met à l'essai. Côté serveur, deux canaux (`pilote`, `general`) permettent de déployer progressivement ([site central, § 9](../guides/installation-site-central-rocky10.md)).
+Chaque nuit, le timer `imagunity-box-maj` la lance. Si une version est prête, il attend la fin des réceptions DICOM, puis redémarre la box : `choisir` la revérifie alors et la met à l'essai. Côté serveur, deux canaux (`pilote`, `general`) permettent de déployer progressivement ([site central, § 9](../guides/installation-site-central-rocky10.md)).
+
+**Vagues et pause.** À côté de `latest.json`, le serveur peut publier `deploiement.json` : `{"sequence":31,"percentage":25,"paused":false}`. La box calcule son rang, de 0 à 99, par SHA-256 du numéro de version, de son nom et de l'identifiant de la machine ; elle prend la version si ce rang est inférieur à la part.
+- Fichier absent : toutes les box sont concernées. Illisible, ou d'une autre version : la box attend.
+- Le fichier n'est pas signé : il ne peut que retarder une version, ce que le serveur peut déjà en la cachant. Il n'en fait accepter aucune.
+- Une version déjà confirmée, à reprendre parce qu'elle est altérée sur le disque, n'attend pas. Le dépôt manuel non plus.
 
 **Essai d'une nouvelle version** (box sous systemd, `IMAGUNITY_RELEASE_TRIAL=true`, réglé par `choisir.sh`). La version choisie n'est pas retenue comme exécutée tant que la box n'a pas répondu, et la précédente reste sur le disque :
 1. `preparer-base`, sous le compte de la box, copie la base avant le démarrage ;
