@@ -27,7 +27,7 @@ Aucune connexion n'entre depuis Internet : la box ne fait que des connexions sor
 | Compte | Rôle | Unités systemd |
 |---|---|---|
 | `imagunity` | Exécute la box : DICOM, transferts, API | `imagunity-box.service` |
-| `imagunity-maj` | Vérifie la signature de l'éditeur avant chaque démarrage et choisit parmi les versions déjà téléchargées, sans attendre le réseau ; chaque nuit, télécharge les mises à jour et redémarre la box | `imagunity-box-choix.service` (lancé par la box à chaque démarrage), `imagunity-box-maj.service` et son timer |
+| `imagunity-maj` | Vérifie la signature de l'éditeur avant chaque démarrage et choisit parmi les versions déjà téléchargées, sans attendre le réseau ; chaque nuit, télécharge les mises à jour et redémarre la box ; surveille chaque démarrage, et revient à la version précédente si la nouvelle ne répond pas | `imagunity-box-choix.service` et `imagunity-box-essai.service` (lancés par la box à chaque démarrage), `imagunity-box-maj.service` et son timer |
 
 `imagunity-maj` ne peut redémarrer que la box, et rien d'autre. Ce droit lui est accordé par une règle polkit (`/etc/polkit-1/rules.d/50-imagunity-maj.rules`).
 
@@ -56,13 +56,14 @@ C'est la réponse au constat D3 du [pré-audit](../audit/pre-audit.md). De son c
 - mises à jour automatiques sous `imagunity-maj`, par le serveur de mises à jour et par le dépôt manuel (0.14.0 → 0.14.1 → 0.14.2 → 0.14.3), avec redémarrage et contrôle de la version retenue ;
 - droits : chaque compte est refusé hors de son rôle (versions, lanceur, choix, données de l'autre, `box.env`, phrase de passe).
 
-L'environnement d'essai n'avait pas systemd comme premier processus. Son enchaînement a été reproduit à l'identique, y compris le redémarrage demandé par `imagunity-maj`, et les fichiers de service ont été validés par `systemd-analyze verify`.
+L'environnement de ces essais n'avait pas systemd comme premier processus. Son enchaînement a été reproduit à l'identique, y compris le redémarrage demandé par `imagunity-maj`, et les fichiers de service ont été validés par `systemd-analyze verify`.
 
 La **CI** vérifie en outre, à chaque modification :
 - l'installation dans un conteneur Rocky Linux 10, avec Java 25 et polkit issus des dépôts de Rocky ;
 - les comptes et les droits, et la réinstallation sans perte de configuration ;
 - le lanceur sous `imagunity-maj`, puis le démarrage de la box sous `imagunity` ;
-- les unités systemd (`systemd-analyze verify`, complément TPM compris) et les scripts (`shellcheck`).
+- les unités systemd (`systemd-analyze verify`, complément TPM compris) et les scripts (`shellcheck`) ;
+- les mises à jour automatiques sous un vrai systemd (Ubuntu), avec une fausse box signée : une version qui ne démarre pas, le retour seul à la précédente avec sa base, puis une version corrigée. Les dépendances entre services, la règle polkit et les protections de systemd y sont en vigueur.
 
 Restent à essayer sur une vraie machine Rocky Linux 10, avec systemd comme premier processus :
 - les protections de systemd (`ProtectSystem`, `LoadCredential`…) ;
@@ -301,7 +302,19 @@ systemctl enable --now imagunity-box-maj.timer
 systemctl list-timers imagunity-box-maj.timer
 ```
 
-Chaque nuit, `imagunity-box-maj.service`, sous le compte `imagunity-maj`, télécharge et vérifie la dernière version publiée, sans l'exécuter. S'il y en a une plus récente, il redémarre la box. Au démarrage, la box la revérifie et la retient comme dernière exécutée, puis le service attend qu'elle réponde jusqu'à 5 minutes. Un transfert en cours reprend après le redémarrage, au morceau près.
+Chaque nuit, `imagunity-box-maj.service`, sous le compte `imagunity-maj`, télécharge et vérifie la dernière version publiée, sans l'exécuter. S'il y en a une plus récente, il redémarre la box. Au démarrage, la box la revérifie et la met **à l'essai**. Un transfert en cours reprend après le redémarrage, au morceau près.
+
+**Essai et retour automatique.** `imagunity-box-essai.service` surveille chaque démarrage :
+
+| Ce qui se passe | Suite |
+|---|---|
+| La box répond sans interruption pendant 30 secondes | La version est **confirmée** : retenue comme dernière exécutée, plus aucun retour possible |
+| Elle ne répond pas dans les 10 minutes (`IMAGUNITY_MAJ_ATTENTE`, en secondes) | La version est **écartée** : la box redémarre seule sur la précédente, avec sa base d'avant l'essai, et l'alerte part |
+
+- Avant l'essai, la base est copiée dans `/var/lib/imagunity-box/base-avant-essai/` : prévoir la place d'une seconde copie de `imagunity.mv.db`. Elle est supprimée au premier redémarrage qui suit la confirmation.
+- Après un retour, la base laissée par la version écartée reste dans `base-ecartee/` jusqu'à l'essai suivant. Elle contient ce que la box aurait enregistré pendant l'essai.
+- Une version écartée n'est plus essayée : la box attend la suivante. Si la cause était locale (disque plein, par exemple), déposer cette version à la main demande un nouvel essai.
+- Sans version précédente sur la box (archive d'installation plus récente que la seule version présente), il n'y a pas d'essai : la nouvelle version est retenue aussitôt.
 
 | Besoin | Commande |
 |---|---|
@@ -311,7 +324,7 @@ Chaque nuit, `imagunity-box-maj.service`, sous le compte `imagunity-maj`, télé
 | Box sans accès au serveur | Copier `<jar>` et `<jar>.manifeste.json` dans `/var/lib/imagunity-maj/depot/`, puis lancer la vérification immédiate. Une pièce refusée part dans `depot/refusees/` ; modifiée il y a moins de 10 minutes, elle peut être encore en cours de copie : elle reste dans le dépôt jusqu'à la vérification suivante |
 | Version installée | `curl -s $U http://192.168.1.78:8080/api/v1/box` |
 
-**Alertes.** En cas d'échec de la box, du choix de la version au démarrage ou d'une mise à jour, par exemple si la box ne répond plus après une mise à jour, systemd lance `/etc/imagunity/alerte <nom du service>` sous le compte `imagunity-maj`, s'il existe et est exécutable :
+**Alertes.** En cas d'échec de la box, du choix de la version au démarrage, d'une mise à jour ou de l'essai d'une version (`imagunity-box-essai.service`, retour automatique compris), systemd lance `/etc/imagunity/alerte <nom du service>` sous le compte `imagunity-maj`, s'il existe et est exécutable :
 
 ```bash
 cat > /etc/imagunity/alerte <<'EOF'
@@ -322,7 +335,7 @@ EOF
 chmod 0755 /etc/imagunity/alerte      # lancé sous le compte imagunity-maj, sans privilège
 ```
 
-Une version défectueuse ne se retire pas, puisque le retour en arrière est refusé. L'éditeur publie une version corrigée de numéro supérieur, d'abord sur le canal `pilote`.
+Une version confirmée ne se retire pas, puisque le retour en arrière est refusé, même si un défaut apparaît plus tard. L'éditeur publie une version corrigée de numéro supérieur, d'abord sur le canal `pilote`.
 
 **Java et système :**
 
@@ -339,7 +352,7 @@ Une mise à jour de Java ne prend effet qu'au redémarrage de la box. La mise à
 | Besoin | Commande |
 |---|---|
 | État | `systemctl status imagunity-box imagunity-box-maj.timer` |
-| Journal | `journalctl -u imagunity-box -f` ; choix de la version : `journalctl -u imagunity-box-choix` ; mises à jour : `journalctl -u imagunity-box-maj` |
+| Journal | `journalctl -u imagunity-box -f` ; choix de la version : `journalctl -u imagunity-box-choix` ; mises à jour : `journalctl -u imagunity-box-maj` ; essai d'une version : `journalctl -u imagunity-box-essai` |
 | Transferts | console `http://<ip>:8080/`, ou `curl -s $U http://<ip>:8080/api/v1/overview` et `…/api/v1/transfers` |
 | Historique | la box efface chaque jour les transferts plus anciens que la durée fixée par le responsable (365 jours par défaut) ; durée et heure dans la console, page Configuration ; nombre effacé : `journalctl -u imagunity-box -g Historique` |
 | Sauvegarde | `/var/lib/imagunity-box` (identité de la box, transferts) et `/etc/imagunity`. Sans elles, il faut une nouvelle identité et un nouvel enrôlement |
@@ -354,7 +367,8 @@ Une mise à jour de Java ne prend effet qu'au redémarrage de la box. La mise à
 | `PKIX path building failed` dans le journal | Le site central a une autorité interne non importée (§ 5), ou `IMAGUNITY_JAVA_OPTS` n'est pas décommentée |
 | Le PACS est refusé à l'association | Configuration DICOM de la box pas encore publiée par le responsable, PACS absent de ses nœuds sources (ou d'une autre adresse que celle déclarée), adresse hors de `…_ALLOWED_SOURCES`, ou pare-feu |
 | `Le TPM refuse de desceller…` | L'état de démarrage a changé (micrologiciel, noyau) : voir [clés et TPM](../reference/cles-tpm.md) |
-| La box ne démarre pas après une mise à jour | `journalctl -u imagunity-box -b`. L'alerte a été déclenchée ; l'éditeur publie une version corrigée |
+| `Version … écartée` dans `journalctl -u imagunity-box-essai` | La box n'a pas répondu après une mise à jour, et elle est revenue seule à la version précédente. Chercher la cause dans `journalctl -u imagunity-box` à l'heure de l'essai, et la transmettre à l'éditeur |
+| La box ne répond pas, hors mise à jour | `journalctl -u imagunity-box -b`. L'alerte est rappelée chaque nuit par `imagunity-box-maj.service` |
 | `Interactive authentication required` dans `journalctl -u imagunity-box-maj` | Règle polkit absente ou polkit non installé : `dnf -y install polkit`, puis relancer `installer.sh` |
 | `imagunity-box-choix.service` en échec : la box ne démarre pas | Aucune version valide, ou empreinte de l'éditeur différente : `journalctl -u imagunity-box-choix` |
 

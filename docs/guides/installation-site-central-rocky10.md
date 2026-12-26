@@ -201,7 +201,7 @@ sh deploy/site-central/publier-version.sh /chemin/box pilote        # dossier «
 sh deploy/site-central/publier-version.sh deploy/site-central/mises-a-jour/pilote general
 ```
 
-**Une version défectueuse ne se retire pas** : les box refusent tout retour en arrière. On publie une version corrigée de numéro supérieur.
+**Une version défectueuse ne se retire pas** : une box revient seule à la précédente si la nouvelle ne démarre pas, puis refuse tout retour en arrière. On publie une version corrigée de numéro supérieur.
 
 ## 10. Administration et configuration centralisée
 

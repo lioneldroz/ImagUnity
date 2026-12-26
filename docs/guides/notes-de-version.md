@@ -38,6 +38,13 @@
   - Après une panne de disque du relais ou une restauration du site central, la box émettrice renvoie les morceaux que le relais n'a plus : elle vérifie 5 minutes après l'envoi, puis toutes les 5 minutes tant que l'examen n'est pas retiré. Avant, le destinataire attendait jusqu'à 72 heures, sauf relance depuis la console.
   - Si la base du relais a été perdue ou restaurée à une date antérieure à l'envoi, le transfert passe en échec chez le destinataire : le relancer depuis la console de l'émetteur.
 
+- **Mises à jour de la box : retour automatique si une version ne démarre pas**. À déployer : une nouvelle archive d'installation (`installer.sh`), le lanceur et les services ne se mettant pas à jour tout seuls.
+  - Une nouvelle version est mise à l'essai. Si la box ne répond pas dans les 10 minutes, elle revient seule à la version précédente, avec sa base d'avant l'essai, et l'alerte part. Avant, elle restait arrêtée jusqu'à une version corrigée.
+  - **Corrigé : une box sous systemd ne démarrait plus après sa première mise à jour téléchargée ou déposée**, faute de pouvoir lire la version installée (« Unable to access jarfile »). **À faire** : installer la nouvelle archive avant toute mise à jour automatique.
+  - Prévoir la place d'une seconde copie de la base de la box.
+  - Une box en panne est rappelée chaque nuit par l'alerte ; la recherche de mise à jour répondait « à jour » sans la regarder.
+  - Détails : [installation d'une box, § 10](installation-box-rocky10.md#10-mises-à-jour-automatiques).
+
 - **Mises à jour de la box : dépôt manuel et état**. À déployer : une nouvelle archive d'installation, ou une nouvelle image (le lanceur ne se met pas à jour tout seul).
   - Une version en cours de copie dans le dépôt n'est plus refusée quand l'outil de copie donne au fichier sa taille finale dès le début ; elle est installée à la vérification qui suit la fin de la copie. Une version altérée depuis moins de 10 minutes n'est donc rangée dans `refusees/` qu'à la vérification suivante.
   - La dernière version exécutée est gardée en deux exemplaires : un fichier abîmé n'empêche plus la box de démarrer.

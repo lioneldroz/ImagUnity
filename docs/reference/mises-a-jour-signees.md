@@ -19,7 +19,7 @@
 - **Double signature, clé hors ligne.** L'éditeur signe chaque version avec la suite `IU1`, déjà utilisée pour l'annuaire : Ed25519 et ML-DSA-65 (résistant au calcul quantique), et les deux signatures doivent être valides. Sa clé privée reste sur un poste hors ligne, chiffrée par phrase de passe.
 - **Clé épinglée dans la box.** La box connaît la clé publique de l'éditeur. L'installateur confirme son empreinte courte hors bande et la recopie dans la configuration. Sans cette confirmation, la box ne démarre pas.
 - **Le lanceur ne se met pas à jour lui-même.** Le lanceur (`imagunity-release.jar`) fait partie de l'image. Il vérifie le logiciel de la box (`imagunity-box.jar`), qui seul est mis à jour par ce mécanisme. Le lanceur et l'image se mettent à jour par une nouvelle image.
-- **Anti-retour en arrière.** Chaque version porte un **numéro** strictement croissant. La box retient le numéro de la dernière version exécutée et refuse de démarrer sur une version de numéro inférieur. Ce numéro est gardé en deux exemplaires, `etat.json` et `etat.copie.json` : si l'un est illisible, l'autre suffit et le rétablit ; s'ils diffèrent, le plus haut l'emporte. Si aucun n'est lisible, la box ne démarre pas ([marche à suivre](../guides/installation-box-rocky10.md#11-exploitation-et-dépannage)).
+- **Anti-retour en arrière.** Chaque version porte un **numéro** strictement croissant. La box retient le numéro de la dernière version exécutée et refuse de démarrer sur une version de numéro inférieur. Ce numéro est gardé en deux exemplaires, `etat.json` et `etat.copie.json` : si l'un est illisible, l'autre suffit et le rétablit ; s'ils diffèrent, le plus haut l'emporte. Pendant l'essai d'une nouvelle version (§ 4), ce numéro reste celui de la précédente, jusqu'à la confirmation. Si aucun n'est lisible, la box ne démarre pas ([marche à suivre](../guides/installation-box-rocky10.md#11-exploitation-et-dépannage)).
 - Uniquement des primitives standard du JDK 25.
 
 ## 2. Manifeste de version
@@ -82,7 +82,14 @@ Une version est installée d'un coup : copiée, revérifiée, puis son dossier `
 - `nouvelle TAB n°` si une version plus récente que celle en marche est installée et prête ;
 - `a-jour TAB n°` sinon.
 
-Chaque nuit, le timer `imagunity-box-maj` la lance. Si une version est prête, il redémarre la box : `choisir` la revérifie alors et la retient. Le timer attend ensuite que la box réponde. Côté serveur, deux canaux (`pilote`, `general`) permettent de déployer progressivement ([site central, § 9](../guides/installation-site-central-rocky10.md)).
+Chaque nuit, le timer `imagunity-box-maj` la lance. Si une version est prête, il redémarre la box : `choisir` la revérifie alors et la met à l'essai. Côté serveur, deux canaux (`pilote`, `general`) permettent de déployer progressivement ([site central, § 9](../guides/installation-site-central-rocky10.md)).
+
+**Essai d'une nouvelle version** (box sous systemd, `IMAGUNITY_RELEASE_TRIAL=true`, réglé par `choisir.sh`). La version choisie n'est pas retenue comme exécutée tant que la box n'a pas répondu, et la précédente reste sur le disque :
+1. `preparer-base`, sous le compte de la box, copie la base avant le démarrage ;
+2. la box répond : `confirmer` retient la version et supprime les précédentes ;
+3. elle ne répond pas : `ecarter` inscrit la version dans `ecartees.json`. Au redémarrage, `choisir` reprend la précédente et `preparer-base` remet la base en place.
+
+Le retour n'est possible que vers la version qui tournait juste avant, et jamais après une confirmation : l'anti-retour en arrière garde sa force. Un attaquant qui empêcherait la box de répondre pendant l'essai ne ferait que retarder la mise à jour, comme un serveur qui la cache. Seule la base revient en arrière ; les autres fichiers de la box (clés, configuration centrale, morceaux en attente) restent tels quels. Sous Docker, la variable n'est pas réglée, faute de service pour rendre le verdict : une nouvelle version y est retenue dès son démarrage.
 
 **Console.** L'en-tête affiche la version et son numéro, par exemple « box-b · version 0.2.0 (signée, n° 2) », ou « (non vérifiée) ».
 
@@ -120,4 +127,4 @@ Le téléchargement depuis un serveur de mises à jour est couvert par les tests
 - **Images signées** (signature de l'image par l'éditeur, vérifiée par l'hôte) et démarrage mesuré, pour couvrir le lanceur lui-même.
 - **Clé de l'éditeur** sur support matériel, et procédure de rotation.
 - **Signature à plusieurs** (par exemple éditeur et responsable sécurité), si l'organisation l'exige.
-- **Mise à jour sans redémarrage manuel** : la box vérifie périodiquement le serveur et redémarre d'elle-même dans une fenêtre de maintenance.
+- **Essai d'une version sous Docker** : faire rendre le verdict par l'hôte, comme sous systemd.

@@ -94,7 +94,7 @@ Le script refuse de publier si :
 
 Il dépose le jar avant le manifeste (`latest.json`) : une box ne voit jamais un manifeste sans son jar. Il utilise le Java de la machine, ou à défaut celui de l'image du relais, sans rien télécharger.
 
-Les box du canal l'installent la nuit suivante ([installation d'une box, § 10](installation-box-rocky10.md)). Une version défectueuse ne se retire pas : on livre une version corrigée, de numéro supérieur.
+Les box du canal l'installent la nuit suivante ([installation d'une box, § 10](installation-box-rocky10.md)). Une version qui ne démarre pas est écartée par la box, qui revient seule à la précédente. Une version confirmée, elle, ne se retire pas : on livre une version corrigée, de numéro supérieur.
 
 ## 6. Mettre à jour le site central depuis une livraison
 
