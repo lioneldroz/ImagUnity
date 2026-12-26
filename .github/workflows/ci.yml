@@ -260,3 +260,7 @@ jobs:
         run: |
           sh deploy/box-systemd/tests/preparer-essai.sh "$RUNNER_TEMP/essai"
           docker run --rm -v "$RUNNER_TEMP/essai:/essai:ro" rockylinux/rockylinux:10 sh /essai/installation-rocky.sh
+
+      # Vraie box signée, sous le systemd de Rocky : migration de la base qui échoue, retour avec les données, correction.
+      - name: Mise à jour de la vraie box sur Rocky Linux 10 (systemd)
+        run: sh deploy/box-systemd/tests/essai-vraie-box-rocky.sh "$RUNNER_TEMP/essai"
