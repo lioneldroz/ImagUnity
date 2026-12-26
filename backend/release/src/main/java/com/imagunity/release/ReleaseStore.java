@@ -25,6 +25,7 @@ import java.util.stream.Stream;
  * <pre>
  * &lt;dossier&gt;/etat.json                       dernière version exécutée (anti-retour en arrière)
  * &lt;dossier&gt;/etat.copie.json                 second exemplaire, si le premier est abîmé
+ * &lt;dossier&gt;/ecartees.json                   versions écartées après un essai manqué
  * &lt;dossier&gt;/versions/&lt;n°&gt;/manifeste.json     version installée : manifeste signé
  * &lt;dossier&gt;/versions/&lt;n°&gt;/&lt;artefact&gt;         et son artefact
  * &lt;dossier&gt;/depot/                          dépôt manuel : &lt;artefact&gt; et &lt;artefact&gt;.manifeste.json
@@ -34,6 +35,11 @@ import java.util.stream.Stream;
  * <p>Rien n'est installé sans avoir été vérifié ; une version est installée d'un coup (dossier renommé). Au démarrage,
  * la version valide de numéro le plus haut est choisie, entre la version livrée avec l'image et les versions installées
  * ; une version de numéro inférieur à la dernière exécutée est refusée.
+ *
+ * <p><b>Essai d'une nouvelle version</b> ({@link #choose(Path, boolean)}) : tant que la box n'a pas répondu, la version
+ * n'est pas retenue comme exécutée, et la précédente reste sur le disque. {@link #confirm} la retient, et interdit alors
+ * tout retour ; {@link #reject} l'écarte, et le démarrage suivant reprend la précédente. Le retour n'est donc possible
+ * que vers la version précédente, et jamais après une confirmation.
  */
 public final class ReleaseStore {
 
@@ -46,6 +52,7 @@ public final class ReleaseStore {
     private final Consumer<String> log;
     private final InstalledVersions versions;
     private final ExecutedVersion executed;
+    private final RejectedVersions rejected;
 
     /**
      * @param log messages pour l'exploitant
@@ -62,6 +69,7 @@ public final class ReleaseStore {
         this.log = log;
         this.versions = new InstalledVersions(dir, verifier, flusher);
         this.executed = new ExecutedVersion(dir, flusher);
+        this.rejected = new RejectedVersions(dir, flusher, log);
     }
 
     /**
@@ -77,10 +85,22 @@ public final class ReleaseStore {
     /**
      * Version retenue pour démarrer.
      *
-     * @param manifest manifeste vérifié
-     * @param jar      artefact vérifié
+     * @param manifest  manifeste vérifié
+     * @param jar       artefact vérifié
+     * @param confirmed numéro de la dernière version retenue comme exécutée ; inférieur à celui du manifeste pendant
+     *                  l'essai d'une nouvelle version, égal sinon
      */
-    public record Choice(ReleaseManifest manifest, Path jar) {
+    public record Choice(ReleaseManifest manifest, Path jar, long confirmed) {
+    }
+
+    /**
+     * Version écartée après un essai manqué.
+     *
+     * @param sequence numéro de version
+     * @param version  version affichée
+     * @param at       date de la mise à l'écart
+     */
+    public record Rejected(long sequence, String version, Instant at) {
     }
 
     private record Candidate(ReleaseManifest manifest, Path jar, String origin) {
@@ -91,16 +111,25 @@ public final class ReleaseStore {
         return executed.read().installed();
     }
 
-    /** Plus haut numéro parmi les versions installées (chacune vérifiée avant son installation), ou 0. */
+    /**
+     * Plus haut numéro parmi les versions installées (chacune vérifiée avant son installation), hors versions
+     * écartées ; ou 0.
+     */
     public long highestInstalled() throws IOException {
-        return versions.highest();
+        return versions.all().stream().mapToLong(InstalledVersions::sequence).filter(n -> !rejected.contains(n)).max()
+                .orElse(0);
+    }
+
+    /** Version écartée la plus récente, tant qu'aucune version plus récente n'est confirmée. */
+    public Optional<Rejected> lastRejected() {
+        return rejected.latest();
     }
 
     // --- Arrivée de nouvelles versions ---
 
     /** Installe les versions déposées à la main dans {@code depot/} ; les pièces refusées sont mises de côté. */
     public void importDepot() throws IOException {
-        new ManualDeposit(dir.resolve("depot"), verifier, versions, clock, log).install();
+        new ManualDeposit(dir.resolve("depot"), verifier, versions, rejected, clock, log).install();
     }
 
     /**
@@ -120,6 +149,11 @@ public final class ReleaseStore {
             if (manifest.sequence() < knownSequence || manifest.sequence() <= available) {
                 log.accept("Serveur de mises à jour : pas de version plus récente que n° "
                         + Math.max(knownSequence, available));
+                return;
+            }
+            if (rejected.contains(manifest.sequence())) {
+                log.accept("Serveur de mises à jour : version " + manifest.label() + " écartée par cette box après un "
+                        + "essai manqué, attente d'une version suivante");
                 return;
             }
             Path download = Files.createDirectories(dir.resolve("telechargement"))
@@ -167,15 +201,24 @@ public final class ReleaseStore {
 
     // --- Choix au démarrage ---
 
+    /** Choisit la version à exécuter, retenue aussitôt comme exécutée : {@link #choose(Path, boolean)} sans essai. */
+    public Choice choose(Path bundled) throws IOException {
+        return choose(bundled, false);
+    }
+
     /**
      * Choisit la version à exécuter : la plus récente des versions valides (version livrée avec l'image, versions
-     * installées), enregistre son numéro, et supprime les versions installées plus anciennes.
+     * installées), enregistre son numéro, et supprime les versions installées plus anciennes. Les versions écartées ne
+     * comptent pas.
      *
      * @param bundled artefact livré avec l'image ; son manifeste est à côté ({@code <artefact>.manifeste.json})
+     * @param trial   met une nouvelle version à l'essai : elle n'est retenue qu'une fois confirmée ({@link #confirm}).
+     *                Sans effet s'il n'y a pas de version vers laquelle revenir (première installation, par exemple)
      * @throws ReleaseException si aucune version n'est valide, ou si la seule version valide est un retour en arrière
      */
-    public Choice choose(Path bundled) throws IOException {
-        Candidate best = candidates(bundled).stream().max(Comparator.comparingLong(c -> c.manifest().sequence()))
+    public Choice choose(Path bundled, boolean trial) throws IOException {
+        List<Candidate> candidates = candidates(bundled);
+        Candidate best = candidates.stream().max(Comparator.comparingLong(c -> c.manifest().sequence()))
                 .orElseThrow(() -> new ReleaseException("Aucune version signée valide : la box ne démarre pas"));
         ExecutedVersion.Read state = executed.read();
         Optional<Installed> installed = state.installed();
@@ -184,36 +227,100 @@ public final class ReleaseStore {
                     + installed.get().version() + " (n° " + installed.get().sequence() + "), la plus récente des "
                     + "versions valides est " + best.manifest().label());
         }
-        if (installed.isEmpty() || best.manifest().sequence() > installed.get().sequence()) {
-            executed.save(new Installed(best.manifest().sequence(), best.manifest().version(), clock.instant()));
+        boolean newer = installed.isEmpty() || best.manifest().sequence() > installed.get().sequence();
+        boolean onTrial = trial && newer && installed.isPresent() && candidates.stream().anyMatch(c -> c != best
+                && c.manifest().sequence() >= installed.get().sequence());
+        if (newer && !onTrial) {
+            retain(best.manifest());
             log.accept("Passage à la version " + best.manifest().label());
         } else if (!state.intact()) {
             executed.save(installed.get());
+        }
+        long confirmed = onTrial ? installed.get().sequence() : best.manifest().sequence();
+        if (onTrial) {
+            log.accept("Essai de la version " + best.manifest().label() + " : la version précédente reste prête si la "
+                    + "box ne répond pas");
         }
         if (!state.unreadable().isEmpty()) {
             log.accept("État des mises à jour illisible, rétabli d'après son autre exemplaire : "
                     + String.join(", ", state.unreadable()));
         }
+        removeOlderThan(confirmed);
+        log.accept("Démarrage sur la version " + best.manifest().label() + ", " + best.origin()
+                + ", signature vérifiée");
+        return new Choice(best.manifest(), best.jar(), confirmed);
+    }
+
+    private void retain(ReleaseManifest manifest) throws IOException {
+        executed.save(new Installed(manifest.sequence(), manifest.version(), clock.instant()));
+        rejected.forgetUpTo(manifest.sequence());
+    }
+
+    private void removeOlderThan(long sequence) throws IOException {
         for (Path version : versions.all()) {
-            if (InstalledVersions.sequence(version) < best.manifest().sequence()) {
+            if (InstalledVersions.sequence(version) < sequence) {
                 InstalledVersions.delete(version);
             }
         }
-        log.accept("Démarrage sur la version " + best.manifest().label() + ", " + best.origin()
-                + ", signature vérifiée");
-        return new Choice(best.manifest(), best.jar());
     }
 
-    /** Versions valides, de l'image ou installées ; une version installée invalide est supprimée. */
+    // --- Verdict d'un essai ---
+
+    /**
+     * La box répond sur la version à l'essai : elle est retenue comme exécutée, tout retour en arrière est désormais
+     * refusé, et les versions plus anciennes sont supprimées. Sans effet si elle l'était déjà.
+     *
+     * @throws ReleaseException si cette version n'est pas une version valide de la box
+     */
+    public void confirm(Path bundled, long sequence) throws IOException {
+        if (isConfirmed(sequence)) {
+            return;
+        }
+        ReleaseManifest manifest = onTrial(bundled, sequence);
+        retain(manifest);
+        removeOlderThan(sequence);
+        log.accept("Version " + manifest.label() + " confirmée");
+    }
+
+    /**
+     * La box ne répond pas sur la version à l'essai : elle est écartée, et le démarrage suivant reprend la précédente.
+     *
+     * @throws ReleaseException si cette version est déjà confirmée (le retour en arrière reste refusé), ou n'est pas une
+     *                          version valide de la box
+     */
+    public void reject(Path bundled, long sequence) throws IOException {
+        if (isConfirmed(sequence)) {
+            throw new ReleaseException("Version n° " + sequence + " déjà confirmée : retour en arrière refusé");
+        }
+        ReleaseManifest manifest = onTrial(bundled, sequence);
+        rejected.add(sequence, manifest.version(), clock.instant());
+        log.accept("Version " + manifest.label() + " écartée : la box n'a pas répondu");
+    }
+
+    private boolean isConfirmed(long sequence) {
+        return installed().map(Installed::sequence).orElse(0L) >= sequence;
+    }
+
+    private ReleaseManifest onTrial(Path bundled, long sequence) throws IOException {
+        return candidates(bundled).stream().map(Candidate::manifest).filter(m -> m.sequence() == sequence).findFirst()
+                .orElseThrow(() -> new ReleaseException("Version n° " + sequence + " absente de cette box, ou écartée"));
+    }
+
+    /** Versions valides et non écartées, de l'image ou installées ; les autres versions installées sont supprimées. */
     private List<Candidate> candidates(Path bundled) throws IOException {
         List<Candidate> candidates = new ArrayList<>();
         Path bundledManifest = Path.of(bundled + MANIFEST_SUFFIX);
         if (Files.exists(bundledManifest)) {
-            candidate(bundledManifest, bundled, "livrée avec l'image").ifPresent(candidates::add);
+            candidate(bundledManifest, bundled, "livrée avec l'image")
+                    .filter(c -> !rejected.contains(c.manifest().sequence())).ifPresent(candidates::add);
         } else {
             log.accept("Version livrée avec l'image non signée (" + bundledManifest.getFileName() + " absent)");
         }
         for (Path version : versions.all()) {
+            if (rejected.contains(InstalledVersions.sequence(version))) {
+                InstalledVersions.delete(version);
+                continue;
+            }
             Optional<Candidate> c = readInstalled(version);
             if (c.isPresent()) {
                 candidates.add(c.get());

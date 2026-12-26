@@ -22,6 +22,9 @@ import java.util.stream.Stream;
  *
  * <p>Une copie en cours n'est pas toujours plus courte que l'original : certains outils donnent au fichier sa taille
  * finale dès le début. Un contenu incorrect n'est donc refusé qu'une fois les fichiers inchangés depuis {@link #STILL}.
+ *
+ * <p>Déposer une version que la box avait écartée après un essai manqué demande un nouvel essai : la cause a pu être
+ * corrigée sur place (disque plein, par exemple).
  */
 final class ManualDeposit {
 
@@ -31,14 +34,16 @@ final class ManualDeposit {
     private final Path depot;
     private final ReleaseVerifier verifier;
     private final InstalledVersions versions;
+    private final RejectedVersions rejected;
     private final Clock clock;
     private final Consumer<String> log;
 
-    ManualDeposit(Path depot, ReleaseVerifier verifier, InstalledVersions versions, Clock clock,
-                  Consumer<String> log) {
+    ManualDeposit(Path depot, ReleaseVerifier verifier, InstalledVersions versions,
+                  RejectedVersions rejected, Clock clock, Consumer<String> log) {
         this.depot = depot;
         this.verifier = verifier;
         this.versions = versions;
+        this.rejected = rejected;
         this.clock = clock;
         this.log = log;
     }
@@ -89,6 +94,9 @@ final class ManualDeposit {
                     return;
                 }
                 throw e;
+            }
+            if (rejected.remove(manifest.sequence())) {
+                log.accept("Version " + manifest.label() + " écartée auparavant : nouvel essai demandé par ce dépôt");
             }
             Files.delete(manifestFile);
             Files.delete(artifact);

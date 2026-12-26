@@ -69,11 +69,6 @@ final class InstalledVersions {
         }
     }
 
-    /** Plus haut numéro installé, ou 0. */
-    long highest() throws IOException {
-        return all().stream().mapToLong(InstalledVersions::sequence).max().orElse(0);
-    }
-
     /** Numéro d'une version, d'après son dossier. */
     static long sequence(Path version) {
         return Long.parseLong(version.getFileName().toString());
