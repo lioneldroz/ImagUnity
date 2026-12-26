@@ -246,6 +246,12 @@ jobs:
         working-directory: backend
         run: sh ./mvnw -B -ntp -DskipTests -Djacoco.skip=true -Dconsole.skip=true -pl app,release -am package
 
+      # Fausse box signée, sous le systemd de la machine : essai d'une version, retour en arrière, confirmation.
+      - name: Mises à jour automatiques de la box (systemd)
+        run: |
+          command -v pkcheck >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q polkitd; }
+          sudo sh deploy/box-systemd/tests/essai-mise-a-jour.sh "$JAVA_HOME/bin/java"
+
       - name: Installation de la box sur Rocky Linux 10
         run: |
           sh deploy/box-systemd/tests/preparer-essai.sh "$RUNNER_TEMP/essai"

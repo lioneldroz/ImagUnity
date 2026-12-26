@@ -6,6 +6,8 @@ After=network-online.target time-sync.target
 # Vérification des versions signées, sous le compte imagunity-maj, à chaque démarrage de la box.
 Requires=imagunity-box-choix.service
 After=imagunity-box-choix.service
+# Surveillance du démarrage, et verdict sur une version à l'essai, sous le même compte imagunity-maj.
+Wants=imagunity-box-essai.service
 OnFailure=imagunity-alerte@%n.service
 
 [Service]

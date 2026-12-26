@@ -46,8 +46,8 @@ attendu /opt/imagunity/bin/choisir.sh 755 root:root
 attendu /var/lib/imagunity-maj 755 imagunity-maj:imagunity-maj
 attendu /var/lib/imagunity-maj/depot 755 imagunity-maj:imagunity-maj
 attendu /etc/polkit-1/rules.d/50-imagunity-maj.rules 644 root:root
-for u in imagunity-box.service imagunity-box-choix.service imagunity-box-maj.service imagunity-box-maj.timer \
-        imagunity-alerte@.service; do
+for u in imagunity-box.service imagunity-box-choix.service imagunity-box-essai.service \
+        imagunity-box-maj.service imagunity-box-maj.timer imagunity-alerte@.service; do
     [ -f "/etc/systemd/system/$u" ] || { echo "ÉCHEC : $u absent" >&2; exit 1; }
 done
 echo "ok : unités systemd installées"
