@@ -45,6 +45,10 @@
   - Une box en panne est rappelée chaque nuit par l'alerte ; la recherche de mise à jour répondait « à jour » sans la regarder.
   - Détails : [installation d'une box, § 10](installation-box-rocky10.md#10-mises-à-jour-automatiques).
 
+- **Version du logiciel de chaque box visible au site central**. À déployer : service d'annuaire et box, dans n'importe quel ordre.
+  - La page d'administration de l'annuaire montre la version de chaque box, celles en retard sur la plus récente du parc, et les mises à jour écartées. À regarder avant de passer une version du canal pilote au canal général.
+  - Une box pas encore à jour affiche « — ».
+
 - **Mises à jour de la box : dépôt manuel et état**. À déployer : une nouvelle archive d'installation, ou une nouvelle image (le lanceur ne se met pas à jour tout seul).
   - Une version en cours de copie dans le dépôt n'est plus refusée quand l'outil de copie donne au fichier sa taille finale dès le début ; elle est installée à la vérification qui suit la fin de la copie. Une version altérée depuis moins de 10 minutes n'est donc rangée dans `refusees/` qu'à la vérification suivante.
   - La dernière version exécutée est gardée en deux exemplaires : un fichier abîmé n'empêche plus la box de démarrer.

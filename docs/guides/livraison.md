@@ -83,7 +83,7 @@ Copier le dossier `box` signé sur le site central, puis :
 ```bash
 cd /opt/imagunity && git pull                                 # registre à jour
 sh deploy/site-central/publier-version.sh /chemin/box pilote  # quelques box d'abord
-# après quelques jours sans incident sur les box pilotes :
+# après quelques jours sans incident sur les box pilotes (page d'administration de l'annuaire, colonne « Logiciel ») :
 sh deploy/site-central/publier-version.sh deploy/site-central/mises-a-jour/pilote general
 ```
 

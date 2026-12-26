@@ -538,13 +538,14 @@ L'annuaire ne peut pas vérifier les codes : il ne les connaît pas. N'importe q
 
 ![Liste des box de l'annuaire, avec leurs groupes, leur état, la version appliquée et le dernier refus](../images/guide-responsable/03-liste-des-box.png)
 
-Au-dessus de la liste, quatre indicateurs résument la situation : box actives, configuration en vigueur (et nombre de box qui l'appliquent), refus, demandes en attente. Le champ **Rechercher** filtre la liste par nom, identifiant ou groupe ; une box qui a refusé une version a sa ligne en rouge.
+Au-dessus de la liste, cinq indicateurs résument la situation : box actives, configuration en vigueur (et nombre de box qui l'appliquent), refus, logiciel à jour, demandes en attente. Le champ **Rechercher** filtre la liste par nom, identifiant ou groupe ; une box qui a refusé une version de configuration, ou écarté une mise à jour de son logiciel, a sa ligne en rouge.
 
 | Colonne | Signification |
 |---|---|
 | **Box** | Le nom de la box, et son identifiant en dessous |
 | **Groupes** | Les groupes fixés dans son entrée (§ 2.2, § 2.7) ; « — » si elle n'en a pas |
 | **État** | L'état de son entrée, ci-dessous |
+| **Logiciel** | La version du logiciel de la box, ci-dessous |
 | **Version appliquée** | Ce que la box applique, d'après son dernier compte rendu, ci-dessous |
 | **Dernier refus** | La dernière version que la box a refusée, et pourquoi ; « — » s'il n'y en a pas |
 | **Compte rendu** | La date du dernier compte rendu reçu de la box |
@@ -557,6 +558,16 @@ Au-dessus de la liste, quatre indicateurs résument la situation : box actives, 
 | **pas encore valide** | La date de début de l'entrée n'est pas atteinte | Attendre, ou vérifier l'heure du poste qui a signé |
 | **expirée** | La date de fin est passée : les autres box refusent de lui envoyer | Renouveler l'entrée (§ 2.6) |
 | **révoquée** | L'entrée a été révoquée (§ 2.8) | — |
+
+**Logiciel**
+
+| Affichage | Signification | Que faire |
+|---|---|---|
+| **0.16.0**, « n° 31 » | Version signée en marche, la plus récente du parc | — |
+| **0.15.0**, « n° 30, la plus récente du parc : n° 31 » | La box n'a pas encore cette version : normal tant qu'elle n'est publiée que sur le canal pilote, ou avant la nuit suivante | Au-delà, vérifier son canal et sa mise à jour nocturne |
+| « version 0.16.0 (n° 31) écartée : la box n'a pas répondu » | La mise à jour a échoué, et la box est revenue seule à la version précédente | Ne pas étendre cette version aux autres box ; prévenir l'exploitant de la box et l'éditeur ([installation, § 10](installation-box-rocky10.md#10-mises-à-jour-automatiques)) |
+| « signature non vérifiée » | Box lancée sans vérification des versions (essais) | — |
+| « — » | Box antérieure, qui n'annonce pas sa version | La mettre à jour |
 
 **Version appliquée**
 

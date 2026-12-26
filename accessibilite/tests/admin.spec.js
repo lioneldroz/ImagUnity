@@ -11,9 +11,11 @@ const ETAT = {
   organization: 'chu-exemple', nextSequence: 4, groups: ['nord', 'urgences'],
   boxes: [
     { boxId: 'box-a-7f3c2e9d', displayName: 'Box radiologie A', groups: ['nord'], status: 'ACTIVE', applied: 3,
-      appliedAt: '2026-11-17T08:00:00Z', refused: null, refusal: null, reportedAt: '2026-11-17T08:05:00Z' },
+      appliedAt: '2026-11-17T08:00:00Z', refused: null, refusal: null, reportedAt: '2026-11-17T08:05:00Z',
+      software: { version: '0.16.0', sequence: 31, rejectedSequence: 0 } },
     { boxId: 'box-b-91aa04c1', displayName: 'Box urgences B', groups: ['urgences'], status: 'REVOKED', applied: 0,
-      appliedAt: null, refused: 2, refusal: 'signature du document invalide', reportedAt: '2026-11-10T10:00:00Z' },
+      appliedAt: null, refused: 2, refusal: 'signature du document invalide', reportedAt: '2026-11-10T10:00:00Z',
+      software: { version: '0.15.0', sequence: 30, rejectedVersion: '0.16.0', rejectedSequence: 31 } },
     { boxId: 'box-c-5d02be77', displayName: 'Box imagerie C', groups: [], status: 'NOT_YET_VALID', applied: null,
       appliedAt: null, refused: null, refusal: null, reportedAt: null },
   ],
@@ -229,4 +231,15 @@ test('recherche dans les box et reprise d\'une version comme brouillon', async (
   await expect(page.locator('#onglet-brouillon')).toBeVisible();
   await expect(page.locator('#priorite')).toBeFocused();
   await expect(page.locator('#priorite')).toHaveValue(/thorax/);
+});
+
+test('logiciel de chaque box : version, retard, mise à jour écartée', async ({ page }) => {
+  await ouvrir(page);
+  const lignes = page.locator('#lignes-box tr');
+  await expect(lignes.nth(0).locator('td').nth(3)).toHaveText(/0\.16\.0.*n° 31$/);
+  await expect(lignes.nth(1).locator('td').nth(3)).toContainText('la plus récente du parc : n° 31');
+  await expect(lignes.nth(1).locator('td').nth(3)).toContainText('version 0.16.0 (n° 31) écartée');
+  await expect(lignes.nth(2).locator('td').nth(3)).toHaveText('—'); // box antérieure
+  // Une box révoquée ne compte pas dans l'indicateur.
+  await expect(page.locator('.indicateur', { hasText: 'Logiciel à jour' })).toContainText('1 / 1');
 });

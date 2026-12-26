@@ -86,6 +86,20 @@ function courte(iso, annee) {
 }
 const derniere = () => etat.documents.reduce((m, d) => Math.max(m, d.sequence), 0);
 
+/** Plus haut numéro de logiciel en marche sur une box active ; 0 si aucune box n'annonce de version signée. */
+const logicielRecent = () => etat.boxes.reduce((m, b) => Math.max(m, b.status === "ACTIVE" && b.software ? b.software.sequence : 0), 0);
+
+/** Cellule « Logiciel » : version en marche, retard sur la plus récente du parc, dernière version écartée. */
+function celluleLogiciel(ligne, s) {
+  if (!s) return cellule(ligne, "—");
+  if (!s.sequence) return cellule(ligne, pastille(s.version, "neutre"), "signature non vérifiée");
+  const recent = logicielRecent();
+  const retard = s.sequence < recent;
+  const notes = ["n° " + s.sequence + (retard ? ", la plus récente du parc : n° " + recent : "")];
+  if (s.rejectedVersion) notes.push("version " + s.rejectedVersion + " (n° " + s.rejectedSequence + ") écartée : la box n'a pas répondu");
+  return cellule(ligne, pastille(s.version, s.rejectedVersion ? "refus" : retard ? "attention" : ""), notes.join(" ; "));
+}
+
 function indicateur(libelle, valeur, note, genre) {
   const li = element("li", "indicateur");
   li.append(element("div", "libelle", libelle), element("div", "valeur", valeur));
@@ -101,6 +115,9 @@ function afficherIndicateurs(demandes) {
   const n = derniere();
   const appliquee = b.filter((x) => n && x.applied === n).length;
   const refus = b.filter((x) => x.refusal);
+  const recent = logicielRecent();
+  const annoncent = b.filter((x) => x.status === "ACTIVE" && x.software && x.software.sequence);
+  const ecartees = b.filter((x) => x.status === "ACTIVE" && x.software && x.software.rejectedVersion);
   const sansCode = demandes ? demandes.filter((d) => !d.withCode).length : 0;
   $("indicateurs").replaceChildren(
     indicateur("Box actives", actives + " / " + b.length, autres.join(", ")),
@@ -108,6 +125,10 @@ function afficherIndicateurs(demandes) {
       n ? "appliquée par " + appliquee + " box" : "aucune version publiée", n ? "ok" : ""),
     indicateur("Refus", String(refus.length), refus.length ? refus.map((x) => x.displayName + ", n° " + x.refused).join(" ; ") : "aucun",
       refus.length ? "refus" : ""),
+    indicateur("Logiciel à jour", recent ? annoncent.filter((x) => x.software.sequence === recent).length + " / " + annoncent.length : "—",
+      ecartees.length ? "mise à jour écartée : " + ecartees.map((x) => x.displayName).join(", ")
+        : recent ? "version la plus récente du parc : n° " + recent : "aucune version annoncée",
+      ecartees.length ? "refus" : ""),
     indicateur("Demandes en attente", String(demandes ? demandes.length : 0), sansCode ? sansCode + " sans code" : "",
       sansCode ? "attention" : ""));
 }
@@ -128,12 +149,13 @@ function afficher() {
   for (const b of etat.boxes) {
     const ligne = document.createElement("tr");
     ligne.dataset.texte = (b.displayName + " " + b.boxId + " " + b.groups.join(" ")).toLowerCase();
-    if (b.refusal) ligne.className = "en-echec";
+    if (b.refusal || (b.software && b.software.rejectedVersion)) ligne.className = "en-echec";
     const nom = element("strong", null, b.displayName);
     cellule(ligne, nom, b.boxId).querySelector(".sous-ligne").classList.add("mono");
     cellule(ligne, b.groups.length ? b.groups.join(", ") : "—");
     const [statut, genre] = STATUTS[b.status] || [b.status, "neutre"];
     cellule(ligne, pastille(statut, genre));
+    celluleLogiciel(ligne, b.software);
     if (b.applied == null) cellule(ligne, pastille("pas de compte rendu", "neutre"));
     else if (b.applied === 0) cellule(ligne, pastille("aucune configuration", "neutre"));
     else cellule(ligne, pastille("n° " + b.applied, ""), courte(b.appliedAt, true));
@@ -153,7 +175,7 @@ function afficher() {
   }
   if (!etat.boxes.length) {
     const ligne = document.createElement("tr");
-    cellule(ligne, "Aucune box dans l'annuaire").colSpan = 6;
+    cellule(ligne, "Aucune box dans l'annuaire").colSpan = 7;
     corps.appendChild(ligne);
   }
   filtrerBox();
