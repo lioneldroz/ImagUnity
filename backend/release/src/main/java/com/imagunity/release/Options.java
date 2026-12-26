@@ -15,7 +15,10 @@ final class Options {
             "signer", Set.of("cles", "artefact", "registre", "sortie", "version", "sequence", "produit"),
             "verifier", Set.of("cle-publique", "manifeste", "artefact", "produit"),
             "choisir", Set.of(),
-            "telecharger", Set.of());
+            "telecharger", Set.of(),
+            "confirmer", Set.of("numero"),
+            "ecarter", Set.of("numero"),
+            "preparer-base", Set.of("numero", "confirmee"));
 
     private final Map<String, String> values;
 
@@ -71,6 +74,15 @@ final class Options {
             throw new UsageException("Option manquante : --" + name);
         }
         return value;
+    }
+
+    /** Numéro de version obligatoire. */
+    long requireNumber(String name) {
+        try {
+            return Long.parseLong(require(name));
+        } catch (NumberFormatException e) {
+            throw new UsageException("Numéro attendu pour --" + name + " : " + get(name, ""));
+        }
     }
 
     /** Commande mal écrite, ou à laquelle il manque une option : l'usage est rappelé. */

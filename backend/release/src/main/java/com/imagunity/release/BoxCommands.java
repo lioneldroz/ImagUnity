@@ -1,6 +1,7 @@
 package com.imagunity.release;
 
 import com.imagunity.crypto.SignedDocument;
+import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URI;
@@ -13,7 +14,8 @@ import java.time.Clock;
 import java.util.Map;
 
 /**
- * Commandes du lanceur de la box : choisir la version à démarrer, télécharger une version plus récente.
+ * Commandes du lanceur de la box : choisir la version à démarrer, télécharger une version plus récente, conclure
+ * l'essai d'une nouvelle version.
  *
  * <p>Elles lisent leur configuration dans l'environnement :
  * <ul>
@@ -22,7 +24,11 @@ import java.util.Map;
  *   <li>{@code IMAGUNITY_RELEASE_CODE} : son empreinte courte, vérifiée hors bande (sinon, refus de démarrer) ;</li>
  *   <li>{@code IMAGUNITY_RELEASE_DIR} (défaut {@code /data/mises-a-jour}) : versions installées et dépôt manuel ;</li>
  *   <li>{@code IMAGUNITY_RELEASE_BUNDLED} (défaut {@code /app/imagunity-box.jar}) : version livrée avec l'image ;</li>
- *   <li>{@code IMAGUNITY_UPDATE_URL} (facultatif) : serveur de mises à jour.</li>
+ *   <li>{@code IMAGUNITY_UPDATE_URL} (facultatif) : serveur de mises à jour ;</li>
+ *   <li>{@code IMAGUNITY_RELEASE_TRIAL} ({@code true}) : une nouvelle version est mise à l'essai. À n'activer que si
+ *       quelqu'un rend le verdict ({@code confirmer} ou {@code ecarter}), comme imagunity-box-essai.service sous
+ *       systemd ; sinon elle ne serait jamais retenue ;</li>
+ *   <li>{@code IMAGUNITY_DATA_DIR} : données de la box, pour {@code preparer-base} seulement.</li>
  * </ul>
  */
 final class BoxCommands {
@@ -56,8 +62,33 @@ final class BoxCommands {
         } catch (InvalidUpdateUrlException e) {
             err.println("[mises à jour] " + e.getMessage()); // la box démarre sur ce qu'elle a
         }
-        ReleaseStore.Choice choice = store.choose(bundled);
-        out.println(choice.jar() + "\t" + choice.manifest().version() + "\t" + choice.manifest().sequence());
+        boolean trial = Boolean.parseBoolean(environment.get("IMAGUNITY_RELEASE_TRIAL"));
+        ReleaseStore.Choice choice = store.choose(bundled, trial);
+        String line = choice.jar() + "\t" + choice.manifest().version() + "\t" + choice.manifest().sequence();
+        if (trial) {
+            line += "\t" + choice.confirmed() + "\t" + store.lastRejected()
+                    .map(r -> r.sequence() + "\t" + r.version()).orElse("0\t-");
+        }
+        out.println(line);
+    }
+
+    /** La box répond sur cette version : essai réussi. */
+    void confirm(long sequence) throws IOException {
+        openStore().confirm(bundled(), sequence);
+    }
+
+    /** La box ne répond pas sur cette version : essai manqué, le démarrage suivant reprend la précédente. */
+    void reject(long sequence) throws IOException {
+        openStore().reject(bundled(), sequence);
+    }
+
+    /** Copie ou remet en place la base de la box, avant son démarrage et sous son compte ({@link BoxDatabase}). */
+    void prepareDatabase(long sequence, long confirmed) throws IOException {
+        String data = environment.get("IMAGUNITY_DATA_DIR");
+        if (data == null || data.isBlank()) {
+            throw new ReleaseException("IMAGUNITY_DATA_DIR absent : dossier de la base de la box inconnu");
+        }
+        new BoxDatabase(Path.of(data), DurableFiles::force, this::log).prepare(sequence, confirmed);
     }
 
     /**
@@ -82,20 +113,36 @@ final class BoxCommands {
         out.println(ready > running || (missing && ready == running) ? "nouvelle\t" + ready : "a-jour\t" + running);
     }
 
-    /** Dépôt des versions, après vérification de l'empreinte de l'éditeur. */
+    private void log(String message) {
+        err.println("[mises à jour] " + message);
+    }
+
+    /** Versions de la box, après vérification de l'empreinte de l'éditeur, dépôt manuel importé. */
     private ReleaseStore store(String keyFile) throws IOException {
+        ReleaseStore store = openStore(keyFile);
+        store.removeLeftovers();
+        store.importDepot();
+        return store;
+    }
+
+    private ReleaseStore openStore() throws IOException {
+        String keyFile = environment.get("IMAGUNITY_RELEASE_KEY");
+        if (keyFile == null || keyFile.isBlank()) {
+            throw new ReleaseException("vérification des mises à jour désactivée (IMAGUNITY_RELEASE_KEY absent) : "
+                    + "pas d'essai de version");
+        }
+        return openStore(keyFile);
+    }
+
+    private ReleaseStore openStore(String keyFile) throws IOException {
         PublisherKey key = PublisherKey.read(Path.of(keyFile));
         String actual = key.key().shortCode();
         if (!key.key().hasShortCode(environment.get("IMAGUNITY_RELEASE_CODE"))) {
             throw new ReleaseException("empreinte de l'éditeur non confirmée : la clé installée a l'empreinte " + actual
                     + " ; après l'avoir vérifiée hors bande, la recopier dans IMAGUNITY_RELEASE_CODE");
         }
-        ReleaseStore store = new ReleaseStore(Path.of(environment.getOrDefault("IMAGUNITY_RELEASE_DIR",
-                "/data/mises-a-jour")), new ReleaseVerifier(key.key(), ReleaseManifest.BOX), clock,
-                message -> err.println("[mises à jour] " + message));
-        store.removeLeftovers();
-        store.importDepot();
-        return store;
+        return new ReleaseStore(Path.of(environment.getOrDefault("IMAGUNITY_RELEASE_DIR",
+                "/data/mises-a-jour")), new ReleaseVerifier(key.key(), ReleaseManifest.BOX), clock, this::log);
     }
 
     /** Interroge le serveur de mises à jour, s'il y en a un ({@code IMAGUNITY_UPDATE_URL}). */

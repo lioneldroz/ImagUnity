@@ -22,7 +22,15 @@ import java.util.Map;
  *   verifier   --cle-publique &lt;fichier&gt; --manifeste &lt;fichier&gt; --artefact &lt;jar&gt;
  *
  * Box (au démarrage, avant le logiciel) :
- *   choisir    écrit sur la sortie standard « jar TAB version TAB n° » de la version à exécuter
+ *   choisir    écrit sur la sortie standard « jar TAB version TAB n° » de la version à exécuter ; avec
+ *              IMAGUNITY_RELEASE_TRIAL=true, suivi de « TAB n° confirmé TAB n° écarté TAB version écartée »
+ *              (0 et - : aucune). Un n° confirmé inférieur au n° choisi : cette version est à l'essai
+ *   preparer-base --numero &lt;n&gt; --confirmee &lt;n&gt;
+ *              sous le compte de la box : copie la base avant un essai, la remet en place après un essai manqué
+ *
+ * Box (verdict d'un essai) :
+ *   confirmer  --numero &lt;n&gt;   la box répond : version retenue, plus de retour possible
+ *   ecarter    --numero &lt;n&gt;   elle ne répond pas : le démarrage suivant reprend la version précédente
  *
  * Box (mise à jour automatique, logiciel en marche) :
  *   telecharger  installe une version plus récente (dépôt, serveur) sans la démarrer ; écrit « nouvelle TAB n° »
@@ -66,6 +74,10 @@ public final class ReleaseTool {
                 case "verifier" -> publisher.verify(options);
                 case "choisir" -> box.choose();
                 case "telecharger" -> box.download();
+                case "confirmer" -> box.confirm(options.requireNumber("numero"));
+                case "ecarter" -> box.reject(options.requireNumber("numero"));
+                case "preparer-base" -> box.prepareDatabase(options.requireNumber("numero"),
+                        options.requireNumber("confirmee"));
                 default -> throw new IllegalStateException("Commande sans traitement : " + args[0]);
             }
             return 0;
@@ -88,7 +100,10 @@ public final class ReleaseTool {
                              (sans registre : --version <v> --sequence <n>)
                   verifier   --cle-publique <fichier> --manifeste <fichier> --artefact <jar>
                   choisir    (box : configuration par IMAGUNITY_RELEASE_*)
-                  telecharger (box en marche : installe une version plus récente, sans la démarrer)""");
+                  telecharger (box en marche : installe une version plus récente, sans la démarrer)
+                  confirmer  --numero <n>   (box : essai réussi, version retenue)
+                  ecarter    --numero <n>   (box : essai manqué, retour à la version précédente)
+                  preparer-base --numero <n> --confirmee <n>   (box : copie ou remise en place de sa base)""");
         return 2;
     }
 }
