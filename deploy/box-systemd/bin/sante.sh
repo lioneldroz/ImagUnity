@@ -1,6 +1,6 @@
 #!/bin/sh
-# Fonctions communes à surveiller.sh et mise-a-jour.sh : la box répond-elle, est-elle arrêtée ? À inclure (« . »), pas à
-# lancer. Lit SERVER_ADDRESS et IMAGUNITY_HTTP_PORT (box.env).
+# Fonctions communes à surveiller.sh et mise-a-jour.sh : la box répond-elle, est-elle arrêtée, reçoit-elle des
+# examens ? À inclure (« . »), pas à lancer. Lit SERVER_ADDRESS, IMAGUNITY_HTTP_PORT et IMAGUNITY_DICOM_PORT (box.env).
 
 # Vrai si la box répond et se dit en bonne santé.
 box_repond() {
@@ -26,3 +26,12 @@ box_arretee() {
 
 # Secondes depuis le démarrage de la machine : insensible à une remise à l'heure de l'horloge.
 secondes() { cut -d. -f1 /proc/uptime; }
+
+# Nombre de connexions ouvertes vers l'entrée DICOM de la box : des envois en cours. La box ferme elle-même une
+# association sans échange depuis 2 minutes. Lu dans /proc (local_address « adresse:port » en hexadécimal, état 01 :
+# établie), sans droit particulier.
+receptions() {
+    port=$(printf '%04X' "${IMAGUNITY_DICOM_PORT:-11112}")
+    cat /proc/net/tcp /proc/net/tcp6 2>/dev/null \
+        | awk -v port="$port" '$4 == "01" { n = split($2, a, ":"); if (a[n] == port) total++ } END { print total + 0 }'
+}

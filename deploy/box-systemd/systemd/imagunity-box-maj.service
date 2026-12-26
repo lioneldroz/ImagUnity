@@ -15,7 +15,8 @@ EnvironmentFile=/etc/imagunity/box.env
 StateDirectory=imagunity-maj
 StateDirectoryMode=0755
 ExecStart=/opt/imagunity/bin/mise-a-jour.sh
-TimeoutStartSec=2h
+# Téléchargement (une heure au plus par fichier), puis attente d'un moment calme (IMAGUNITY_MAJ_CALME).
+TimeoutStartSec=4h
 UMask=0022
 NoNewPrivileges=yes
 ProtectSystem=strict

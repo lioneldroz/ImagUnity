@@ -37,6 +37,18 @@ public class Boite {
         reponse(server, "/actuator/health", "{\"status\":\"UP\"}");
         reponse(server, "/versions", version + " " + System.getProperty("imagunity.release.rejected-version"));
         server.start();
+        // Entrée DICOM : garde ouvertes les connexions reçues, jusqu'à ce que l'appareil les ferme.
+        var dicom = new java.net.ServerSocket(Integer.parseInt(System.getenv("IMAGUNITY_DICOM_PORT")));
+        while (true) {
+            var appareil = dicom.accept();
+            Thread.startVirtualThread(() -> {
+                try (appareil) {
+                    appareil.getInputStream().readAllBytes();
+                } catch (java.io.IOException e) {
+                    // appareil parti
+                }
+            });
+        }
     }
 
     static void reponse(com.sun.net.httpserver.HttpServer server, String chemin, String texte) {
@@ -69,6 +81,7 @@ install -m 0600 /dev/null /etc/imagunity/box.env
 cat > /etc/imagunity/box.env <<EOF
 SERVER_ADDRESS=127.0.0.1
 IMAGUNITY_HTTP_PORT=$PORT
+IMAGUNITY_DICOM_PORT=11112
 IMAGUNITY_DATA_DIR=/var/lib/imagunity-box
 IMAGUNITY_RELEASE_KEY=/etc/imagunity/editeur.pub.json
 IMAGUNITY_RELEASE_CODE=$(cat "$T/empreinte")
@@ -120,9 +133,21 @@ systemctl start imagunity-box-maj.service || echec "recherche suivante en échec
 [ "$(versions)" = "0.1.0 0.2.0" ] || echec "version écartée essayée de nouveau"
 ok "version écartée non reprise"
 
-echo "== Version 0.3.0, corrigée"
+echo "== Version 0.3.0, corrigée, pendant une réception DICOM"
 deposer 3
-systemctl start imagunity-box-maj.service || echec "mise à jour refusée"
+python3 -c 'import socket, time; c = socket.create_connection(("127.0.0.1", 11112)); time.sleep(20)' &
+sleep 1
+systemctl start --no-block imagunity-box-maj.service
+sleep 17
+[ "$(versions)" = "0.1.0 0.2.0" ] || echec "box redémarrée pendant une réception"
+journalctl --no-pager -u imagunity-box-maj | grep -q "Réception DICOM en cours" || echec "réception non détectée"
+ok "redémarrage retardé pendant la réception"
+wait
+for _ in $(seq 1 40); do
+    [ "$(systemctl show --property=ActiveState --value imagunity-box-maj.service)" = activating ] || break
+    sleep 1
+done
+[ "$(resultat imagunity-box-maj.service)" = success ] || echec "mise à jour refusée"
 fin_de_surveillance
 [ "$(resultat imagunity-box-essai.service)" = success ] || echec "version 0.3.0 non confirmée"
 [ "$(versions)" = "0.3.0 0.2.0" ] || echec "version 0.3.0 attendue : $(versions)"
