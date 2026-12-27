@@ -16,8 +16,12 @@ echec() {
 ok() { echo "ok : $*"; }
 
 # Remise à neuf après un essai précédent, jamais sur une vraie box.
-if [ -e /opt/imagunity ]; then
-    [ -e /opt/imagunity/essai ] || echec "une box est déjà installée ici : machine d'essai attendue"
+if [ ! -e /opt/imagunity/essai ]; then
+    # /opt/imagunity seul ne prouve rien : verifier-unites.sh y pose les scripts.
+    for f in /opt/imagunity/imagunity-box.jar /etc/imagunity/box.env /var/lib/imagunity-box /var/lib/imagunity-maj; do
+        [ ! -e "$f" ] || echec "une box est déjà installée ici ($f) : machine d'essai attendue"
+    done
+else
     systemctl stop imagunity-box.service imagunity-box-essai.service imagunity-box-maj.service
     rm -rf /opt/imagunity /var/lib/imagunity-box /var/lib/imagunity-maj /run/imagunity-choix /run/imagunity-essai
 fi
