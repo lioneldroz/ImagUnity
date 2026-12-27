@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * Manifeste d'une version, signé par la clé hors ligne de l'éditeur.
  *
  * @param suite      {@code IU1}
- * @param product    produit ({@link #BOX} : logiciel de la box)
+ * @param product    produit ({@link #BOX} : logiciel de la box ; {@link #LAUNCHER} : son lanceur)
  * @param version    version affichée, par exemple {@code 0.2.0}
  * @param sequence   numéro de version, strictement croissant d'une version à la suivante : la box refuse de revenir à
  *                   un numéro inférieur à celui qu'elle a déjà exécuté
@@ -25,6 +25,8 @@ public record ReleaseManifest(String suite, String product, String version, long
 
     /** Logiciel de la box. */
     public static final String BOX = "imagunity-box";
+    /** Lanceur de la box, essayé et remplacé par {@link Bootstrap}. */
+    public static final String LAUNCHER = "imagunity-lanceur";
     private static final Pattern VERSION = Pattern.compile("[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}");
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");

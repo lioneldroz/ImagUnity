@@ -21,7 +21,8 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
- * Versions du logiciel de la box, côté box : versions installées, dépôt manuel, téléchargement, choix au démarrage.
+ * Versions d'un produit, côté box ({@link ReleaseManifest#BOX} ou, dans son propre dossier,
+ * {@link ReleaseManifest#LAUNCHER}) : versions installées, dépôt manuel, téléchargement, choix au démarrage.
  *
  * <pre>
  * &lt;dossier&gt;/etat.json                       dernière version exécutée (anti-retour en arrière)
@@ -176,6 +177,8 @@ public final class ReleaseStore {
                 Files.deleteIfExists(download);
             }
             log.accept("Version " + manifest.label() + " téléchargée : installée");
+        } catch (UpdateServer.NotFoundException e) {
+            log.accept("Serveur de mises à jour : rien de publié (" + e.getMessage() + ")");
         } catch (IOException | ReleaseException | TrustException | IllegalArgumentException e) {
             log.accept("Mise à jour par le serveur impossible : " + e.getMessage());
         } catch (InterruptedException e) {
@@ -262,6 +265,13 @@ public final class ReleaseStore {
         return new Choice(best.manifest(), best.jar(), confirmed);
     }
 
+    /** Versions installées valides et non écartées, la plus récente en tête. Les autres sont supprimées. */
+    List<Choice> valid() throws IOException {
+        long confirmed = installed().map(Installed::sequence).orElse(0L);
+        return candidates(null).stream().map(c -> new Choice(c.manifest(), c.jar(), confirmed))
+                .sorted(Comparator.comparingLong((Choice c) -> c.manifest().sequence()).reversed()).toList();
+    }
+
     private void retain(ReleaseManifest manifest) throws IOException {
         executed.save(new Installed(manifest.sequence(), manifest.version(), clock.instant()));
         rejected.forgetUpTo(manifest.sequence());
@@ -305,7 +315,7 @@ public final class ReleaseStore {
         }
         ReleaseManifest manifest = onTrial(bundled, sequence);
         rejected.add(sequence, manifest.version(), clock.instant());
-        log.accept("Version " + manifest.label() + " écartée : la box n'a pas répondu");
+        log.accept("Version " + manifest.label() + " écartée après un essai manqué");
     }
 
     private boolean isConfirmed(long sequence) {
@@ -317,15 +327,21 @@ public final class ReleaseStore {
                 .orElseThrow(() -> new ReleaseException("Version n° " + sequence + " absente de cette box, ou écartée"));
     }
 
-    /** Versions valides et non écartées, de l'image ou installées ; les autres versions installées sont supprimées. */
+    /**
+     * Versions valides et non écartées, de l'image ou installées ; les autres versions installées sont supprimées.
+     *
+     * @param bundled artefact livré avec l'image ; {@code null} : versions installées seulement
+     */
     private List<Candidate> candidates(Path bundled) throws IOException {
         List<Candidate> candidates = new ArrayList<>();
-        Path bundledManifest = Path.of(bundled + MANIFEST_SUFFIX);
-        if (Files.exists(bundledManifest)) {
-            candidate(bundledManifest, bundled, "livrée avec l'image")
-                    .filter(c -> !rejected.contains(c.manifest().sequence())).ifPresent(candidates::add);
-        } else {
-            log.accept("Version livrée avec l'image non signée (" + bundledManifest.getFileName() + " absent)");
+        if (bundled != null) {
+            Path bundledManifest = Path.of(bundled + MANIFEST_SUFFIX);
+            if (Files.exists(bundledManifest)) {
+                candidate(bundledManifest, bundled, "livrée avec l'image")
+                        .filter(c -> !rejected.contains(c.manifest().sequence())).ifPresent(candidates::add);
+            } else {
+                log.accept("Version livrée avec l'image non signée (" + bundledManifest.getFileName() + " absent)");
+            }
         }
         for (Path version : versions.all()) {
             if (rejected.contains(InstalledVersions.sequence(version))) {

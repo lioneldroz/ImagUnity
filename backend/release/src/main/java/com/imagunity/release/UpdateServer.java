@@ -16,8 +16,9 @@ import java.util.Optional;
 
 /**
  * Serveur de mises à jour : {@code <base>/latest.json} (manifeste signé de la dernière version),
- * {@code <base>/deploiement.json} (facultatif : {@link Rollout}) et {@code <base>/<artefact>}. Il n'est pas de confiance : ce qu'il envoie est limité en taille et en temps, et vérifié
- * ensuite par {@link ReleaseStore}.
+ * {@code <base>/deploiement.json} (facultatif : {@link Rollout}) et {@code <base>/<artefact>}. Les mêmes fichiers, dans
+ * {@code <base>/lanceur/}, décrivent le lanceur. Il n'est pas de confiance : ce qu'il envoie est limité en taille et en
+ * temps, et vérifié ensuite par {@link ReleaseStore}.
  */
 final class UpdateServer {
 
@@ -40,7 +41,16 @@ final class UpdateServer {
         this.limits = limits;
     }
 
-    /** Manifeste de la dernière version publiée, non vérifié. */
+    /** Partie du serveur qui publie le lanceur. */
+    UpdateServer launcher() {
+        return new UpdateServer(URI.create(base + "lanceur"), http, limits);
+    }
+
+    /**
+     * Manifeste de la dernière version publiée, non vérifié.
+     *
+     * @throws NotFoundException si le serveur n'en publie aucune
+     */
     SignedDocument latest() throws IOException, InterruptedException {
         try (InputStream body = get(LATEST)) {
             return SignedDocument.fromJson(text(body, LATEST));
@@ -102,7 +112,7 @@ final class UpdateServer {
     }
 
     /** Fichier absent du serveur. */
-    private static final class NotFoundException extends IOException {
+    static final class NotFoundException extends IOException {
 
         private static final long serialVersionUID = 1L;
 
