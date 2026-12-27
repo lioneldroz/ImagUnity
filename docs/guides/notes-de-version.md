@@ -50,6 +50,11 @@
   - **À savoir** : une box restée sur l'ancien lanceur ignore les vagues et la pause.
   - Avant de redémarrer, la box attend la fin des réceptions DICOM, une heure au plus.
 
+- **Lanceur des box remplaçable à distance**. À déployer : une nouvelle archive d'installation sur chaque box (la même que ci-dessus) ; ce doit être la dernière fois pour une évolution du lanceur.
+  - Un nouveau lanceur signé est essayé, puis confirmé ou écarté ; le précédent reprend seul, sans arrêter la box. Rien à régler. La publication d'un lanceur au site central viendra ensuite.
+  - **À savoir** : une box qui n'arrive plus à lire le serveur de mises à jour depuis 14 jours le signale désormais par l'alerte du site, chaque nuit.
+  - Détails : [mise à jour du lanceur](../reference/mise-a-jour-du-lanceur.md).
+
 - **Version du logiciel de chaque box visible au site central**. À déployer : service d'annuaire et box, dans n'importe quel ordre.
   - La page d'administration de l'annuaire montre la version de chaque box, celles en retard sur la plus récente du parc, et les mises à jour écartées. À regarder avant de passer une version du canal pilote au canal général.
   - Une box pas encore à jour affiche « — ».

@@ -1,6 +1,6 @@
 # Mise à jour du lanceur
 
-> Statut : **conception validée** (décembre 2026), en cours de réalisation : étapes D1 et D2 faites (§ 8). Le lanceur ne se met pas encore à jour seul.
+> Statut : **conception validée** (décembre 2026), en cours de réalisation : étapes D1 à D4 faites (§ 8). Une box sait télécharger, essayer et remplacer son lanceur ; il reste à savoir en **publier** un (D5).
 
 ## 1. Le problème
 
@@ -14,7 +14,7 @@ L'idée de départ était un service root qui installerait tout. **Il n'est pas 
 |---|---|---|
 | Lanceur : choisir, télécharger, confirmer, écarter | `imagunity-maj` | **Oui** |
 | Surveillance de la box, mise à jour de la nuit (des scripts jusqu'à l'étape D2) | `imagunity-maj` | **Oui** : dans le lanceur |
-| `lanceur.sh` | `imagunity-maj` | Non : trois lignes, remplacées par l'amorce |
+| `lanceur.sh` | `imagunity-maj` | Non : une ligne, qui appelle l'amorce |
 | `demarrer.sh` | `imagunity` (la box) | Non : court et stable |
 | Services systemd, règle polkit, comptes | root, à l'installation | Non |
 
@@ -22,13 +22,13 @@ Le lanceur n'a besoin d'être à root que pour une raison : personne ne doit pou
 
 ```
 /opt/imagunity (root, lecture seule)            /var/lib/imagunity-maj (compte imagunity-maj)
-  amorce ── vérifie la signature ──────────────►  lanceur/<n°>/imagunity-lanceur.jar
+  amorce ── vérifie la signature ──────────────►  lanceur/versions/<n°>/imagunity-lanceur.jar
   lanceur d'origine (dernier recours)                 │ vérifie la signature
                                                       ▼
                                                   versions/<n°>/imagunity-box.jar
 ```
 
-L'**amorce** est la seule pièce figée. Elle choisit un lanceur, le vérifie, l'exécute, et juge s'il fonctionne. Elle ne télécharge rien et ne connaît pas le réseau. Plus elle est petite, moins elle aura à changer.
+L'**amorce** est la seule pièce figée. Elle choisit un lanceur, le vérifie, l'exécute, et juge s'il fonctionne. Elle ne télécharge rien : c'est le lanceur en place qui cherche le suivant. Plus elle est petite, moins elle aura à changer. Elle est dans le même fichier que le lanceur d'origine (`imagunity-release.jar amorcer …`, classe `Bootstrap`), qu'elle exécute directement ; les autres lanceurs tournent dans leur propre processus, qu'elle peut arrêter.
 
 ### Solutions écartées
 
@@ -48,7 +48,7 @@ L'**amorce** est la seule pièce figée. Elle choisit un lanceur, le vérifie, l
 ## 4. Déroulement d'une nuit
 
 1. Le lanceur en place cherche une version du lanceur, **puis** de la box. Il n'installe jamais les deux la même nuit : en cas de panne, on sait laquelle est en cause.
-2. Un nouveau lanceur est téléchargé, vérifié et posé dans `lanceur/<n°>/`. Il ne sert pas encore.
+2. Un nouveau lanceur est téléchargé, vérifié et posé dans `lanceur/versions/<n°>/`. Il ne sert pas encore.
 3. L'amorce le met **à l'essai**, au moment calme, sur la version de la box déjà confirmée.
 4. Il est confirmé, ou écarté (§ 5).
 
@@ -65,10 +65,13 @@ L'amorce exige donc trois preuves avant de confirmer un lanceur :
 | Il a lu et vérifié un manifeste sur le serveur de mises à jour | Un lanceur qui ne pourrait plus être remplacé |
 
 - Si une étape échoue, ou dépasse son délai, l'amorce reprend **aussitôt** le lanceur précédent, dans le même démarrage. La box n'attend pas.
+- Le lanceur en place choisit toujours la version de la box **en premier**. Si le nouveau échoue ensuite, le bon choix est déjà fait.
 - L'essai est inscrit sur le disque **avant** de commencer. Après une coupure de courant, l'amorce sait qu'il était en cours ; au troisième essai interrompu, le lanceur est écarté.
 - Si le serveur est injoignable pour les deux lanceurs, le nouveau n'est pas en cause : l'essai est repoussé à la nuit suivante.
-- Le lanceur précédent reste sur le disque, et le lanceur d'origine dans `/opt`.
-- **Filet de sécurité** : un lanceur confirmé qui n'a réussi aucune recherche depuis 14 jours est signalé par l'alerte du site et au site central.
+- Pas d'essai tant qu'une nouvelle version **de la box** est à l'essai, ni la nuit si la box ne répond pas : un lanceur serait écarté pour une panne qui n'est pas la sienne, et la correction de la box attendrait.
+- Un lanceur écarté n'est ni essayé ni téléchargé de nouveau ; il faut en publier un autre, de numéro supérieur, ou le déposer à la main dans `lanceur/depot/`.
+- Le lanceur précédent reste sur le disque jusqu'à la confirmation, et le lanceur d'origine dans `/opt`.
+- **Filet de sécurité** : un lanceur confirmé qui n'a réussi aucune recherche depuis 14 jours est signalé par l'alerte du site (et au site central, étape D6).
 
 ## 6. Sécurité
 
@@ -83,7 +86,9 @@ L'amorce exige donc trois preuves avant de confirmer un lanceur :
 
 La deuxième et la troisième ligne sont le **prix** de cette conception. Elles supposent un compte `imagunity-maj` déjà compromis ; il n'exécute que du logiciel signé et lit surtout des données venues du serveur de mises à jour. Le dossier d'audit devra le dire.
 
-**Compatibilité.** Les fichiers d'état (`etat.json`, `ecartees.json`) étaient lus strictement : un champ inconnu les rendait illisibles, et un retour au lanceur précédent aurait été bloqué par ce que le nouveau avait écrit. Ils sont tolérants depuis l'étape D1. Il reste à vérifier en CI que le lanceur précédent relit l'état laissé par le nouveau.
+**Contrat entre l'amorce et les lanceurs.** Une amorce ancienne exécutera des lanceurs récents. Ne doivent donc jamais changer : les commandes `choisir --essai`, `surveiller`, `mettre-a-jour` et `interroger [--complet]`, leurs codes de sortie, et les quatre premiers champs du fichier `choix`. Un lanceur qui y manquerait serait écarté à l'essai.
+
+**Compatibilité.** Les fichiers d'état (`etat.json`, `ecartees.json`) étaient lus strictement : un champ inconnu les rendait illisibles, et un retour au lanceur précédent aurait été bloqué par ce que le nouveau avait écrit. Ils sont tolérants depuis l'étape D1. Il reste à vérifier en CI que le lanceur précédent relit l'état laissé par le nouveau : ce sera possible dès qu'il y aura un lanceur publié (D5).
 
 ## 7. Ce qui demandera encore une intervention
 
@@ -102,8 +107,8 @@ Le lot « retour automatique » a ajouté un service, et le lot « vagues » a c
 |---|---|---|
 | D1, **fait** | États tolérants aux champs inconnus | Tests Java, ancien et nouveau lanceur sur le même état |
 | D2, **fait** | `choisir`, `surveiller`, `mise-a-jour`, `sante` passés en Java, sans changement de comportement | Essais systemd existants, inchangés |
-| D3 | Amorce : choix, vérification, repli sur le précédent | Tests Java ; lanceur altéré, d'une autre clé, plus ancien |
-| D4 | Essai du lanceur et ses trois preuves | Essai systemd : lanceur qui plante, qui se fige, qui ne télécharge plus ; coupure pendant l'essai |
+| D3, **fait** | Amorce : choix, vérification, repli sur le précédent | Tests Java ; lanceur altéré, d'une autre clé, plus ancien |
+| D4, **fait** | Essai du lanceur et ses trois preuves | `essai-lanceur.sh`, sous systemd : lanceur qui plante, se fige, ne lit plus le serveur ou est tué ; coupures pendant l'essai ; lanceur altéré |
 | D5 | Signature, registre, publication, vagues | `essai-deploiement.sh` étendu |
 | D6 | Version du lanceur et de la base au site central, guides, dossier d'audit | Tests de la page d'administration |
 

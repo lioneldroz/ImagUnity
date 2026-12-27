@@ -369,6 +369,8 @@ Une mise à jour de Java ne prend effet qu'au redémarrage de la box. La mise à
 | Le PACS est refusé à l'association | Configuration DICOM de la box pas encore publiée par le responsable, PACS absent de ses nœuds sources (ou d'une autre adresse que celle déclarée), adresse hors de `…_ALLOWED_SOURCES`, ou pare-feu |
 | `Le TPM refuse de desceller…` | L'état de démarrage a changé (micrologiciel, noyau) : voir [clés et TPM](../reference/cles-tpm.md) |
 | `Version … écartée` dans `journalctl -u imagunity-box-essai` | La box n'a pas répondu après une mise à jour, et elle est revenue seule à la version précédente. Chercher la cause dans `journalctl -u imagunity-box` à l'heure de l'essai, et la transmettre à l'éditeur |
+| `Lanceur … écarté` dans `journalctl -u imagunity-box-essai` | Un nouveau lanceur a échoué à l'essai ; le précédent a repris, la box n'est pas touchée. Transmettre le message à l'éditeur ([mise à jour du lanceur](../reference/mise-a-jour-du-lanceur.md)) |
+| `Serveur de mises à jour jamais lu depuis … jours` | La box marche, mais ne reçoit plus de mises à jour : vérifier `IMAGUNITY_UPDATE_URL`, le pare-feu et le certificat du serveur |
 | La box ne répond pas, hors mise à jour | `journalctl -u imagunity-box -b`. L'alerte est rappelée chaque nuit par `imagunity-box-maj.service` |
 | `Interactive authentication required` dans `journalctl -u imagunity-box-maj` | Règle polkit absente ou polkit non installé : `dnf -y install polkit`, puis relancer `installer.sh` |
 | `imagunity-box-choix.service` en échec : la box ne démarre pas | Aucune version valide, ou empreinte de l'éditeur différente : `journalctl -u imagunity-box-choix` |
