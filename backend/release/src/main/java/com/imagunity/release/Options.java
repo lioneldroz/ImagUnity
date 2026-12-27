@@ -7,7 +7,7 @@ import java.util.Set;
 /** Options d'une commande de {@link ReleaseTool}. */
 final class Options {
 
-    private static final Set<String> FLAGS = Set.of("sans-phrase", "essai");
+    private static final Set<String> FLAGS = Set.of("sans-phrase", "essai", "complet");
     /** Options de chaque commande. */
     private static final Map<String, Set<String>> COMMANDS = Map.ofEntries(
             Map.entry("cle-creer", Set.of("editeur", "cles", "sans-phrase")),
@@ -18,6 +18,7 @@ final class Options {
             Map.entry("telecharger", Set.of()),
             Map.entry("mettre-a-jour", Set.of()),
             Map.entry("surveiller", Set.of()),
+            Map.entry("interroger", Set.of("complet")),
             Map.entry("confirmer", Set.of("numero")),
             Map.entry("ecarter", Set.of("numero")),
             Map.entry("preparer-base", Set.of("numero", "confirmee")));

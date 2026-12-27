@@ -635,4 +635,32 @@ class ReleaseToolTest {
             box.stop(0);
         }
     }
+
+    @Test
+    void theServerIsReadWithoutInstallingAnything() throws Exception {
+        publisher();
+        assertThat(run("interroger")).as("sans serveur").isEqualTo(1);
+        Path site = Files.createDirectories(dir.resolve("site"));
+        HttpServer server = serve(site);
+        try {
+            environment.put("IMAGUNITY_UPDATE_URL", "http://127.0.0.1:" + server.getAddress().getPort());
+            assertThat(run("interroger")).as("rien de publié").isEqualTo(1);
+            Path box = Files.writeString(site.resolve("box.jar"), "box");
+            sign(box, "0.2.0", 2, site.resolve("latest.json").toString());
+            assertThat(run("interroger", "--complet")).isZero();
+            Path launcher = Files.writeString(Files.createDirectories(site.resolve("lanceur")).resolve("lanceur.jar"),
+                    "lanceur");
+            assertThat(run("signer", "--cles", p("editeur.json"), "--artefact", launcher.toString(), "--version", "1.0",
+                    "--sequence", "1", "--produit", ReleaseManifest.LAUNCHER, "--sortie",
+                    site.resolve("lanceur/latest.json").toString())).isZero();
+            assertThat(run("interroger", "--complet")).isZero();
+            assertThat(errors()).contains("imagunity-box 0.2.0 (n° 2)", "imagunity-lanceur 1.0 (n° 1)");
+            Files.writeString(launcher, "altéré!");
+            assertThat(run("interroger")).as("manifestes seulement").isZero();
+            assertThat(run("interroger", "--complet")).isEqualTo(1);
+            assertThat(dir.resolve("data/mises-a-jour/versions")).doesNotExist();
+        } finally {
+            server.stop(0);
+        }
+    }
 }

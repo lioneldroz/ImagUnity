@@ -74,7 +74,7 @@ final class BoxCommands {
                     + "démarrage sur la version livrée avec l'image, sans vérification");
             return bundled + "\tnon-verifiee\t0";
         }
-        ReleaseStore store = store(keyFile);
+        ReleaseStore store = store();
         if (!trial) { // sinon, c'est la mise à jour de la nuit qui télécharge
             try {
                 fetch(store, store.installed().map(ReleaseStore.Installed::sequence).orElse(0L), bundledSequence());
@@ -93,7 +93,6 @@ final class BoxCommands {
 
     /** Surveille le démarrage de la box, et rend le verdict sur une version à l'essai ; @return code de sortie */
     int watch() throws IOException {
-        String choice = environment.getOrDefault("IMAGUNITY_CHOIX", "/run/imagunity-choix/" + CHOICE);
         return new TrialWatch(new SystemdMachine(environment), new TrialWatch.Verdict() {
             @Override
             public void confirm(long sequence) throws IOException {
@@ -104,7 +103,7 @@ final class BoxCommands {
             public void reject(long sequence) throws IOException {
                 BoxCommands.this.reject(sequence);
             }
-        }, Path.of(choice), runtime().resolve("signalee"), seconds("IMAGUNITY_MAJ_ATTENTE", 600), pause(), out, err)
+        }, choiceFile(), runtime().resolve("signalee"), seconds("IMAGUNITY_MAJ_ATTENTE", 600), pause(), out, err)
                 .run();
     }
 
@@ -112,6 +111,57 @@ final class BoxCommands {
     int update() throws IOException {
         return new NightlyUpdate(new SystemdMachine(environment), this::search, seconds("IMAGUNITY_MAJ_CALME", 3600),
                 pause(), out, err).run();
+    }
+
+    /**
+     * Lit et vérifie ce que publie le serveur, sans rien installer : la preuve que la box peut encore se mettre à jour.
+     *
+     * @param complete télécharge aussi le lanceur publié, dans un fichier temporaire
+     */
+    void query(boolean complete) throws IOException {
+        UpdateServer server = server();
+        if (server == null) {
+            throw new ReleaseException("IMAGUNITY_UPDATE_URL absent : pas de serveur de mises à jour");
+        }
+        PublisherKey key = publisherKey();
+        boolean read = verified(server, new ReleaseVerifier(key.key(), ReleaseManifest.BOX), false);
+        read |= verified(server.launcher(), new ReleaseVerifier(key.key(), ReleaseManifest.LAUNCHER), complete);
+        if (!read) {
+            throw new ReleaseException("rien de publié sur le serveur de mises à jour");
+        }
+    }
+
+    /** @return faux si le serveur ne publie rien ici */
+    private boolean verified(UpdateServer server, ReleaseVerifier verifier, boolean download) throws IOException {
+        try {
+            SignedDocument document = server.latest();
+            ReleaseManifest manifest = verifier.verifyManifest(document);
+            if (download) {
+                Path file = Files.createTempFile("imagunity-lanceur", ".jar");
+                try {
+                    server.download(manifest.artifact(), file);
+                    verifier.verify(document, file);
+                } finally {
+                    Files.deleteIfExists(file);
+                }
+            }
+            log("Serveur de mises à jour lu : " + manifest.product() + " " + manifest.label());
+            return true;
+        } catch (UpdateServer.NotFoundException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ReleaseException("Lecture du serveur interrompue", e);
+        }
+    }
+
+    private Path releases() {
+        return Path.of(environment.getOrDefault("IMAGUNITY_RELEASE_DIR", "/data/mises-a-jour"));
+    }
+
+    /** Choix écrit par {@code choisir}, lu par les autres services. */
+    private Path choiceFile() {
+        return Path.of(environment.getOrDefault("IMAGUNITY_CHOIX", "/run/imagunity-choix/" + CHOICE));
     }
 
     private Duration pause() {
@@ -174,7 +224,7 @@ final class BoxCommands {
             throw new ReleaseException("vérification des mises à jour désactivée (IMAGUNITY_RELEASE_KEY absent) : "
                     + "pas de mise à jour automatique");
         }
-        ReleaseStore store = store(keyFile);
+        ReleaseStore store = store();
         long running = store.installed().map(ReleaseStore.Installed::sequence).orElse(0L);
         long bundledSequence = bundledSequence();
         // Version retenue comme exécutée, mais plus disponible (supprimée au démarrage car altérée) : la box ne démarre
@@ -191,8 +241,8 @@ final class BoxCommands {
     }
 
     /** Versions de la box, après vérification de l'empreinte de l'éditeur, dépôt manuel importé. */
-    private ReleaseStore store(String keyFile) throws IOException {
-        ReleaseStore store = openStore(keyFile);
+    private ReleaseStore store() throws IOException {
+        ReleaseStore store = boxStore();
         store.removeLeftovers();
         store.importDepot();
         return store;
@@ -204,26 +254,37 @@ final class BoxCommands {
             throw new ReleaseException("vérification des mises à jour désactivée (IMAGUNITY_RELEASE_KEY absent) : "
                     + "pas d'essai de version");
         }
-        return openStore(keyFile);
+        return boxStore();
     }
 
-    private ReleaseStore openStore(String keyFile) throws IOException {
-        PublisherKey key = PublisherKey.read(Path.of(keyFile));
+    private ReleaseStore boxStore() throws IOException {
+        return new ReleaseStore(releases(), new ReleaseVerifier(publisherKey().key(), ReleaseManifest.BOX), clock,
+                this::log);
+    }
+
+    /** Clé de l'éditeur, son empreinte vérifiée. */
+    private PublisherKey publisherKey() throws IOException {
+        PublisherKey key = PublisherKey.read(Path.of(environment.get("IMAGUNITY_RELEASE_KEY")));
         String actual = key.key().shortCode();
         if (!key.key().hasShortCode(environment.get("IMAGUNITY_RELEASE_CODE"))) {
             throw new ReleaseException("empreinte de l'éditeur non confirmée : la clé installée a l'empreinte " + actual
                     + " ; après l'avoir vérifiée hors bande, la recopier dans IMAGUNITY_RELEASE_CODE");
         }
-        return new ReleaseStore(Path.of(environment.getOrDefault("IMAGUNITY_RELEASE_DIR",
-                "/data/mises-a-jour")), new ReleaseVerifier(key.key(), ReleaseManifest.BOX), clock, this::log);
+        return key;
     }
 
     /** Interroge le serveur de mises à jour, s'il y en a un ({@code IMAGUNITY_UPDATE_URL}). */
     private void fetch(ReleaseStore store, long running, long bundledSequence) {
-        String url = environment.get("IMAGUNITY_UPDATE_URL");
-        if (url != null && !url.isBlank()) {
-            store.fetch(new UpdateServer(updateServer(url), http), running, bundledSequence, box());
+        UpdateServer server = server();
+        if (server != null) {
+            store.fetch(server, running, bundledSequence, box());
         }
+    }
+
+    /** Serveur de mises à jour, ou {@code null} si la box n'en a pas. */
+    private UpdateServer server() {
+        String url = environment.get("IMAGUNITY_UPDATE_URL");
+        return url == null || url.isBlank() ? null : new UpdateServer(updateServer(url), http);
     }
 
     /**

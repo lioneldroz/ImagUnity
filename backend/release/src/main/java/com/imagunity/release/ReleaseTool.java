@@ -40,6 +40,8 @@ import java.util.Map;
  *   mettre-a-jour             télécharge, attend la fin des réceptions DICOM, puis redémarre la box
  *   telecharger  installe une version plus récente (dépôt, serveur) sans la démarrer ; écrit « nouvelle TAB n° »
  *                si une version plus récente que celle en marche est prête (redémarrer la box), sinon « a-jour TAB n° »
+ *   interroger [--complet]    lit et vérifie ce que publie le serveur, sans rien installer ; --complet : télécharge
+ *                             aussi le lanceur publié, pour prouver que le téléchargement marche
  * </pre>
  *
  * La phrase de passe de la clé de l'éditeur vient de {@code IMAGUNITY_PHRASE_EDITEUR}, sinon elle est demandée au
@@ -82,6 +84,7 @@ public final class ReleaseTool {
                 case "mettre-a-jour" -> {
                     return box.update();
                 }
+                case "interroger" -> box.query(options.has("complet"));
                 case "surveiller" -> {
                     return box.watch();
                 }
@@ -114,6 +117,7 @@ public final class ReleaseTool {
                   telecharger (box en marche : installe une version plus récente, sans la démarrer)
                   mettre-a-jour (box sous systemd : télécharge, puis redémarre la box au moment calme)
                   surveiller (box sous systemd : verdict sur la version à l'essai)
+                  interroger [--complet]   (box : lit et vérifie ce que publie le serveur, sans rien installer)
                   confirmer  --numero <n>   (box : essai réussi, version retenue)
                   ecarter    --numero <n>   (box : essai manqué, retour à la version précédente)
                   preparer-base --numero <n> --confirmee <n>   (box : copie ou remise en place de sa base)""");
