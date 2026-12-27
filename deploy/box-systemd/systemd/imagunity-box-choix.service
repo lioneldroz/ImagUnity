@@ -20,7 +20,7 @@ StateDirectoryMode=0755
 RuntimeDirectory=imagunity-choix
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
-ExecStart=/opt/imagunity/bin/choisir.sh
+ExecStart=/opt/imagunity/bin/lanceur.sh choisir --essai
 # Vérification des versions déjà sur le disque, sans téléchargement : quelques secondes.
 TimeoutStartSec=5min
 UMask=0022

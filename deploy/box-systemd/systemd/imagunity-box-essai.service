@@ -18,8 +18,8 @@ StateDirectoryMode=0755
 # Mémoire de l'alerte déjà donnée, d'un démarrage de la box au suivant.
 RuntimeDirectory=imagunity-essai
 RuntimeDirectoryPreserve=yes
-ExecStart=/opt/imagunity/bin/surveiller.sh
-# Le script a son propre délai (IMAGUNITY_MAJ_ATTENTE), deux fois si la version est écartée.
+ExecStart=/opt/imagunity/bin/lanceur.sh surveiller
+# La commande a son propre délai (IMAGUNITY_MAJ_ATTENTE), deux fois si la version est écartée.
 TimeoutStartSec=2h
 UMask=0022
 NoNewPrivileges=yes

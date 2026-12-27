@@ -42,7 +42,7 @@ attendu /etc/imagunity 755 root:root
 attendu /etc/imagunity/box.env 600 root:root
 attendu /etc/imagunity/phrase-box 600 root:root
 attendu /opt/imagunity/imagunity-release.jar 644 root:root
-attendu /opt/imagunity/bin/choisir.sh 755 root:root
+attendu /opt/imagunity/bin/lanceur.sh 755 root:root
 attendu /var/lib/imagunity-maj 755 imagunity-maj:imagunity-maj
 attendu /var/lib/imagunity-maj/depot 755 imagunity-maj:imagunity-maj
 attendu /etc/polkit-1/rules.d/50-imagunity-maj.rules 644 root:root
@@ -55,7 +55,9 @@ echo "ok : unités systemd installées"
 echo "== Réinstallation (configuration gardée)"
 echo "# réglage du site" >> /etc/imagunity/box.env
 AVANT=$(sha256sum /etc/imagunity/box.env /etc/imagunity/phrase-box)
+touch /opt/imagunity/bin/choisir.sh                # script d'une version antérieure
 sh "$ARCHIVE/installer.sh" >/dev/null
+[ ! -e /opt/imagunity/bin/choisir.sh ] || { echo "ÉCHEC : ancien script laissé en place" >&2; exit 1; }
 [ "$AVANT" = "$(sha256sum /etc/imagunity/box.env /etc/imagunity/phrase-box)" ] || { echo "ÉCHEC : configuration écrasée" >&2; exit 1; }
 echo "ok : box.env et phrase-box inchangés"
 
@@ -65,7 +67,7 @@ install -d -m 0755 -o imagunity-maj -g imagunity-maj /run/imagunity-choix
 runuser -u imagunity-maj -- env LANG=C.UTF-8 IMAGUNITY_RELEASE_KEY=/etc/imagunity/editeur.pub.json \
     IMAGUNITY_RELEASE_CODE="$(cat /essai/empreinte.txt)" IMAGUNITY_RELEASE_DIR=/var/lib/imagunity-maj \
     IMAGUNITY_RELEASE_BUNDLED=/opt/imagunity/imagunity-box.jar RUNTIME_DIRECTORY=/run/imagunity-choix \
-    /opt/imagunity/bin/choisir.sh
+    /opt/imagunity/bin/lanceur.sh choisir --essai
 CHOIX=$(cat /run/imagunity-choix/choix)
 echo "choix : $CHOIX"
 [ "$(printf '%s' "$CHOIX" | cut -f3)" = 1 ] || { echo "ÉCHEC : version n° 1 attendue" >&2; exit 1; }

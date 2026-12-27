@@ -43,6 +43,8 @@ install -d -m 0755 -o root -g root /opt/imagunity /opt/imagunity/bin
 install -m 0644 -o root -g root "$ICI/imagunity-release.jar" "$ICI/imagunity-box.jar" \
     "$ICI/imagunity-box.jar.manifeste.json" /opt/imagunity/
 install -m 0755 -o root -g root "$ICI"/bin/*.sh /opt/imagunity/bin/
+# Scripts d'une installation antérieure, passés depuis dans le lanceur.
+for f in choisir.sh surveiller.sh mise-a-jour.sh sante.sh; do rm -f "/opt/imagunity/bin/$f"; done
 
 # Versions installées par les mises à jour, et état anti-retour : au compte imagunity-maj, lisibles par la box.
 install -d -m 0755 -o imagunity-maj -g imagunity-maj /var/lib/imagunity-maj /var/lib/imagunity-maj/depot

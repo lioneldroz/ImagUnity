@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lancé par systemd sous le compte imagunity : démarre la version choisie et vérifiée par choisir.sh
+# Lancé par systemd sous le compte imagunity : démarre la version choisie et vérifiée par le lanceur
 # (imagunity-box-choix.service, sous le compte imagunity-maj, juste avant).
 set -eu
 CHOIX=$(cat "${IMAGUNITY_CHOIX:-/run/imagunity-choix/choix}")
