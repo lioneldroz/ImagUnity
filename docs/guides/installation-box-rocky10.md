@@ -284,13 +284,14 @@ curl -s  $U http://192.168.1.78:8080/api/v1/peers                # partenaire «
 
 ## 10. Mises à jour automatiques
 
-Trois couches se mettent à jour, par trois voies :
+Quatre couches se mettent à jour :
 
 | Couche | Comment | Quand |
 |---|---|---|
 | Logiciel ImagUnity | Versions signées par l'éditeur, téléchargées depuis `IMAGUNITY_UPDATE_URL` | Chaque nuit, entre 3 h et 4 h |
 | Java et système Rocky | `dnf-automatic` : dépôts signés de Rocky (et d'Adoptium) | Selon son réglage |
-| Lanceur et scripts de la box | Nouvelle archive et `installer.sh` | Rarement ; annoncé par l'éditeur |
+| Lanceur de la box | Comme le logiciel : signé, téléchargé, essayé | Rarement, la nuit ; jamais la même nuit que le logiciel |
+| Amorce, scripts et services de la box | Nouvelle archive et `installer.sh` | Très rarement ; annoncé par l'éditeur |
 
 **Logiciel ImagUnity :**
 
@@ -316,6 +317,8 @@ Chaque nuit, `imagunity-box-maj.service`, sous le compte `imagunity-maj`, télé
 - Après un retour, la base laissée par la version écartée reste dans `base-ecartee/` jusqu'à l'essai suivant. Elle contient ce que la box aurait enregistré pendant l'essai.
 - Une version écartée n'est plus essayée : la box attend la suivante. Si la cause était locale (disque plein, par exemple), déposer cette version à la main demande un nouvel essai.
 - Sans version précédente sur la box (archive d'installation plus récente que la seule version présente), il n'y a pas d'essai : la nouvelle version est retenue aussitôt.
+
+**Nouveau lanceur.** Le lanceur est le programme qui vérifie et met à jour la box. Un nouveau est essayé au redémarrage de la nuit ; s'il échoue, le précédent reprend aussitôt, et l'alerte part ([mise à jour du lanceur](../reference/mise-a-jour-du-lanceur.md)). Le lanceur en place : `cat /var/lib/imagunity-maj/lanceur/en-place.json`. Dépôt manuel d'un lanceur : `/var/lib/imagunity-maj/lanceur/depot/`.
 
 | Besoin | Commande |
 |---|---|
@@ -386,7 +389,7 @@ sh deploy/box-systemd/construire-archive.sh box              # → imagunity-box
 ```
 
 L'archive contient :
-- le lanceur (`imagunity-release.jar`) ;
+- le lanceur (`imagunity-release.jar`), et son manifeste s'il est signé ;
 - la version signée de la box et son manifeste ;
 - les scripts, les services systemd, l'installateur et l'exemple de configuration.
 

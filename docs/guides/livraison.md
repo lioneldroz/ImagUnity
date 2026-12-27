@@ -45,7 +45,7 @@ L'étiquette déclenche le workflow **Livraison** (`.github/workflows/livraison.
 | Fichier | Contenu |
 |---|---|
 | `box/imagunity-box.jar` | La box, console comprise, **non signée** |
-| `box/imagunity-release.jar` | Le lanceur, et l'outil de l'éditeur |
+| `box/imagunity-release.jar` | Le lanceur, **non signé** (§ 6), et l'outil de l'éditeur |
 | `site-central/images.tar.gz` | Images `imagunity/relay:0.15.0` et `imagunity/directory:0.15.0` |
 | `poste-responsable/` | Kit du responsable : `imagunity-directory.jar` (outil du responsable), `interface-responsable.bat` (double-clic sous Windows), `interface-responsable.sh`, `reglages.bat`, `LISEZMOI.md` |
 | `SHA256SUMS` | Empreintes de tous les fichiers |
@@ -97,7 +97,41 @@ Il dépose le jar avant le manifeste (`latest.json`) : une box ne voit jamais un
 
 Les box concernées du canal l'installent la nuit suivante ([installation d'une box, § 10](installation-box-rocky10.md)). Une version qui ne démarre pas est écartée par la box, qui revient seule à la précédente. Une version confirmée, elle, ne se retire pas : on livre une version corrigée, de numéro supérieur.
 
-## 6. Mettre à jour le site central depuis une livraison
+## 6. Livrer un nouveau lanceur
+
+Le **lanceur** (`box/imagunity-release.jar`) vérifie et met à jour la box. Il se livre à part, et **seulement s'il a changé** : chaque nouveau lanceur redémarre les box et passe un essai.
+
+**A-t-il changé ?** Regarder ses sources depuis le dernier lanceur livré (dernière ligne de `registre-lanceurs.json`), et si une faille d'une de ses bibliothèques a été corrigée :
+
+```bash
+git log --oneline v0.15.0..v0.16.0 -- backend/release backend/crypto backend/domain
+```
+
+**Signer**, sur le poste hors ligne, avec la même clé et un registre propre au lanceur :
+
+```bash
+java -jar box/imagunity-release.jar signer --cles editeur.json --artefact box/imagunity-release.jar \
+    --produit imagunity-lanceur --registre <dépôt>/deploy/livraison/registre-lanceurs.json
+#   → box/imagunity-release.jar.manifeste.json, à garder avec le jar ; commiter le registre
+```
+
+Signer le lanceur **avant** de lancer `construire-archive.sh` : l'archive reprend son manifeste, et une nouvelle box ne télécharge pas le lanceur qu'elle a déjà.
+
+**Publier**, sur le site central, comme une version de la box, sur le canal pilote puis par vagues :
+
+```bash
+cd /opt/imagunity && git pull
+sh deploy/site-central/publier-version.sh --lanceur /chemin/box pilote
+# après quelques jours, si aucun « lanceur … écarté » n'apparaît sur la page d'administration :
+sh deploy/site-central/publier-version.sh --lanceur deploy/site-central/mises-a-jour/pilote/lanceur general 5
+sh deploy/site-central/deployer.sh --lanceur general 25     # puis 100 ; « pause » suspend
+```
+
+Si une version de la box et un lanceur sont publiés ensemble, chaque box prend le lanceur une nuit et la version la nuit suivante. Quand la box a besoin du nouveau lanceur, publier le lanceur d'abord et attendre qu'il soit partout.
+
+**Ce que le lanceur ne peut pas changer** : l'amorce, `demarrer.sh`, les services systemd et la règle polkit. Un tel changement demande `installer.sh` sur chaque box ; augmenter alors `Bootstrap.BASE`, et la page d'administration montre les box à réinstaller ([mise à jour du lanceur, § 7](../reference/mise-a-jour-du-lanceur.md#7-ce-qui-demandera-encore-une-intervention)).
+
+## 7. Mettre à jour le site central depuis une livraison
 
 ```bash
 gunzip -c site-central/images.tar.gz | docker load
@@ -107,7 +141,7 @@ docker compose up -d --no-build directory && docker compose up -d --no-build rel
 
 L'annuaire passe avant le relais, et le site central avant les box, quand les notes de version le demandent. À la mise à jour qui fait passer le relais et l'annuaire au compte sans privilège, lancer d'abord `sh migrer-compte-sans-privilege.sh` ([installation du site central, § 12](installation-site-central-rocky10.md#12-mettre-à-jour-le-site-central)).
 
-## 7. Ce qui a été vérifié
+## 8. Ce qui a été vérifié
 
 Toute la chaîne a été déroulée sur une copie du dépôt :
 - `fixer-version.sh 0.15.0`, puis construction : le jar porte la version 0.15.0, avec la console ;

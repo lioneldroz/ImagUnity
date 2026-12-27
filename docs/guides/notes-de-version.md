@@ -1,6 +1,6 @@
 # Notes de version
 
-> Ce qu'il faut savoir avant de mettre à jour un site central ou un parc de box. L'ordre général reste : **l'annuaire, puis le relais, puis les box** ([livraison, § 6](livraison.md#6-mettre-à-jour-le-site-central-depuis-une-livraison)).
+> Ce qu'il faut savoir avant de mettre à jour un site central ou un parc de box. L'ordre général reste : **l'annuaire, puis le relais, puis les box** ([livraison, § 7](livraison.md#7-mettre-à-jour-le-site-central-depuis-une-livraison)).
 
 ## Version suivante (en préparation)
 
@@ -51,7 +51,8 @@
   - Avant de redémarrer, la box attend la fin des réceptions DICOM, une heure au plus.
 
 - **Lanceur des box remplaçable à distance**. À déployer : une nouvelle archive d'installation sur chaque box (la même que ci-dessus) ; ce doit être la dernière fois pour une évolution du lanceur.
-  - Un nouveau lanceur signé est essayé, puis confirmé ou écarté ; le précédent reprend seul, sans arrêter la box. Rien à régler. La publication d'un lanceur au site central viendra ensuite.
+  - Un nouveau lanceur signé est essayé, puis confirmé ou écarté ; le précédent reprend seul, sans arrêter la box. Rien à régler. Un lanceur se publie comme une version de la box, avec son propre déploiement par vagues ([livrer un nouveau lanceur](livraison.md#6-livrer-un-nouveau-lanceur)).
+  - La page d'administration de l'annuaire montre le lanceur de chaque box, ceux écartés à l'essai, les box qui ne lisent plus le serveur de mises à jour et celles à réinstaller. À déployer : service d'annuaire aussi, avant ou après les box.
   - **À savoir** : une box qui n'arrive plus à lire le serveur de mises à jour depuis 14 jours le signale désormais par l'alerte du site, chaque nuit.
   - Détails : [mise à jour du lanceur](../reference/mise-a-jour-du-lanceur.md).
 

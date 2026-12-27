@@ -30,7 +30,7 @@ Documents de référence (tous dans `docs/`) :
 | Annuaire signé, enrôlement, révocation, annonces et accusés signés, protection des clés | [annuaire-signe.md](../reference/annuaire-signe.md) |
 | Chiffrement applicatif des paquets | [chiffrement-applicatif.md](../reference/chiffrement-applicatif.md) |
 | Clés scellées par le TPM | [cles-tpm.md](../reference/cles-tpm.md) |
-| Mises à jour signées | [mises-a-jour-signees.md](../reference/mises-a-jour-signees.md) |
+| Mises à jour signées | [mises-a-jour-signees.md](../reference/mises-a-jour-signees.md), [mise-a-jour-du-lanceur.md](../reference/mise-a-jour-du-lanceur.md) |
 | Configuration centralisée, groupes de box | [configuration-centralisee.md](../reference/configuration-centralisee.md) |
 | Entrée DICOM, routage, STOW-RS, console | [phase2-dicom.md](../historique/phase2-dicom.md), [routage-dicom.md](../reference/routage-dicom.md), [stow-rs.md](../reference/stow-rs.md), [phase7-console.md](../historique/phase7-console.md) |
 | Campagne d'essais (scénarios réels, résultats bruts) | [phase8-campagne.md](../historique/phase8-campagne.md), `deploy/banc-essai/campagne/` |
@@ -158,6 +158,7 @@ Pile Docker complète (deux sites avec Orthanc, deux box, relais, annuaire), dé
 - **Lien TPM** : facultatif. Il n'est utile que s'il mesure aussi le chargeur et le noyau (constat C4), et la box avertit au démarrage dans le cas contraire.
 - **Entrée DICOM** : l'AET appelant n'authentifie pas le poste. La liste d'adresses sources et la séparation réseau du site restent la protection ; DICOM TLS n'est pas proposé (constat L1).
 - **Conteneurs** : ils tournent encore en root, et `/app` est modifiable (constat D3).
+- **Lanceur remplaçable** : sur une box sous systemd, le lanceur est au compte `imagunity-maj`, vérifié par une amorce à root avant chaque usage, puis exécuté sous ce même compte ; aucun composant ne s'exécute en root. Conséquences assumées : la clé de l'éditeur donne aussi du code sous `imagunity-maj`, et un attaquant qui tient déjà ce compte peut remplacer le lanceur entre sa vérification et son exécution, ou effacer l'anti-retour ([mise à jour du lanceur, § 6](../reference/mise-a-jour-du-lanceur.md#6-sécurité)).
 - **Séparation de domaine des documents signés** : elle tient aux champs disjoints et au refus des champs inconnus, pas à un préfixe signé (constat C8).
 - Autres constats reportés ou acceptés : [pre-audit.md § 3](pre-audit.md).
 

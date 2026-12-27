@@ -24,7 +24,7 @@
 | [Chiffrement applicatif des paquets](reference/chiffrement-applicatif.md) | chiffrement pour la box destinataire (X25519 + ML-KEM-768) |
 | [Clés de la box protégées par le TPM](reference/cles-tpm.md) | secret scellé dans le TPM, passage depuis la phrase de passe |
 | [Mises à jour signées](reference/mises-a-jour-signees.md) | lanceur, signature de l'éditeur, anti-retour en arrière |
-| [Mise à jour du lanceur](reference/mise-a-jour-du-lanceur.md) | lanceur signé, essayé et remplacé sans root ; reste à le publier |
+| [Mise à jour du lanceur](reference/mise-a-jour-du-lanceur.md) | lanceur signé, publié par vagues, essayé et remplacé sans root |
 | [Configuration centralisée](reference/configuration-centralisee.md) | règles signées par le responsable, appliquées sans redémarrage |
 | [Priorité des séries](reference/priorite-dicom.md) | séries utiles au diagnostic envoyées et restituées d'abord |
 | [Routage par champ DICOM](reference/routage-dicom.md) | choix du destinataire d'après le contenu de l'examen |

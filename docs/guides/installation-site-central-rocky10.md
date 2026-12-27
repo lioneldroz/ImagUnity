@@ -217,6 +217,8 @@ sh deploy/site-central/publier-version.sh deploy/site-central/mises-a-jour/pilot
 - Sans part donnée, une nouvelle version est proposée à toutes les box du canal.
 - Seules les box dont le lanceur connaît les vagues les respectent ([notes de version](notes-de-version.md)) ; les autres prennent la version dès sa publication.
 
+**Le lanceur des box** se publie de la même façon, avec `--lanceur` avant les autres arguments des deux scripts. Son déploiement est indépendant de celui de la box ([livrer un nouveau lanceur](livraison.md#6-livrer-un-nouveau-lanceur)).
+
 **Une version défectueuse ne se retire pas** : une box revient seule à la précédente si la nouvelle ne démarre pas, puis refuse tout retour en arrière. On publie une version corrigée de numéro supérieur.
 
 ## 10. Administration et configuration centralisée

@@ -566,6 +566,11 @@ Au-dessus de la liste, cinq indicateurs résument la situation : box actives, co
 | **0.16.0**, « n° 31 » | Version signée en marche, la plus récente du parc | — |
 | **0.15.0**, « n° 30, la plus récente du parc : n° 31 » | La box n'a pas encore cette version : normal tant qu'elle n'est publiée que sur le canal pilote, ou avant la nuit suivante | Au-delà, vérifier son canal et sa mise à jour nocturne |
 | « version 0.16.0 (n° 31) écartée : la box n'a pas répondu » | La mise à jour a échoué, et la box est revenue seule à la version précédente | Ne pas étendre cette version aux autres box ; prévenir l'exploitant de la box et l'éditeur ([installation, § 10](installation-box-rocky10.md#10-mises-à-jour-automatiques)) |
+| « lanceur 0.16.0 (n° 2) » | Le lanceur, qui vérifie et met à jour la box ; il a ses propres numéros. « d'origine » : celui de l'installation, jamais remplacé | — |
+| « lanceur …, le plus récent du parc : n° 2 » | La box n'a pas encore ce lanceur | Comme pour la version de la box |
+| « lanceur … écarté à l'essai » | Un nouveau lanceur a échoué ; le précédent a repris, et la box marche | Suspendre son déploiement (`deployer.sh --lanceur … pause`) ; prévenir l'éditeur |
+| « serveur de mises à jour non lu depuis 20 jours » | La box marche, mais **ne se mettra plus à jour** | Faire vérifier son accès au site central |
+| « installation à refaire sur place » | Une partie de la box ne se met pas à jour à distance | Relancer `installer.sh` avec la dernière archive |
 | « signature non vérifiée » | Box lancée sans vérification des versions (essais) | — |
 | « — » | Box antérieure, qui n'annonce pas sa version | La mettre à jour |
 

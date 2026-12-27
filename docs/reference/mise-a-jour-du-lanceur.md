@@ -1,6 +1,6 @@
 # Mise à jour du lanceur
 
-> Statut : **conception validée** (décembre 2026), en cours de réalisation : étapes D1 à D4 faites (§ 8). Une box sait télécharger, essayer et remplacer son lanceur ; il reste à savoir en **publier** un (D5).
+> Statut : **réalisé** (décembre 2026, § 8), pas encore essayé sur une vraie machine. Publier un lanceur : [livrer une version, § 6](../guides/livraison.md#6-livrer-un-nouveau-lanceur).
 
 ## 1. Le problème
 
@@ -42,8 +42,8 @@ L'**amorce** est la seule pièce figée. Elle choisit un lanceur, le vérifie, l
 
 - **Un seul fichier**, `imagunity-lanceur.jar`. Les quatre scripts sont devenus des commandes Java : une seule empreinte signée couvre tout, aucun script n'est exécuté depuis un dossier modifiable, et leur logique se teste comme le reste.
 - **Même clé d'éditeur, produit distinct** : le manifeste porte `imagunity-lanceur`. L'amorce refuse un manifeste de box, et le lanceur un manifeste de lanceur.
-- **Numéros propres**, avec leur registre. Le lanceur change rarement ; il ne suit pas les versions de la box.
-- **Publication** à côté de la box, sur les mêmes canaux, avec les mêmes vagues et la même pause.
+- **Numéros propres**, avec leur registre (`deploy/livraison/registre-lanceurs.json`). Le lanceur change rarement ; il ne suit pas les versions de la box.
+- **Publication** à côté de la box, dans `<canal>/lanceur/`, avec les mêmes outils (`publier-version.sh --lanceur`, `deployer.sh --lanceur`). Ses vagues et sa pause sont indépendantes de celles de la box.
 
 ## 4. Déroulement d'une nuit
 
@@ -71,7 +71,7 @@ L'amorce exige donc trois preuves avant de confirmer un lanceur :
 - Pas d'essai tant qu'une nouvelle version **de la box** est à l'essai, ni la nuit si la box ne répond pas : un lanceur serait écarté pour une panne qui n'est pas la sienne, et la correction de la box attendrait.
 - Un lanceur écarté n'est ni essayé ni téléchargé de nouveau ; il faut en publier un autre, de numéro supérieur, ou le déposer à la main dans `lanceur/depot/`.
 - Le lanceur précédent reste sur le disque jusqu'à la confirmation, et le lanceur d'origine dans `/opt`.
-- **Filet de sécurité** : un lanceur confirmé qui n'a réussi aucune recherche depuis 14 jours est signalé par l'alerte du site (et au site central, étape D6).
+- **Filet de sécurité** : un lanceur confirmé qui n'a réussi aucune recherche depuis 14 jours est signalé par l'alerte du site et au site central.
 
 ## 6. Sécurité
 
@@ -88,16 +88,18 @@ La deuxième et la troisième ligne sont le **prix** de cette conception. Elles 
 
 **Contrat entre l'amorce et les lanceurs.** Une amorce ancienne exécutera des lanceurs récents. Ne doivent donc jamais changer : les commandes `choisir --essai`, `surveiller`, `mettre-a-jour` et `interroger [--complet]`, leurs codes de sortie, et les quatre premiers champs du fichier `choix`. Un lanceur qui y manquerait serait écarté à l'essai.
 
-**Compatibilité.** Les fichiers d'état (`etat.json`, `ecartees.json`) étaient lus strictement : un champ inconnu les rendait illisibles, et un retour au lanceur précédent aurait été bloqué par ce que le nouveau avait écrit. Ils sont tolérants depuis l'étape D1. Il reste à vérifier en CI que le lanceur précédent relit l'état laissé par le nouveau : ce sera possible dès qu'il y aura un lanceur publié (D5).
+**Compatibilité.** Les fichiers d'état (`etat.json`, `ecartees.json`) étaient lus strictement : un champ inconnu les rendait illisibles, et un retour au lanceur précédent aurait été bloqué par ce que le nouveau avait écrit. Ils sont tolérants depuis l'étape D1. Il reste à vérifier en CI que le lanceur précédent relit l'état laissé par le nouveau : ce sera possible dès le premier lanceur livré, à garder comme point de comparaison.
 
 ## 7. Ce qui demandera encore une intervention
 
 L'amorce, `demarrer.sh`, les services systemd, la règle polkit et les comptes. Pour que ce soit rare :
 - les services appellent des commandes stables de l'amorce (`choisir`, `surveiller`, `mettre-a-jour`), et les délais se règlent dans le lanceur ;
-- la box annonce au site central le numéro de cette **base**, et la page d'administration montre celles qui sont en retard ;
+- la box annonce au site central le numéro de cette **base** (`Bootstrap.BASE`, à augmenter quand un changement impose de réinstaller), et la page d'administration montre celles qui sont en retard ;
 - si le parc grandit, un paquet RPM posé par l'exploitant peut remplacer `installer.sh`, sans changer cette conception.
 
 Le lot « retour automatique » a ajouté un service, et le lot « vagues » a changé un délai : avec cette conception, le premier aurait encore demandé une intervention, pas le second.
+
+**Annonce au site central.** L'amorce écrit le lanceur en place, le dernier écarté, la base et la dernière lecture du serveur dans `lanceur/en-place.json`. La box le relit à chaque compte rendu signé : un lanceur confirmé après le démarrage est annoncé sans attendre le suivant.
 
 **Sous Docker**, rien ne change : le lanceur suit l'image.
 
@@ -109,8 +111,8 @@ Le lot « retour automatique » a ajouté un service, et le lot « vagues » a c
 | D2, **fait** | `choisir`, `surveiller`, `mise-a-jour`, `sante` passés en Java, sans changement de comportement | Essais systemd existants, inchangés |
 | D3, **fait** | Amorce : choix, vérification, repli sur le précédent | Tests Java ; lanceur altéré, d'une autre clé, plus ancien |
 | D4, **fait** | Essai du lanceur et ses trois preuves | `essai-lanceur.sh`, sous systemd : lanceur qui plante, se fige, ne lit plus le serveur ou est tué ; coupures pendant l'essai ; lanceur altéré |
-| D5 | Signature, registre, publication, vagues | `essai-deploiement.sh` étendu |
-| D6 | Version du lanceur et de la base au site central, guides, dossier d'audit | Tests de la page d'administration |
+| D5, **fait** | Signature, registre, publication, vagues | `essai-deploiement.sh` : de la signature à la lecture par une box |
+| D6, **fait** | Version du lanceur et de la base au site central, guides, dossier d'audit | Tests Java et de la page d'administration, essais systemd |
 
 Chaque étape laisse une box qui fonctionne et peut être fusionnée seule.
 
