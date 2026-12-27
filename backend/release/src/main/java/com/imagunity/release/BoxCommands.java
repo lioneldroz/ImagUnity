@@ -10,7 +10,9 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Map;
 
 /**
@@ -26,13 +28,15 @@ import java.util.Map;
  *   <li>{@code IMAGUNITY_RELEASE_BUNDLED} (défaut {@code /app/imagunity-box.jar}) : version livrée avec l'image ;</li>
  *   <li>{@code IMAGUNITY_UPDATE_URL} (facultatif) : serveur de mises à jour ;</li>
  *   <li>{@code IMAGUNITY_BOX_NAME} : nom de la box, pour les vagues du déploiement ;</li>
- *   <li>{@code IMAGUNITY_RELEASE_TRIAL} ({@code true}) : une nouvelle version est mise à l'essai. À n'activer que si
- *       quelqu'un rend le verdict ({@code confirmer} ou {@code ecarter}), comme imagunity-box-essai.service sous
- *       systemd ; sinon elle ne serait jamais retenue ;</li>
+ *   <li>{@code IMAGUNITY_MAJ_ATTENTE}, {@code IMAGUNITY_MAJ_CALME}, {@code IMAGUNITY_MAJ_PAUSE} : délais de
+ *       {@code surveiller} et de {@code mettre-a-jour}, en secondes ;</li>
+ *   <li>{@code RUNTIME_DIRECTORY} : dossier d'exécution donné par systemd ;</li>
  *   <li>{@code IMAGUNITY_DATA_DIR} : données de la box, pour {@code preparer-base} seulement.</li>
  * </ul>
  */
 final class BoxCommands {
+
+    private static final String CHOICE = "choix";
 
     private final PrintStream out;
     private final PrintStream err;
@@ -48,29 +52,91 @@ final class BoxCommands {
         this.http = http;
     }
 
-    void choose() throws IOException {
+    /** @param trial une nouvelle version est mise à l'essai : quelqu'un rendra le verdict ({@link TrialWatch}) */
+    void choose(boolean trial) throws IOException {
+        String line = choice(trial);
+        if (!trial) {
+            out.println(line);
+            return;
+        }
+        // Renommé une fois écrit : demarrer.sh et la surveillance ne lisent jamais un choix à moitié écrit.
+        Path file = runtime().resolve(CHOICE);
+        Path temporary = file.resolveSibling(CHOICE + ".nouveau");
+        Files.writeString(temporary, line + "\n", StandardCharsets.UTF_8);
+        Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private String choice(boolean trial) throws IOException {
         Path bundled = bundled();
         String keyFile = environment.get("IMAGUNITY_RELEASE_KEY");
         if (keyFile == null || keyFile.isBlank()) {
             err.println("Attention : vérification des mises à jour DÉSACTIVÉE (IMAGUNITY_RELEASE_KEY absent) : "
                     + "démarrage sur la version livrée avec l'image, sans vérification");
-            out.println(bundled + "\tnon-verifiee\t0");
-            return;
+            return bundled + "\tnon-verifiee\t0";
         }
         ReleaseStore store = store(keyFile);
-        try {
-            fetch(store, store.installed().map(ReleaseStore.Installed::sequence).orElse(0L), bundledSequence());
-        } catch (InvalidUpdateUrlException e) {
-            err.println("[mises à jour] " + e.getMessage()); // la box démarre sur ce qu'elle a
+        if (!trial) { // sinon, c'est la mise à jour de la nuit qui télécharge
+            try {
+                fetch(store, store.installed().map(ReleaseStore.Installed::sequence).orElse(0L), bundledSequence());
+            } catch (InvalidUpdateUrlException e) {
+                err.println("[mises à jour] " + e.getMessage()); // la box démarre sur ce qu'elle a
+            }
         }
-        boolean trial = Boolean.parseBoolean(environment.get("IMAGUNITY_RELEASE_TRIAL"));
         ReleaseStore.Choice choice = store.choose(bundled, trial);
         String line = choice.jar() + "\t" + choice.manifest().version() + "\t" + choice.manifest().sequence();
         if (trial) {
             line += "\t" + choice.confirmed() + "\t" + store.lastRejected()
                     .map(r -> r.sequence() + "\t" + r.version()).orElse("0\t-");
         }
-        out.println(line);
+        return line;
+    }
+
+    /** Surveille le démarrage de la box, et rend le verdict sur une version à l'essai ; @return code de sortie */
+    int watch() throws IOException {
+        String choice = environment.getOrDefault("IMAGUNITY_CHOIX", "/run/imagunity-choix/" + CHOICE);
+        return new TrialWatch(new SystemdMachine(environment), new TrialWatch.Verdict() {
+            @Override
+            public void confirm(long sequence) throws IOException {
+                BoxCommands.this.confirm(sequence);
+            }
+
+            @Override
+            public void reject(long sequence) throws IOException {
+                BoxCommands.this.reject(sequence);
+            }
+        }, Path.of(choice), runtime().resolve("signalee"), seconds("IMAGUNITY_MAJ_ATTENTE", 600), pause(), out, err)
+                .run();
+    }
+
+    /** Mise à jour automatique de la nuit ; @return code de sortie */
+    int update() throws IOException {
+        return new NightlyUpdate(new SystemdMachine(environment), this::search, seconds("IMAGUNITY_MAJ_CALME", 3600),
+                pause(), out, err).run();
+    }
+
+    private Duration pause() {
+        return seconds("IMAGUNITY_MAJ_PAUSE", 5);
+    }
+
+    private Duration seconds(String name, int byDefault) {
+        String value = environment.get(name);
+        if (value == null || value.isBlank()) {
+            return Duration.ofSeconds(byDefault);
+        }
+        try {
+            return Duration.ofSeconds(Integer.parseUnsignedInt(value.strip()));
+        } catch (NumberFormatException e) {
+            throw new ReleaseException(name + " invalide, nombre de secondes attendu : " + value, e);
+        }
+    }
+
+    /** Dossier d'exécution du service, donné par systemd. */
+    private Path runtime() {
+        String directory = environment.get("RUNTIME_DIRECTORY");
+        if (directory == null || directory.isBlank()) {
+            throw new ReleaseException("RUNTIME_DIRECTORY absent : commande à lancer par son service systemd");
+        }
+        return Path.of(directory);
     }
 
     /** La box répond sur cette version : essai réussi. */
@@ -98,6 +164,11 @@ final class BoxCommands {
      * prête ; c'est {@code choisir}, au démarrage, qui la revérifie et la retient.
      */
     void download() throws IOException {
+        NightlyUpdate.Found found = search();
+        out.println((found.newer() ? "nouvelle\t" : "a-jour\t") + found.sequence());
+    }
+
+    private NightlyUpdate.Found search() throws IOException {
         String keyFile = environment.get("IMAGUNITY_RELEASE_KEY");
         if (keyFile == null || keyFile.isBlank()) {
             throw new ReleaseException("vérification des mises à jour désactivée (IMAGUNITY_RELEASE_KEY absent) : "
@@ -111,7 +182,8 @@ final class BoxCommands {
         boolean missing = running > 0 && store.highestInstalled() < running && bundledSequence < running;
         fetch(store, running, bundledSequence);
         long ready = store.highestInstalled();
-        out.println(ready > running || (missing && ready == running) ? "nouvelle\t" + ready : "a-jour\t" + running);
+        boolean newer = ready > running || (missing && ready == running);
+        return new NightlyUpdate.Found(newer, newer ? ready : running);
     }
 
     private void log(String message) {

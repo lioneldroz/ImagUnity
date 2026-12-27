@@ -51,6 +51,11 @@ class ReleaseToolTest {
         return out.toString(StandardCharsets.UTF_8);
     }
 
+    /** Choix écrit pour demarrer.sh et la surveillance. */
+    private String choice() throws IOException {
+        return Files.readString(dir.resolve("choix"));
+    }
+
     private String errors() {
         return err.toString(StandardCharsets.UTF_8);
     }
@@ -227,36 +232,36 @@ class ReleaseToolTest {
         assertThat(run("confirmer", "--numero", "2")).as("sans clé de l'éditeur").isEqualTo(1);
         publisher();
         Path image = bundled("0.1.0", 1);
-        environment.put("IMAGUNITY_RELEASE_TRIAL", "true");
+        environment.put("RUNTIME_DIRECTORY", dir.toString());
         environment.put("IMAGUNITY_DATA_DIR", p("base"));
         Files.writeString(Files.createDirectories(dir.resolve("base")).resolve("imagunity.mv.db"), "avant");
 
-        assertThat(run("choisir")).isZero();
-        assertThat(output()).isEqualTo(image + "\t0.1.0\t1\t1\t0\t-\n");
+        assertThat(run("choisir", "--essai")).isZero();
+        assertThat(choice()).isEqualTo(image + "\t0.1.0\t1\t1\t0\t-\n");
 
         deposit("logiciel 0.2.0", "0.2.0", 2);
         assertThat(run("telecharger")).isZero();
         assertThat(output()).isEqualTo("nouvelle\t2\n");
-        assertThat(run("choisir")).isZero();
-        assertThat(output()).endsWith("\t0.2.0\t2\t1\t0\t-\n");
+        assertThat(run("choisir", "--essai")).isZero();
+        assertThat(choice()).endsWith("\t0.2.0\t2\t1\t0\t-\n");
         assertThat(run("preparer-base", "--numero", "2", "--confirmee", "1")).isZero();
         Files.writeString(dir.resolve("base/imagunity.mv.db"), "pendant");
 
         assertThat(run("ecarter", "--numero", "2")).as(errors()).isZero();
-        assertThat(run("choisir")).isZero();
-        assertThat(output()).isEqualTo(image + "\t0.1.0\t1\t1\t2\t0.2.0\n");
+        assertThat(run("choisir", "--essai")).isZero();
+        assertThat(choice()).isEqualTo(image + "\t0.1.0\t1\t1\t2\t0.2.0\n");
         assertThat(run("preparer-base", "--numero", "1", "--confirmee", "1")).isZero();
         assertThat(dir.resolve("base/imagunity.mv.db")).hasContent("avant");
         assertThat(run("telecharger")).isZero();
         assertThat(output()).as("version écartée : pas de nouvel essai chaque nuit").isEqualTo("a-jour\t1\n");
 
         deposit("logiciel 0.3.0", "0.3.0", 3);
-        assertThat(run("choisir")).isZero();
+        assertThat(run("choisir", "--essai")).isZero();
         assertThat(run("confirmer", "--numero", "3")).as(errors()).isZero();
         assertThat(run("ecarter", "--numero", "3")).isEqualTo(1);
         assertThat(errors()).contains("déjà confirmée");
-        assertThat(run("choisir")).isZero();
-        assertThat(output()).endsWith("\t0.3.0\t3\t3\t0\t-\n");
+        assertThat(run("choisir", "--essai")).isZero();
+        assertThat(choice()).endsWith("\t0.3.0\t3\t3\t0\t-\n");
 
         environment.remove("IMAGUNITY_DATA_DIR");
         assertThat(run("preparer-base", "--numero", "3", "--confirmee", "3")).isEqualTo(1);
@@ -318,8 +323,8 @@ class ReleaseToolTest {
     void aRejectedVersionIsNotDownloadedAgain() throws IOException {
         publisher();
         bundled("0.1.0", 1);
-        environment.put("IMAGUNITY_RELEASE_TRIAL", "true");
-        assertThat(run("choisir")).isZero();
+        environment.put("RUNTIME_DIRECTORY", dir.toString());
+        assertThat(run("choisir", "--essai")).isZero();
         Path jar = jar("imagunity-box-0.2.0.jar", "logiciel 0.2.0");
         sign(jar, "0.2.0", 2, jar.resolveSibling("latest.json").toString());
         HttpServer server = serve(jar.getParent());
@@ -329,7 +334,7 @@ class ReleaseToolTest {
             assertThat(output()).isEqualTo("nouvelle\t2\n");
             assertThat(run("ecarter", "--numero", "2")).isZero();
             environment.remove("IMAGUNITY_UPDATE_URL");
-            assertThat(run("choisir")).isZero();
+            assertThat(run("choisir", "--essai")).isZero();
             environment.put("IMAGUNITY_UPDATE_URL", "http://127.0.0.1:" + server.getAddress().getPort());
             assertThat(run("telecharger")).isZero();
             assertThat(output()).isEqualTo("a-jour\t1\n");
@@ -583,5 +588,51 @@ class ReleaseToolTest {
         assertThat(errors()).contains("Option inconnue pour signer : --sorti");
         assertThat(Path.of(jar + ReleaseStore.MANIFEST_SUFFIX)).doesNotExist();
         assertThat(run("choisir", "--sans-phrase")).isEqualTo(2);
+    }
+
+    @Test
+    void theCommandsOfTheServicesNeedTheirSettings() throws IOException {
+        publisher();
+        bundled("0.1.0", 1);
+        assertThat(run("choisir", "--essai")).isEqualTo(1);
+        assertThat(errors()).contains("RUNTIME_DIRECTORY absent");
+        environment.put("RUNTIME_DIRECTORY", dir.toString());
+        environment.put("IMAGUNITY_MAJ_ATTENTE", "dix");
+        assertThat(run("surveiller")).isEqualTo(1);
+        assertThat(errors()).contains("IMAGUNITY_MAJ_ATTENTE invalide");
+        environment.put("IMAGUNITY_HTTP_PORT", "0x50");
+        assertThat(run("mettre-a-jour")).isEqualTo(1);
+        assertThat(errors()).contains("IMAGUNITY_HTTP_PORT invalide");
+    }
+
+    @Test
+    void theServicesFollowTheBoxThroughATrial() throws IOException {
+        publisher();
+        bundled("0.1.0", 1);
+        environment.put("RUNTIME_DIRECTORY", dir.toString());
+        environment.put("IMAGUNITY_CHOIX", p("choix"));
+        environment.put("IMAGUNITY_MAJ_PAUSE", "0");
+        assertThat(run("choisir", "--essai")).isZero();
+        deposit("logiciel 0.2.0", "0.2.0", 2);
+        assertThat(run("telecharger")).isZero();
+        assertThat(run("choisir", "--essai")).isZero();
+
+        HttpServer box = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        box.createContext("/actuator/health", exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write("{\"status\":\"UP\"}".getBytes(StandardCharsets.UTF_8));
+            exchange.close();
+        });
+        box.start();
+        try {
+            environment.put("IMAGUNITY_HTTP_PORT", Integer.toString(box.getAddress().getPort()));
+            assertThat(run("surveiller")).as(errors()).isZero();
+            assertThat(output()).contains("en bonne santé sur la version n° 2");
+            assertThat(run("mettre-a-jour")).isZero();
+            assertThat(output()).contains("Box à jour (n° 2), en bonne santé");
+            assertThat(run("ecarter", "--numero", "2")).as("confirmée par la surveillance").isEqualTo(1);
+        } finally {
+            box.stop(0);
+        }
     }
 }

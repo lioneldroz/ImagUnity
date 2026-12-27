@@ -22,17 +22,22 @@ import java.util.Map;
  *   verifier   --cle-publique &lt;fichier&gt; --manifeste &lt;fichier&gt; --artefact &lt;jar&gt;
  *
  * Box (au démarrage, avant le logiciel) :
- *   choisir    écrit sur la sortie standard « jar TAB version TAB n° » de la version à exécuter ; avec
- *              IMAGUNITY_RELEASE_TRIAL=true, suivi de « TAB n° confirmé TAB n° écarté TAB version écartée »
- *              (0 et - : aucune). Un n° confirmé inférieur au n° choisi : cette version est à l'essai
+ *   choisir    écrit sur la sortie standard « jar TAB version TAB n° » de la version à exécuter
+ *   choisir --essai
+ *              sous systemd : une nouvelle version est mise à l'essai, jusqu'au verdict de « surveiller ». Écrit la même
+ *              ligne dans $RUNTIME_DIRECTORY/choix, suivie de « TAB n° confirmé TAB n° écarté TAB version écartée »
+ *              (0 et - : aucune). Un n° confirmé inférieur au n° choisi : cette version est à l'essai. N'interroge pas
+ *              le serveur : le démarrage de la box ne dépend ni du réseau, ni de la durée d'un téléchargement
  *   preparer-base --numero &lt;n&gt; --confirmee &lt;n&gt;
  *              sous le compte de la box : copie la base avant un essai, la remet en place après un essai manqué
  *
  * Box (verdict d'un essai) :
+ *   surveiller                attend que la box réponde, puis confirme la version à l'essai, ou l'écarte
  *   confirmer  --numero &lt;n&gt;   la box répond : version retenue, plus de retour possible
  *   ecarter    --numero &lt;n&gt;   elle ne répond pas : le démarrage suivant reprend la version précédente
  *
  * Box (mise à jour automatique, logiciel en marche) :
+ *   mettre-a-jour             télécharge, attend la fin des réceptions DICOM, puis redémarre la box
  *   telecharger  installe une version plus récente (dépôt, serveur) sans la démarrer ; écrit « nouvelle TAB n° »
  *                si une version plus récente que celle en marche est prête (redémarrer la box), sinon « a-jour TAB n° »
  * </pre>
@@ -72,8 +77,14 @@ public final class ReleaseTool {
                 case "empreinte" -> publisher.fingerprint(options);
                 case "signer" -> publisher.sign(options);
                 case "verifier" -> publisher.verify(options);
-                case "choisir" -> box.choose();
+                case "choisir" -> box.choose(options.has("essai"));
                 case "telecharger" -> box.download();
+                case "mettre-a-jour" -> {
+                    return box.update();
+                }
+                case "surveiller" -> {
+                    return box.watch();
+                }
                 case "confirmer" -> box.confirm(options.requireNumber("numero"));
                 case "ecarter" -> box.reject(options.requireNumber("numero"));
                 case "preparer-base" -> box.prepareDatabase(options.requireNumber("numero"),
@@ -99,8 +110,10 @@ public final class ReleaseTool {
                              [--sortie <manifeste>]
                              (sans registre : --version <v> --sequence <n>)
                   verifier   --cle-publique <fichier> --manifeste <fichier> --artefact <jar>
-                  choisir    (box : configuration par IMAGUNITY_RELEASE_*)
+                  choisir    [--essai]   (box : configuration par IMAGUNITY_RELEASE_*)
                   telecharger (box en marche : installe une version plus récente, sans la démarrer)
+                  mettre-a-jour (box sous systemd : télécharge, puis redémarre la box au moment calme)
+                  surveiller (box sous systemd : verdict sur la version à l'essai)
                   confirmer  --numero <n>   (box : essai réussi, version retenue)
                   ecarter    --numero <n>   (box : essai manqué, retour à la version précédente)
                   preparer-base --numero <n> --confirmee <n>   (box : copie ou remise en place de sa base)""");

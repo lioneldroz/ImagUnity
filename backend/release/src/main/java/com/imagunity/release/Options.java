@@ -7,18 +7,20 @@ import java.util.Set;
 /** Options d'une commande de {@link ReleaseTool}. */
 final class Options {
 
-    private static final Set<String> FLAGS = Set.of("sans-phrase");
+    private static final Set<String> FLAGS = Set.of("sans-phrase", "essai");
     /** Options de chaque commande. */
-    private static final Map<String, Set<String>> COMMANDS = Map.of(
-            "cle-creer", Set.of("editeur", "cles", "sans-phrase"),
-            "empreinte", Set.of("cle-publique"),
-            "signer", Set.of("cles", "artefact", "registre", "sortie", "version", "sequence", "produit"),
-            "verifier", Set.of("cle-publique", "manifeste", "artefact", "produit"),
-            "choisir", Set.of(),
-            "telecharger", Set.of(),
-            "confirmer", Set.of("numero"),
-            "ecarter", Set.of("numero"),
-            "preparer-base", Set.of("numero", "confirmee"));
+    private static final Map<String, Set<String>> COMMANDS = Map.ofEntries(
+            Map.entry("cle-creer", Set.of("editeur", "cles", "sans-phrase")),
+            Map.entry("empreinte", Set.of("cle-publique")),
+            Map.entry("signer", Set.of("cles", "artefact", "registre", "sortie", "version", "sequence", "produit")),
+            Map.entry("verifier", Set.of("cle-publique", "manifeste", "artefact", "produit")),
+            Map.entry("choisir", Set.of("essai")),
+            Map.entry("telecharger", Set.of()),
+            Map.entry("mettre-a-jour", Set.of()),
+            Map.entry("surveiller", Set.of()),
+            Map.entry("confirmer", Set.of("numero")),
+            Map.entry("ecarter", Set.of("numero")),
+            Map.entry("preparer-base", Set.of("numero", "confirmee")));
 
     private final Map<String, String> values;
 
