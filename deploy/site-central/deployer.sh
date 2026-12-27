@@ -4,15 +4,23 @@
 #   sh deployer.sh <canal> <part>       part des box concernées, de 0 à 100 ; reprend un déploiement suspendu
 #   sh deployer.sh <canal> pause        suspend : les box qui n'ont pas encore pris la version attendent
 #   sh deployer.sh <canal> reprise      reprend à la même part
+# Avec --lanceur avant le canal : même chose pour le lanceur des box, dont le déploiement est indépendant.
 # Pris en compte par chaque box à sa recherche suivante (la nuit). Rien ne revient en arrière : une box déjà passée à la
 # version la garde, même si la part est réduite.
 set -eu
 ICI=$(cd "$(dirname "$0")" && pwd)
+NOM=Version
+DOSSIER=
+if [ "${1:-}" = --lanceur ]; then
+    shift
+    NOM=Lanceur
+    DOSSIER=/lanceur
+fi
 CANAL=${1:?canal : pilote ou general}
 ORDRE=${2:-}
 case "$CANAL" in pilote | general) ;; *) echo "Canal inconnu : $CANAL (pilote ou general)" >&2; exit 1 ;; esac
-CIBLE="$ICI/mises-a-jour/$CANAL"
-[ -f "$CIBLE/latest.json" ] || { echo "Aucune version publiée sur le canal « $CANAL »" >&2; exit 1; }
+CIBLE="$ICI/mises-a-jour/$CANAL$DOSSIER"
+[ -f "$CIBLE/latest.json" ] || { echo "$NOM : rien de publié sur le canal « $CANAL »" >&2; exit 1; }
 VERSION=$(sed -n 's/.*\\"version\\":\\"\([^\\]*\)\\".*/\1/p' "$CIBLE/latest.json")
 NUMERO=$(sed -n 's/.*\\"sequence\\":\([0-9]*\).*/\1/p' "$CIBLE/latest.json")
 [ -n "$NUMERO" ] || { echo "Manifeste illisible : $CIBLE/latest.json" >&2; exit 1; }
@@ -45,7 +53,7 @@ if [ -n "$ORDRE" ]; then
     mv "$CIBLE/.deploiement.nouveau" "$CIBLE/deploiement.json"
 fi
 if [ "$PAUSE" = true ]; then
-    echo "Version $VERSION (n° $NUMERO), canal « $CANAL » : SUSPENDUE (à $PART % des box)"
+    echo "$NOM $VERSION (n° $NUMERO), canal « $CANAL » : SUSPENDU (à $PART % des box)"
 else
-    echo "Version $VERSION (n° $NUMERO), canal « $CANAL » : $PART % des box"
+    echo "$NOM $VERSION (n° $NUMERO), canal « $CANAL » : $PART % des box"
 fi
