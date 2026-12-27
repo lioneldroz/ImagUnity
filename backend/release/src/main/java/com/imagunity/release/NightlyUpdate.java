@@ -9,6 +9,9 @@ import java.time.Duration;
  * vérifie une version plus récente (serveur, ou dépôt manuel), sans l'exécuter. S'il y en a une, redémarre la box, qui
  * la revérifie au démarrage ({@code choisir}) et la met à l'essai. Le verdict revient à {@link TrialWatch}.
  *
+ * <p>Un nouveau lanceur passe avant une nouvelle version de la box, et jamais la même nuit : en cas de panne, on sait
+ * lequel est en cause.
+ *
  * <p>Le redémarrage attend la fin des réceptions DICOM en cours. Un transfert en cours reprend après lui, au morceau
  * près.
  */
@@ -28,8 +31,13 @@ final class NightlyUpdate {
      *
      * @param newer    une version est prête : redémarrer la box
      * @param sequence son numéro, ou celui de la version en marche
+     * @param launcher c'est un lanceur, essayé au redémarrage de la box ({@link Bootstrap}), qui garde sa version
      */
-    record Found(boolean newer, long sequence) {
+    record Found(boolean newer, long sequence, boolean launcher) {
+
+        String label() {
+            return (launcher ? "Lanceur n° " : "Version n° ") + sequence;
+        }
     }
 
     private final BoxMachine machine;
@@ -59,11 +67,11 @@ final class NightlyUpdate {
         if (!found.newer()) {
             return checkTheBox(found.sequence());
         }
-        out.println("Version n° " + found.sequence() + " prête");
+        out.println("Nouvelle mise à jour prête : " + found.label());
         awaitAQuietMoment();
         out.println("Redémarrage de la box");
         machine.restart();
-        out.println("Version n° " + found.sequence() + " démarrée ; verdict dans journalctl -u imagunity-box-essai");
+        out.println(found.label() + " à l'essai ; verdict dans journalctl -u imagunity-box-essai");
         return 0;
     }
 

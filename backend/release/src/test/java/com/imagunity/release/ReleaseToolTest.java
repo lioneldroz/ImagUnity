@@ -716,4 +716,32 @@ class ReleaseToolTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void theNightlySearchPutsTheLauncherFirst() throws Exception {
+        publisher();
+        bundled("0.1.0", 1);
+        environment.put("RUNTIME_DIRECTORY", dir.toString());
+        environment.put("IMAGUNITY_RELEASE_LAUNCHER", p("opt/imagunity-release.jar"));
+        environment.put("IMAGUNITY_MAJ_CALME", "0");
+        assertThat(run("choisir", "--essai")).isZero();
+        deposit("logiciel 0.2.0", "0.2.0", 2);
+        Path depot = Files.createDirectories(dir.resolve("data/mises-a-jour/lanceur/depot"));
+        Path launcher = Files.writeString(depot.resolve("lanceur.jar"), "lanceur");
+        assertThat(run("signer", "--cles", p("editeur.json"), "--artefact", launcher.toString(), "--version", "1.0",
+                "--sequence", "1", "--produit", ReleaseManifest.LAUNCHER)).isZero();
+        Path health = Files.createDirectories(dir.resolve("box/actuator"));
+        Files.writeString(health.resolve("health"), "{\"status\":\"UP\"}");
+        HttpServer box = serve(dir.resolve("box"));
+        try {
+            environment.put("IMAGUNITY_HTTP_PORT", Integer.toString(box.getAddress().getPort()));
+            run("mettre-a-jour"); // le redémarrage échoue ici : pas de service imagunity-box
+            assertThat(output()).contains("prête : Lanceur n° 1").doesNotContain("Version n° 2");
+            assertThat(dir.resolve("data/mises-a-jour/depot")).as("la box attend").isNotEmptyDirectory();
+        } finally {
+            box.stop(0);
+        }
+        run("mettre-a-jour");
+        assertThat(output()).as("box en panne : sa correction d'abord").contains("prête : Version n° 2");
+    }
 }

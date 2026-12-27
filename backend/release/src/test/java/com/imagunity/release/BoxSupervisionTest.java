@@ -197,7 +197,7 @@ class BoxSupervisionTest {
     }
 
     private int update(boolean newer, int quiet) throws IOException {
-        return new NightlyUpdate(machine, () -> new NightlyUpdate.Found(newer, 3), Duration.ofSeconds(quiet), PAUSE,
+        return new NightlyUpdate(machine, () -> new NightlyUpdate.Found(newer, 3, false), Duration.ofSeconds(quiet), PAUSE,
                 out, out).run();
     }
 

@@ -1,6 +1,7 @@
 package com.imagunity.release;
 
 import com.imagunity.crypto.SignedDocument;
+import com.imagunity.crypto.TrustException;
 import com.imagunity.domain.storage.DurableFiles;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -15,6 +16,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.ToIntFunction;
 
 /**
@@ -113,7 +115,7 @@ final class BoxCommands {
 
     /** Mise à jour automatique de la nuit ; @return code de sortie */
     int update() throws IOException {
-        return new NightlyUpdate(new SystemdMachine(environment), this::search, seconds("IMAGUNITY_MAJ_CALME", 3600),
+        return new NightlyUpdate(new SystemdMachine(environment), this::searchAll, seconds("IMAGUNITY_MAJ_CALME", 3600),
                 pause(), out, err).run();
     }
 
@@ -259,6 +261,23 @@ final class BoxCommands {
         out.println((found.newer() ? "nouvelle\t" : "a-jour\t") + found.sequence());
     }
 
+    /**
+     * Le lanceur d'abord : s'il y en a un nouveau, la box attend la nuit suivante. Sauf si elle ne répond pas : elle a
+     * d'abord besoin d'une version qui la répare, et un lanceur essayé sur une box en panne serait écarté à tort.
+     */
+    private NightlyUpdate.Found searchAll() throws IOException {
+        try {
+            Optional<Long> launcher = new SystemdMachine(environment).answers()
+                    ? launchers().search(server(), box()) : Optional.empty();
+            if (launcher.isPresent()) {
+                return new NightlyUpdate.Found(true, launcher.get(), true);
+            }
+        } catch (IOException | ReleaseException | TrustException e) {
+            log("Recherche d'un lanceur impossible : " + e.getMessage()); // celle de la box continue
+        }
+        return search();
+    }
+
     private NightlyUpdate.Found search() throws IOException {
         String keyFile = environment.get("IMAGUNITY_RELEASE_KEY");
         if (keyFile == null || keyFile.isBlank()) {
@@ -274,7 +293,7 @@ final class BoxCommands {
         fetch(store, running, bundledSequence);
         long ready = store.highestInstalled();
         boolean newer = ready > running || (missing && ready == running);
-        return new NightlyUpdate.Found(newer, newer ? ready : running);
+        return new NightlyUpdate.Found(newer, newer ? ready : running, false);
     }
 
     private void log(String message) {
