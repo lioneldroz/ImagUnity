@@ -89,12 +89,12 @@ Chaque nuit, le timer `imagunity-box-maj` la lance. Si une version est prête, i
 - Le fichier n'est pas signé : il ne peut que retarder une version, ce que le serveur peut déjà en la cachant. Il n'en fait accepter aucune.
 - Une version déjà confirmée, à reprendre parce qu'elle est altérée sur le disque, n'attend pas. Le dépôt manuel non plus.
 
-**Essai d'une nouvelle version** (box sous systemd, `IMAGUNITY_RELEASE_TRIAL=true`, réglé par `choisir.sh`). La version choisie n'est pas retenue comme exécutée tant que la box n'a pas répondu, et la précédente reste sur le disque :
+**Essai d'une nouvelle version** (box sous systemd, commande `choisir --essai`). La version choisie n'est pas retenue comme exécutée tant que la box n'a pas répondu, et la précédente reste sur le disque :
 1. `preparer-base`, sous le compte de la box, copie la base avant le démarrage ;
 2. la box répond : `confirmer` retient la version et supprime les précédentes ;
 3. elle ne répond pas : `ecarter` inscrit la version dans `ecartees.json`. Au redémarrage, `choisir` reprend la précédente et `preparer-base` remet la base en place.
 
-Le retour n'est possible que vers la version qui tournait juste avant, et jamais après une confirmation : l'anti-retour en arrière garde sa force. Un attaquant qui empêcherait la box de répondre pendant l'essai ne ferait que retarder la mise à jour, comme un serveur qui la cache. Seule la base revient en arrière ; les autres fichiers de la box (clés, configuration centrale, morceaux en attente) restent tels quels. Sous Docker, la variable n'est pas réglée, faute de service pour rendre le verdict : une nouvelle version y est retenue dès son démarrage.
+Le retour n'est possible que vers la version qui tournait juste avant, et jamais après une confirmation : l'anti-retour en arrière garde sa force. Un attaquant qui empêcherait la box de répondre pendant l'essai ne ferait que retarder la mise à jour, comme un serveur qui la cache. Seule la base revient en arrière ; les autres fichiers de la box (clés, configuration centrale, morceaux en attente) restent tels quels. Sous Docker, l'option `--essai` n'est pas employée, faute de service pour rendre le verdict : une nouvelle version y est retenue dès son démarrage.
 
 **Console.** L'en-tête affiche la version et son numéro, par exemple « box-b · version 0.2.0 (signée, n° 2) », ou « (non vérifiée) ».
 

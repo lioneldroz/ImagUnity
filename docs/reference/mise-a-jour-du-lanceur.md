@@ -1,6 +1,6 @@
 # Mise à jour du lanceur
 
-> Statut : **conception, à valider** (décembre 2026). Rien n'est réalisé. Quatre décisions sont demandées au § 9.
+> Statut : **conception validée** (décembre 2026), en cours de réalisation : étapes D1 et D2 faites (§ 8). Le lanceur ne se met pas encore à jour seul.
 
 ## 1. Le problème
 
@@ -13,7 +13,8 @@ L'idée de départ était un service root qui installerait tout. **Il n'est pas 
 | Pièce | Compte à l'exécution | Se mettrait à jour seule |
 |---|---|---|
 | Lanceur : choisir, télécharger, confirmer, écarter | `imagunity-maj` | **Oui** |
-| `choisir.sh`, `surveiller.sh`, `mise-a-jour.sh`, `sante.sh` | `imagunity-maj` | **Oui**, une fois passés dans le lanceur |
+| Surveillance de la box, mise à jour de la nuit (des scripts jusqu'à l'étape D2) | `imagunity-maj` | **Oui** : dans le lanceur |
+| `lanceur.sh` | `imagunity-maj` | Non : trois lignes, remplacées par l'amorce |
 | `demarrer.sh` | `imagunity` (la box) | Non : court et stable |
 | Services systemd, règle polkit, comptes | root, à l'installation | Non |
 
@@ -39,7 +40,7 @@ L'**amorce** est la seule pièce figée. Elle choisit un lanceur, le vérifie, l
 
 ## 3. Le paquet
 
-- **Un seul fichier**, `imagunity-lanceur.jar`. Les quatre scripts deviennent des commandes Java : une seule empreinte signée couvre tout, aucun script n'est exécuté depuis un dossier modifiable, et leur logique se teste comme le reste.
+- **Un seul fichier**, `imagunity-lanceur.jar`. Les quatre scripts sont devenus des commandes Java : une seule empreinte signée couvre tout, aucun script n'est exécuté depuis un dossier modifiable, et leur logique se teste comme le reste.
 - **Même clé d'éditeur, produit distinct** : le manifeste porte `imagunity-lanceur`. L'amorce refuse un manifeste de box, et le lanceur un manifeste de lanceur.
 - **Numéros propres**, avec leur registre. Le lanceur change rarement ; il ne suit pas les versions de la box.
 - **Publication** à côté de la box, sur les mêmes canaux, avec les mêmes vagues et la même pause.
@@ -82,7 +83,7 @@ L'amorce exige donc trois preuves avant de confirmer un lanceur :
 
 La deuxième et la troisième ligne sont le **prix** de cette conception. Elles supposent un compte `imagunity-maj` déjà compromis ; il n'exécute que du logiciel signé et lit surtout des données venues du serveur de mises à jour. Le dossier d'audit devra le dire.
 
-**Compatibilité.** Les fichiers d'état (`etat.json`, `ecartees.json`) sont aujourd'hui lus strictement : un champ inconnu les rend illisibles. Un retour au lanceur précédent serait alors bloqué par ce que le nouveau a écrit. Il faut d'abord les rendre tolérants, puis vérifier en CI que le lanceur précédent relit l'état laissé par le nouveau.
+**Compatibilité.** Les fichiers d'état (`etat.json`, `ecartees.json`) étaient lus strictement : un champ inconnu les rendait illisibles, et un retour au lanceur précédent aurait été bloqué par ce que le nouveau avait écrit. Ils sont tolérants depuis l'étape D1. Il reste à vérifier en CI que le lanceur précédent relit l'état laissé par le nouveau.
 
 ## 7. Ce qui demandera encore une intervention
 
@@ -99,8 +100,8 @@ Le lot « retour automatique » a ajouté un service, et le lot « vagues » a c
 
 | Étape | Contenu | Essai |
 |---|---|---|
-| D1 | États tolérants aux champs inconnus | Tests Java, ancien et nouveau lanceur sur le même état |
-| D2 | `choisir`, `surveiller`, `mise-a-jour`, `sante` passés en Java, sans changement de comportement | Essais systemd existants, inchangés |
+| D1, **fait** | États tolérants aux champs inconnus | Tests Java, ancien et nouveau lanceur sur le même état |
+| D2, **fait** | `choisir`, `surveiller`, `mise-a-jour`, `sante` passés en Java, sans changement de comportement | Essais systemd existants, inchangés |
 | D3 | Amorce : choix, vérification, repli sur le précédent | Tests Java ; lanceur altéré, d'une autre clé, plus ancien |
 | D4 | Essai du lanceur et ses trois preuves | Essai systemd : lanceur qui plante, qui se fige, qui ne télécharge plus ; coupure pendant l'essai |
 | D5 | Signature, registre, publication, vagues | `essai-deploiement.sh` étendu |
@@ -108,9 +109,11 @@ Le lot « retour automatique » a ajouté un service, et le lot « vagues » a c
 
 Chaque étape laisse une box qui fonctionne et peut être fusionnée seule.
 
-## 9. Décisions demandées
+## 9. Décisions prises
 
-| N° | Question | Recommandation |
+Les quatre recommandations ont été retenues le 27 décembre 2026.
+
+| N° | Question | Réponse |
 |---|---|---|
 | 1 | Se passer de composant root, et garder `installer.sh` pour les rares changements de la base ? | **Oui** |
 | 2 | Passer les quatre scripts en Java ? | **Oui** : un seul fichier à signer |
