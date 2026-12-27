@@ -89,6 +89,10 @@ REMPLIE=oui
 sur_la_version 1
 ok "historique : un transfert"
 
+runuser -u imagunity -- cat /var/lib/imagunity-maj/lanceur/en-place.json | grep -q '"sequence":1,.*"base":1' \
+    || echec "lanceur d'origine signé, n° 1 attendu : $(cat /var/lib/imagunity-maj/lanceur/en-place.json)"
+ok "lanceur d'origine signé, lisible de la box"
+
 echo "== Version n° 2, dont la migration de la base échoue"
 installer_version 2
 [ "$(resultat)" = exit-code ] || echec "retour en arrière sans alerte : $(resultat)"

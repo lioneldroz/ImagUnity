@@ -1,6 +1,7 @@
 package com.imagunity.release;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.imagunity.crypto.Json;
 import com.imagunity.crypto.SignedDocument;
 import com.imagunity.crypto.TrustException;
@@ -24,6 +25,7 @@ import java.util.function.Consumer;
  * <pre>
  * lanceur/essai.json      lanceur à l'essai, et où en est l'essai
  * lanceur/a-signaler      lanceur écarté depuis la dernière alerte
+ * lanceur/en-place.json   lanceur en place, lu par la box pour son compte rendu au site central
  * lanceur/recherche       date de la dernière lecture réussie du serveur de mises à jour
  * </pre>
  *
@@ -35,16 +37,21 @@ final class LauncherStore {
     static final String FOLDER = "lanceur";
     private static final String TRIAL = "essai.json";
     private static final String REPORT = "a-signaler";
+    private static final String IN_PLACE = "en-place.json";
     private static final String SEARCH = "recherche";
 
     /**
      * Un lanceur prêt à servir.
      *
      * @param sequence son numéro ; 0 pour un lanceur d'origine non signé
-     * @param label    pour les messages
+     * @param version  sa version
      * @param jar      fichier vérifié ; {@code null} pour le lanceur d'origine
      */
-    record Launcher(long sequence, String label, Path jar) {
+    record Launcher(long sequence, String version, Path jar) {
+
+        String label() {
+            return sequence == 0 ? "d'origine" : version + " (n° " + sequence + ")" + (original() ? ", d'origine" : "");
+        }
 
         boolean original() {
             return jar == null;
@@ -70,6 +77,12 @@ final class LauncherStore {
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Trial(long sequence, int starts, boolean chosen, boolean serves) {
+    }
+
+    /** Écrit par l'amorce, lu par la box (LauncherState, module directory). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private record InPlace(String version, long sequence, String rejectedVersion, long rejectedSequence, int base,
+                           Instant serverReadAt) {
     }
 
     private final Path dir;
@@ -117,7 +130,7 @@ final class LauncherStore {
     }
 
     private static Launcher launcher(ReleaseStore.Choice choice) {
-        return new Launcher(choice.manifest().sequence(), choice.manifest().label(), choice.jar());
+        return new Launcher(choice.manifest().sequence(), choice.manifest().version(), choice.jar());
     }
 
     private Launcher original() {
@@ -126,12 +139,18 @@ final class LauncherStore {
             try {
                 ReleaseManifest signed = verifier.verify(SignedDocument.fromJson(Files.readString(manifest,
                         StandardCharsets.UTF_8)), original);
-                return new Launcher(signed.sequence(), signed.label() + ", d'origine", null);
+                return new Launcher(signed.sequence(), signed.version(), null);
             } catch (IOException | RuntimeException e) {
                 log.accept("Manifeste du lanceur d'origine ignoré : " + e.getMessage());
             }
         }
-        return new Launcher(0, "d'origine", null);
+        String version;
+        try {
+            version = VersionRegistry.jarVersion(original).orElse("?");
+        } catch (IOException e) {
+            version = "?";
+        }
+        return new Launcher(0, version, null);
     }
 
     private long confirmed() {
@@ -214,6 +233,27 @@ final class LauncherStore {
         }
         searched();
         return clock.instant();
+    }
+
+    /**
+     * Écrit ce que la box annoncera au site central. Un échec n'est que signalé.
+     *
+     * @param base      numéro de la base ({@link Bootstrap#BASE})
+     * @param hasServer la box a un serveur de mises à jour
+     */
+    void announce(int base, boolean hasServer) {
+        try {
+            Launcher launcher = select().stable();
+            Optional<ReleaseStore.Rejected> rejected = store.lastRejected();
+            String content = Json.write(new InPlace(launcher.version(), launcher.sequence(),
+                    rejected.map(ReleaseStore.Rejected::version).orElse(null),
+                    rejected.map(ReleaseStore.Rejected::sequence).orElse(0L), base, hasServer ? lastSearch() : null));
+            if (!read(IN_PLACE).equals(Optional.of(content))) {
+                write(IN_PLACE, content);
+            }
+        } catch (IOException | RuntimeException e) {
+            log.accept("Lanceur en place non annoncé : " + e.getMessage());
+        }
     }
 
     private Optional<String> read(String name) {

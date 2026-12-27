@@ -427,4 +427,24 @@ class BootstrapTest {
         assertThat(bootstrap().watch()).isZero();
         assertThat(inPlace()).isEqualTo(1);
     }
+
+    @Test
+    void theBoxIsToldWhichLauncherIsInPlace() throws IOException {
+        Path file = dir.resolve("maj/lanceur/en-place.json");
+        bootstrap().choose();
+        assertThat(file).hasContent("{\"version\":\"?\",\"sequence\":0,\"rejectedSequence\":0,\"base\":" + Bootstrap.BASE
+                + ",\"serverReadAt\":\"" + now + "\"}");
+        firstLauncherConfirmed();
+        deposit(2);
+        codes.put("2:choisir --essai", 1);
+        bootstrap().choose();
+        now = now.plus(Duration.ofDays(1));
+        bootstrap().update();
+        assertThat(file).hasContent("{\"version\":\"1.1\",\"sequence\":1,\"rejectedVersion\":\"1.2\","
+                + "\"rejectedSequence\":2,\"base\":" + Bootstrap.BASE + ",\"serverReadAt\":\"" + now + "\"}");
+
+        hasServer = false;
+        bootstrap().watch();
+        assertThat(file).content().doesNotContain("serverReadAt");
+    }
 }

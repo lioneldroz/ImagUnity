@@ -35,6 +35,12 @@ import java.util.function.Consumer;
  */
 final class Bootstrap {
 
+    /**
+     * Numéro de la base : cette amorce, demarrer.sh, les services systemd, la règle polkit et les comptes, que seul
+     * {@code installer.sh} change. À augmenter quand l'un d'eux change au point que les box doivent être réinstallées :
+     * le site central montre alors celles qui sont en retard.
+     */
+    static final int BASE = 1;
     /** Commande tuée, son délai dépassé. */
     static final int TIMEOUT = -1;
     /** Refus prononcé par un lanceur qui fonctionne : par exemple, aucune version signée valide. */
@@ -89,6 +95,12 @@ final class Bootstrap {
      * box n'attend pas.
      */
     int choose() throws IOException {
+        int code = chooseAndTry();
+        launchers.announce(BASE, hasServer);
+        return code;
+    }
+
+    private int chooseAndTry() throws IOException {
         launchers.importDepot();
         Selection selection = launchers.select();
         int code = runner.run(selection.stable(), null, "choisir", "--essai");
@@ -144,6 +156,7 @@ final class Bootstrap {
 
     int watch() throws IOException {
         int code = watchTheBox();
+        launchers.announce(BASE, hasServer);
         Optional<String> report = launchers.takeReport();
         report.ifPresent(log);
         return report.isPresent() ? 1 : code;
@@ -215,6 +228,7 @@ final class Bootstrap {
         report.ifPresent(log);
         Launcher launcher = selection.stable();
         boolean silent = hasServer && silent(launcher);
+        launchers.announce(BASE, hasServer); // avant de redémarrer la box, qui l'annonce aussi de son côté
         int code = runner.run(launcher, null, "mettre-a-jour");
         return silent || report.isPresent() ? 1 : code;
     }

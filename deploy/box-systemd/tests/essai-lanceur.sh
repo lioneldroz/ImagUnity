@@ -84,10 +84,18 @@ nuit
 [ "$(versions)" = "0.1.0 -" ] || echec "la box ne répond plus : $(versions)"
 ok "téléchargé, essayé et confirmé"
 
+# Ce que la box, sous son propre compte, peut annoncer au site central.
+annonce() {
+    runuser -u imagunity -- cat "$LANCEURS/en-place.json" | grep -q "$1" \
+        || echec "annonce de la box, $1 attendu : $(cat "$LANCEURS/en-place.json")"
+}
+annonce '"version":"1.1","sequence":1,"rejectedSequence":0,"base":1,"serverReadAt":'
+
 echo "== Lanceur n° 2, qui plante en choisissant la version de la box"
 publier 2 choisir plante
 nuit
 ecarte 2
+annonce '"sequence":1,"rejectedVersion":"1.2","rejectedSequence":2'
 DEPART=$(systemctl show --property=ActiveEnterTimestampMonotonic --value imagunity-box.service)
 nuit
 [ "$(systemctl show --property=ActiveEnterTimestampMonotonic --value imagunity-box.service)" = "$DEPART" ] \
