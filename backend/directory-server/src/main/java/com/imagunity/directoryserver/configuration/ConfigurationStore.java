@@ -5,7 +5,10 @@ import static com.imagunity.directoryserver.common.Times.utc;
 
 import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.ConfigurationReport;
+import com.imagunity.directory.LauncherState;
 import com.imagunity.directory.SoftwareState;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -56,16 +59,25 @@ public class ConfigurationStore {
             return false;
         }
         SoftwareState software = report.software();
+        LauncherState launcher = software == null ? null : software.launcher();
         jdbc.sql("DELETE FROM configuration_report WHERE box_id = ?").param(report.boxId()).update();
         jdbc.sql("INSERT INTO configuration_report (box_id, applied, applied_at, refused, refusal, reported_at, "
                         + "received_at, document, software_version, software_sequence, rejected_version, "
-                        + "rejected_sequence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                        + "rejected_sequence, launcher_version, launcher_sequence, launcher_rejected_version, "
+                        + "launcher_rejected_sequence, launcher_base, server_read_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(report.boxId(), report.applied(), report.appliedAt() == null ? null : utc(report.appliedAt()),
                         report.refused(), report.refusal(), utc(report.reportedAt()), utc(receivedAt),
                         document == null ? null : document.toJson(), software == null ? null : software.version(),
                         software == null ? null : software.sequence(),
                         software == null ? null : software.rejectedVersion(),
-                        software == null ? null : software.rejectedSequence()).update();
+                        software == null ? null : software.rejectedSequence(),
+                        launcher == null ? null : launcher.version(), launcher == null ? null : launcher.sequence(),
+                        launcher == null ? null : launcher.rejectedVersion(),
+                        launcher == null ? null : launcher.rejectedSequence(),
+                        launcher == null ? null : launcher.base(),
+                        launcher == null || launcher.serverReadAt() == null ? null : utc(launcher.serverReadAt()))
+                .update();
         return true;
     }
 
@@ -78,14 +90,23 @@ public class ConfigurationStore {
     /** Dernier compte rendu de chaque box. */
     List<Report> reports() {
         return jdbc.sql("SELECT box_id, applied, applied_at, refused, refusal, reported_at, software_version, "
-                        + "software_sequence, rejected_version, rejected_sequence FROM configuration_report")
+                        + "software_sequence, rejected_version, rejected_sequence, launcher_version, launcher_sequence, "
+                        + "launcher_rejected_version, launcher_rejected_sequence, launcher_base, server_read_at "
+                        + "FROM configuration_report")
                 .query((rs, n) -> new Report(rs.getObject("box_id", UUID.class), rs.getLong("applied"),
                         instant(rs.getObject("applied_at", OffsetDateTime.class)), rs.getLong("refused"),
                         rs.getString("refusal"), instant(rs.getObject("reported_at", OffsetDateTime.class)),
                         rs.getString("software_version") == null ? null : new SoftwareState(
                                 rs.getString("software_version"), rs.getLong("software_sequence"),
-                                rs.getString("rejected_version"), rs.getLong("rejected_sequence"))))
+                                rs.getString("rejected_version"), rs.getLong("rejected_sequence"), launcher(rs))))
                 .list();
+    }
+
+    private static LauncherState launcher(ResultSet rs) throws SQLException {
+        return rs.getString("launcher_version") == null ? null : new LauncherState(rs.getString("launcher_version"),
+                rs.getLong("launcher_sequence"), rs.getString("launcher_rejected_version"),
+                rs.getLong("launcher_rejected_sequence"), rs.getInt("launcher_base"),
+                instant(rs.getObject("server_read_at", OffsetDateTime.class)));
     }
 
     /** Compte rendu enregistré ; {@code software} est {@code null} pour une box antérieure. */

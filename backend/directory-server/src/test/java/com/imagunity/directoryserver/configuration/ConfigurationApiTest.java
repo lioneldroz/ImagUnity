@@ -6,6 +6,7 @@ import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.CentralConfiguration;
 import com.imagunity.directory.ConfigurationReport;
+import com.imagunity.directory.LauncherState;
 import com.imagunity.directory.SoftwareState;
 import com.imagunity.directory.EnrollmentRequest;
 import com.imagunity.directory.Organization;
@@ -128,8 +129,10 @@ class ConfigurationApiTest {
         assertThat(send("POST", "/directory/v1/entries", entry.toJson(), ACCOUNT, false).statusCode()).isEqualTo(201);
 
         String reports = "/directory/v1/configurations/reports";
+        SoftwareState software = new SoftwareState("0.15.0", 30, "0.16.0", 31, new LauncherState("0.15.0", 2, "0.16.0",
+                3, 1, Instant.parse("2026-12-27T03:00:00Z")));
         SignedDocument report = ConfigurationReport.of(box, 3, now, 4, "règle invalide", now)
-                .withSoftware(new SoftwareState("0.15.0", 30, "0.16.0", 31)).sign(boxKeys);
+                .withSoftware(software).sign(boxKeys);
         assertThat(send("POST", reports, report.toJson(), null, false).statusCode()).isEqualTo(201);
         SignedDocument older = ConfigurationReport.of(box, 2, now, 0, null, now.minusSeconds(30)).sign(boxKeys);
         assertThat(send("POST", reports, older.toJson(), null, false).statusCode()).as("plus ancien").isEqualTo(200);
@@ -177,7 +180,7 @@ class ConfigurationApiTest {
         assertThat(boxView.get("applied").asLong()).isEqualTo(3);
         assertThat(boxView.get("refusal").asString()).isEqualTo("règle invalide");
         assertThat(JSON.treeToValue(boxView.get("software"), SoftwareState.class))
-                .isEqualTo(new SoftwareState("0.15.0", 30, "0.16.0", 31));
+                .isEqualTo(software);
         assertThat(boxView.get("status").asString()).isEqualTo("ACTIVE");
         assertThat(boxView.get("groups").get(0).asString()).isEqualTo("imagerie-nord");
         assertThat(JSON.readTree(state.body()).get("groups").toString()).contains("imagerie-nord");
