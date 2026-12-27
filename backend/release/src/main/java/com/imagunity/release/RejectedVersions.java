@@ -1,5 +1,6 @@
 package com.imagunity.release;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.imagunity.crypto.Json;
 import com.imagunity.crypto.TrustException;
 import com.imagunity.domain.storage.DurableFiles;
@@ -20,6 +21,9 @@ import java.util.function.Consumer;
  * téléchargées de nouveau. Sans cela, la box retenterait chaque nuit la même mise à jour. Une version confirmée plus
  * récente les fait oublier.
  *
+ * <p>Comme pour {@code etat.json}, un champ inconnu est ignoré : un lanceur doit relire ce qu'un lanceur plus récent
+ * a écrit, pour pouvoir le remplacer s'il échoue.
+ *
  * <p>Ce fichier ne protège de rien : illisible, il est ignoré, et la version est essayée une fois de plus.
  */
 final class RejectedVersions {
@@ -36,6 +40,7 @@ final class RejectedVersions {
         this.log = log;
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     private record Content(List<ReleaseStore.Rejected> versions) {
 
         Content {

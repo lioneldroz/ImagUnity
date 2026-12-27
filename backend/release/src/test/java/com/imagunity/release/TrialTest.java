@@ -157,4 +157,17 @@ class TrialTest {
         assertThat(sequence(store().choose(image, true))).isEqualTo(1);
         assertThat(messages).anyMatch(m -> m.contains("ecartees.json"));
     }
+
+    @Test
+    void stateWrittenByANewerLauncherIsStillRead() throws IOException {
+        store().choose(bundled(1), true);
+        for (String state : List.of(ExecutedVersion.STATE, ExecutedVersion.COPY)) {
+            Files.writeString(dir.resolve("maj").resolve(state),
+                    "{\"sequence\":1,\"version\":\"0.1.0\",\"at\":\"2026-12-26T03:00:00Z\",\"futur\":{\"a\":1}}");
+        }
+        Files.writeString(dir.resolve("maj").resolve(RejectedVersions.FILE), "{\"futur\":1,\"versions\":["
+                + "{\"sequence\":2,\"version\":\"0.2.0\",\"at\":\"2026-12-26T03:00:00Z\",\"futur\":1}]}");
+        assertThat(sequence(store().choose(bundled(1), true))).isEqualTo(1);
+        assertThat(store().lastRejected()).contains(new ReleaseStore.Rejected(2, "0.2.0", NOW));
+    }
 }

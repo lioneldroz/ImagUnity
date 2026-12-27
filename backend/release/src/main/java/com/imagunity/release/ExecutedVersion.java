@@ -17,7 +17,7 @@ import java.util.Optional;
  * Dernière version exécutée, qui interdit un retour en arrière, gardée en deux exemplaires : {@code etat.json} et
  * {@code etat.copie.json}. Si l'un est illisible (disque abîmé, modification à la main), l'autre suffit ; s'ils
  * diffèrent, le numéro le plus haut l'emporte. Aucun des deux lisible : refus, car repartir de zéro permettrait un
- * retour en arrière.
+ * retour en arrière. Un champ inconnu est ignoré : il vient d'un lanceur plus récent.
  */
 final class ExecutedVersion {
 

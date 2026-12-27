@@ -1,5 +1,6 @@
 package com.imagunity.release;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.imagunity.crypto.SignedDocument;
 import com.imagunity.crypto.TrustException;
 import com.imagunity.domain.storage.DurableFiles;
@@ -79,6 +80,7 @@ public final class ReleaseStore {
      * @param version  version affichée
      * @param at       date du premier démarrage sur cette version
      */
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Installed(long sequence, String version, Instant at) {
     }
 
@@ -100,6 +102,7 @@ public final class ReleaseStore {
      * @param version  version affichée
      * @param at       date de la mise à l'écart
      */
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record Rejected(long sequence, String version, Instant at) {
     }
 
