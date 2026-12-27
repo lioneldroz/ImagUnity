@@ -89,7 +89,35 @@ const derniere = () => etat.documents.reduce((m, d) => Math.max(m, d.sequence), 
 /** Plus haut numéro de logiciel en marche sur une box active ; 0 si aucune box n'annonce de version signée. */
 const logicielRecent = () => etat.boxes.reduce((m, b) => Math.max(m, b.status === "ACTIVE" && b.software ? b.software.sequence : 0), 0);
 
-/** Cellule « Logiciel » : version en marche, retard sur la plus récente du parc, dernière version écartée. */
+/** Plus haute valeur de ce champ du lanceur (numéro, base) parmi les box actives ; 0 si aucune ne l'annonce. */
+const lanceurRecent = (champ) => etat.boxes.reduce((m, b) => Math.max(m, b.status === "ACTIVE" && b.software && b.software.launcher
+  ? b.software.launcher[champ] : 0), 0);
+
+/** Une mise à jour, de la box ou de son lanceur, a été écartée. */
+const miseAJourEcartee = (s) => !!s && !!(s.rejectedVersion || (s.launcher && s.launcher.rejectedVersion));
+
+/** Jours depuis la dernière lecture du serveur de mises à jour, au-delà de 14 ; sinon 0. */
+function joursSansServeur(l) {
+  const jours = l.serverReadAt ? Math.floor((Date.now() - new Date(l.serverReadAt)) / 86400000) : 0;
+  return jours > 14 ? jours : 0;
+}
+
+/** Ce qu'il y a à dire du lanceur d'une box : notes, et gravité (« refus », « attention » ou rien). */
+function etatLanceur(l) {
+  if (!l) return { notes: [], genre: "" };
+  const recent = lanceurRecent("sequence");
+  const retard = l.sequence < recent;
+  const baseRecente = lanceurRecent("base");
+  const jours = joursSansServeur(l);
+  const notes = ["lanceur " + l.version + (l.sequence ? " (n° " + l.sequence + ")" : " d'origine")
+    + (retard ? ", le plus récent du parc : n° " + recent : "")];
+  if (l.rejectedVersion) notes.push("lanceur " + l.rejectedVersion + " (n° " + l.rejectedSequence + ") écarté à l'essai");
+  if (l.base < baseRecente) notes.push("installation à refaire sur place : base " + l.base + ", la plus récente : " + baseRecente);
+  if (jours) notes.push("serveur de mises à jour non lu depuis " + jours + " jours");
+  return { notes, genre: l.rejectedVersion || jours ? "refus" : retard || l.base < baseRecente ? "attention" : "" };
+}
+
+/** Cellule « Logiciel » : version en marche, retard sur la plus récente du parc, dernière version écartée, lanceur. */
 function celluleLogiciel(ligne, s) {
   if (!s) return cellule(ligne, "—");
   if (!s.sequence) return cellule(ligne, pastille(s.version, "neutre"), "signature non vérifiée");
@@ -97,7 +125,10 @@ function celluleLogiciel(ligne, s) {
   const retard = s.sequence < recent;
   const notes = ["n° " + s.sequence + (retard ? ", la plus récente du parc : n° " + recent : "")];
   if (s.rejectedVersion) notes.push("version " + s.rejectedVersion + " (n° " + s.rejectedSequence + ") écartée : la box n'a pas répondu");
-  return cellule(ligne, pastille(s.version, s.rejectedVersion ? "refus" : retard ? "attention" : ""), notes.join(" ; "));
+  const lanceur = etatLanceur(s.launcher);
+  notes.push(...lanceur.notes);
+  const genre = s.rejectedVersion || lanceur.genre === "refus" ? "refus" : retard ? "attention" : lanceur.genre;
+  return cellule(ligne, pastille(s.version, genre), notes.join(" ; "));
 }
 
 function indicateur(libelle, valeur, note, genre) {
@@ -117,7 +148,7 @@ function afficherIndicateurs(demandes) {
   const refus = b.filter((x) => x.refusal);
   const recent = logicielRecent();
   const annoncent = b.filter((x) => x.status === "ACTIVE" && x.software && x.software.sequence);
-  const ecartees = b.filter((x) => x.status === "ACTIVE" && x.software && x.software.rejectedVersion);
+  const ecartees = b.filter((x) => x.status === "ACTIVE" && miseAJourEcartee(x.software));
   const sansCode = demandes ? demandes.filter((d) => !d.withCode).length : 0;
   $("indicateurs").replaceChildren(
     indicateur("Box actives", actives + " / " + b.length, autres.join(", ")),
@@ -149,7 +180,7 @@ function afficher() {
   for (const b of etat.boxes) {
     const ligne = document.createElement("tr");
     ligne.dataset.texte = (b.displayName + " " + b.boxId + " " + b.groups.join(" ")).toLowerCase();
-    if (b.refusal || (b.software && b.software.rejectedVersion)) ligne.className = "en-echec";
+    if (b.refusal || miseAJourEcartee(b.software)) ligne.className = "en-echec";
     const nom = element("strong", null, b.displayName);
     cellule(ligne, nom, b.boxId).querySelector(".sous-ligne").classList.add("mono");
     cellule(ligne, b.groups.length ? b.groups.join(", ") : "—");

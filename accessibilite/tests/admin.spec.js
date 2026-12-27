@@ -12,10 +12,12 @@ const ETAT = {
   boxes: [
     { boxId: 'box-a-7f3c2e9d', displayName: 'Box radiologie A', groups: ['nord'], status: 'ACTIVE', applied: 3,
       appliedAt: '2026-11-17T08:00:00Z', refused: null, refusal: null, reportedAt: '2026-11-17T08:05:00Z',
-      software: { version: '0.16.0', sequence: 31, rejectedSequence: 0 } },
+      software: { version: '0.16.0', sequence: 31, rejectedSequence: 0,
+        launcher: { version: '0.16.0', sequence: 2, rejectedSequence: 0, base: 1 } } },
     { boxId: 'box-b-91aa04c1', displayName: 'Box urgences B', groups: ['urgences'], status: 'REVOKED', applied: 0,
       appliedAt: null, refused: 2, refusal: 'signature du document invalide', reportedAt: '2026-11-10T10:00:00Z',
-      software: { version: '0.15.0', sequence: 30, rejectedVersion: '0.16.0', rejectedSequence: 31 } },
+      software: { version: '0.15.0', sequence: 30, rejectedVersion: '0.16.0', rejectedSequence: 31,
+        launcher: { version: '0.15.0', sequence: 0, rejectedSequence: 0, base: 1 } } },
     { boxId: 'box-c-5d02be77', displayName: 'Box imagerie C', groups: [], status: 'NOT_YET_VALID', applied: null,
       appliedAt: null, refused: null, refusal: null, reportedAt: null },
   ],
@@ -236,10 +238,35 @@ test('recherche dans les box et reprise d\'une version comme brouillon', async (
 test('logiciel de chaque box : version, retard, mise à jour écartée', async ({ page }) => {
   await ouvrir(page);
   const lignes = page.locator('#lignes-box tr');
-  await expect(lignes.nth(0).locator('td').nth(3)).toHaveText(/0\.16\.0.*n° 31$/);
+  await expect(lignes.nth(0).locator('td').nth(3)).toHaveText(/0\.16\.0.*n° 31 ; lanceur 0\.16\.0 \(n° 2\)$/);
   await expect(lignes.nth(1).locator('td').nth(3)).toContainText('la plus récente du parc : n° 31');
   await expect(lignes.nth(1).locator('td').nth(3)).toContainText('version 0.16.0 (n° 31) écartée');
   await expect(lignes.nth(2).locator('td').nth(3)).toHaveText('—'); // box antérieure
   // Une box révoquée ne compte pas dans l'indicateur.
   await expect(page.locator('.indicateur', { hasText: 'Logiciel à jour' })).toContainText('1 / 1');
+});
+
+test('lanceur des box : retard, essai manqué, base à réinstaller, serveur non lu', async ({ page }) => {
+  const ilYA = (jours) => new Date(Date.now() - jours * 86400000).toISOString();
+  const box = (nom, launcher) => ({ boxId: nom, displayName: nom, groups: [], status: 'ACTIVE', applied: 3,
+    appliedAt: ilYA(1), refused: 0, refusal: null, reportedAt: ilYA(0),
+    software: { version: '0.16.0', sequence: 31, rejectedSequence: 0, launcher } });
+  await ouvrir(page, { etat: { ...ETAT, boxes: [
+    box('a-jour', { version: '0.16.0', sequence: 2, rejectedSequence: 0, base: 2, serverReadAt: ilYA(1) }),
+    box('en-retard', { version: '0.15.0', sequence: 0, rejectedSequence: 0, base: 1, serverReadAt: ilYA(13) }),
+    box('ecarte', { version: '0.15.0', sequence: 1, rejectedVersion: '0.16.0', rejectedSequence: 2, base: 2 }),
+    box('muette', { version: '0.16.0', sequence: 2, rejectedSequence: 0, base: 2, serverReadAt: ilYA(20.5) }),
+    box('ancienne', undefined),
+  ] } });
+  const ligne = (nom) => page.locator('#lignes-box tr', { has: page.locator('strong', { hasText: new RegExp('^' + nom + '$') }) });
+  await expect(ligne('a-jour')).toContainText('n° 31 ; lanceur 0.16.0 (n° 2)');
+  await expect(ligne('a-jour')).not.toContainText('récent');
+  await expect(ligne('en-retard')).toContainText("lanceur 0.15.0 d'origine, le plus récent du parc : n° 2");
+  await expect(ligne('en-retard')).toContainText('installation à refaire sur place : base 1, la plus récente : 2');
+  await expect(ligne('en-retard')).not.toContainText('non lu');
+  await expect(ligne('ecarte')).toContainText("lanceur 0.16.0 (n° 2) écarté à l'essai");
+  await expect(ligne('ecarte')).toHaveClass(/en-echec/);
+  await expect(ligne('muette')).toContainText('serveur de mises à jour non lu depuis 20 jours');
+  await expect(ligne('ancienne')).not.toContainText('lanceur');
+  await expect(page.locator('#indicateurs')).toContainText('mise à jour écartée : ecarte');
 });
