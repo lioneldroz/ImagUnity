@@ -13,7 +13,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.function.ToIntFunction;
 
 /**
  * Commandes du lanceur de la box : choisir la version à démarrer, télécharger une version plus récente, conclure
@@ -30,6 +32,8 @@ import java.util.Map;
  *   <li>{@code IMAGUNITY_BOX_NAME} : nom de la box, pour les vagues du déploiement ;</li>
  *   <li>{@code IMAGUNITY_MAJ_ATTENTE}, {@code IMAGUNITY_MAJ_CALME}, {@code IMAGUNITY_MAJ_PAUSE} : délais de
  *       {@code surveiller} et de {@code mettre-a-jour}, en secondes ;</li>
+ *   <li>{@code IMAGUNITY_RELEASE_LAUNCHER} (défaut {@code /opt/imagunity/imagunity-release.jar}) : lanceur d'origine,
+ *       et {@code IMAGUNITY_JAVA_OPTS}, options de la JVM données aux autres lanceurs ({@code amorcer}) ;</li>
  *   <li>{@code RUNTIME_DIRECTORY} : dossier d'exécution donné par systemd ;</li>
  *   <li>{@code IMAGUNITY_DATA_DIR} : données de la box, pour {@code preparer-base} seulement.</li>
  * </ul>
@@ -153,6 +157,43 @@ final class BoxCommands {
             Thread.currentThread().interrupt();
             throw new ReleaseException("Lecture du serveur interrompue", e);
         }
+    }
+
+    /**
+     * Exécute une commande des services avec le lanceur en place ({@link Bootstrap}). Ce qui touche aux lanceurs
+     * n'empêche jamais la box de démarrer : au moindre problème, le lanceur d'origine sert.
+     *
+     * @param original exécute une commande avec le lanceur d'origine, ce programme-ci
+     */
+    int bootstrap(ToIntFunction<String[]> original, String... command) {
+        String name = command.length == 0 ? "" : command[0];
+        if (!List.of("choisir", "surveiller", "mettre-a-jour").contains(name)) {
+            throw new Options.UsageException("Commande inconnue de l'amorce : " + name);
+        }
+        String keyFile = environment.get("IMAGUNITY_RELEASE_KEY");
+        if (keyFile == null || keyFile.isBlank()) {
+            return original.applyAsInt(command); // vérification désactivée : pas d'autre lanceur que celui d'origine
+        }
+        try {
+            Path choice = name.equals("choisir") ? runtime().resolve(CHOICE) : choiceFile();
+            Bootstrap bootstrap = new Bootstrap(launchers(), new LauncherProcess(original,
+                    environment.get("IMAGUNITY_JAVA_OPTS")), new SystemdMachine(environment), choice,
+                    seconds("IMAGUNITY_MAJ_ATTENTE", 600).multipliedBy(2), server() != null, clock, this::log);
+            return switch (name) {
+                case "choisir" -> bootstrap.choose();
+                case "surveiller" -> bootstrap.watch();
+                default -> bootstrap.update();
+            };
+        } catch (IOException | RuntimeException e) {
+            log("Amorce : " + e.getMessage() + " ; lanceur d'origine");
+            return original.applyAsInt(command);
+        }
+    }
+
+    private LauncherStore launchers() throws IOException {
+        return new LauncherStore(releases(), Path.of(environment.getOrDefault("IMAGUNITY_RELEASE_LAUNCHER",
+                "/opt/imagunity/imagunity-release.jar")), new ReleaseVerifier(publisherKey().key(),
+                ReleaseManifest.LAUNCHER), clock, this::log);
     }
 
     private Path releases() {

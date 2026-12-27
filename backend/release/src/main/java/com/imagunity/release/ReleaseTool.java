@@ -7,6 +7,7 @@ import java.io.PrintStream;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Map;
 
 /**
@@ -42,6 +43,10 @@ import java.util.Map;
  *                si une version plus récente que celle en marche est prête (redémarrer la box), sinon « a-jour TAB n° »
  *   interroger [--complet]    lit et vérifie ce que publie le serveur, sans rien installer ; --complet : télécharge
  *                             aussi le lanceur publié, pour prouver que le téléchargement marche
+ *
+ * Box (services systemd, par lanceur.sh) :
+ *   amorcer &lt;commande&gt;        exécute « choisir --essai », « surveiller » ou « mettre-a-jour » avec le lanceur en place,
+ *                             et essaie un nouveau lanceur ({@link Bootstrap})
  * </pre>
  *
  * La phrase de passe de la clé de l'éditeur vient de {@code IMAGUNITY_PHRASE_EDITEUR}, sinon elle est demandée au
@@ -73,6 +78,9 @@ public final class ReleaseTool {
     /** Exécute une commande ; renvoie le code de sortie (0 : succès, 1 : refus ou erreur, 2 : usage). */
     int run(String[] args) {
         try {
+            if (args.length > 0 && args[0].equals("amorcer")) {
+                return box.bootstrap(this::run, Arrays.copyOfRange(args, 1, args.length));
+            }
             Options options = Options.parse(args);
             switch (args[0]) {
                 case "cle-creer" -> publisher.createKey(options);
@@ -118,6 +126,7 @@ public final class ReleaseTool {
                   mettre-a-jour (box sous systemd : télécharge, puis redémarre la box au moment calme)
                   surveiller (box sous systemd : verdict sur la version à l'essai)
                   interroger [--complet]   (box : lit et vérifie ce que publie le serveur, sans rien installer)
+                  amorcer    choisir --essai | surveiller | mettre-a-jour   (box sous systemd : avec le bon lanceur)
                   confirmer  --numero <n>   (box : essai réussi, version retenue)
                   ecarter    --numero <n>   (box : essai manqué, retour à la version précédente)
                   preparer-base --numero <n> --confirmee <n>   (box : copie ou remise en place de sa base)""");

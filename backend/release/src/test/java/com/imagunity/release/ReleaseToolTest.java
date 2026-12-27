@@ -636,6 +636,59 @@ class ReleaseToolTest {
         }
     }
 
+    /** Lanceur installé : un vrai programme, dans son propre processus, qui note ses appels et sort avec ce code. */
+    private Path launcherJar(String name, String body) throws IOException, InterruptedException {
+        Path source = Files.writeString(Files.createDirectories(dir.resolve(name)).resolve("Lanceur.java"),
+                "public class Lanceur { public static void main(String[] a) throws Exception { " + body + " } }");
+        Path bin = Path.of(System.getProperty("java.home"), "bin");
+        assertThat(new ProcessBuilder(bin.resolve("javac").toString(), "-d", source.getParent().toString(),
+                source.toString()).inheritIO().start().waitFor()).isZero();
+        Path jar = Files.createDirectories(dir.resolve("artefacts")).resolve(name + ".jar");
+        assertThat(new ProcessBuilder(bin.resolve("jar").toString(), "--create", "--file", jar.toString(),
+                "--main-class", "Lanceur", "-C", source.getParent().toString(), "Lanceur.class").inheritIO().start()
+                .waitFor()).isZero();
+        return jar;
+    }
+
+    @Test
+    void theBootstrapRunsASignedLauncherInItsOwnProcess() throws Exception {
+        publisher();
+        bundled("0.1.0", 1);
+        environment.put("RUNTIME_DIRECTORY", dir.toString());
+        environment.put("IMAGUNITY_CHOIX", p("choix"));
+        environment.put("IMAGUNITY_RELEASE_LAUNCHER", p("opt/imagunity-release.jar"));
+        environment.put("IMAGUNITY_JAVA_OPTS", "-Dessai=oui  -Xmx32m");
+        assertThat(run("amorcer", "choisir", "--essai")).as(errors()).isZero();
+        assertThat(choice()).contains("\t0.1.0\t1\t1\t");
+        assertThat(run("amorcer", "signer")).as("commande étrangère").isEqualTo(2);
+        assertThat(run("amorcer")).isEqualTo(2);
+
+        String log = p("appels").replace("\\", "/");
+        Path jar = launcherJar("lanceur", "java.nio.file.Files.writeString(java.nio.file.Path.of(\"" + log
+                + "\"), String.join(\" \", a) + System.getProperty(\"essai\")); System.exit(7);");
+        Path depot = Files.createDirectories(dir.resolve("data/mises-a-jour/lanceur/depot"));
+        Files.copy(jar, depot.resolve("lanceur.jar"));
+        assertThat(run("signer", "--cles", p("editeur.json"), "--artefact", depot.resolve("lanceur.jar").toString(),
+                "--version", "1.0", "--sequence", "1", "--produit", ReleaseManifest.LAUNCHER)).isZero();
+        assertThat(run("amorcer", "choisir", "--essai")).as("la box démarre quand même").isZero();
+        assertThat(Files.readString(dir.resolve("appels"))).isEqualTo("choisir --essaioui");
+        assertThat(errors()).contains("Lanceur 1.0 (n° 1)".replace("Lanceur", "lanceur"), "écartée");
+        assertThat(choice()).contains("\t0.1.0\t1\t1\t");
+
+        environment.put("IMAGUNITY_RELEASE_KEY", "");
+        assertThat(run("amorcer", "choisir", "--essai")).as("vérification désactivée").isZero();
+        assertThat(choice()).contains("non-verifiee");
+    }
+
+    @Test
+    void aFrozenLauncherIsKilled() throws Exception {
+        Path jar = launcherJar("fige", "Thread.sleep(60_000);");
+        LauncherProcess process = new LauncherProcess(command -> 5, null);
+        LauncherStore.Launcher launcher = new LauncherStore.Launcher(1, "1.0", jar);
+        assertThat(process.run(launcher, java.time.Duration.ofMillis(500), "surveiller")).isEqualTo(Bootstrap.TIMEOUT);
+        assertThat(process.run(new LauncherStore.Launcher(0, "d'origine", null), null, "surveiller")).isEqualTo(5);
+    }
+
     @Test
     void theServerIsReadWithoutInstallingAnything() throws Exception {
         publisher();
