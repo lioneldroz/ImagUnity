@@ -319,8 +319,8 @@ public final class CentralRules implements CentralConfigurationStatus {
         reports.answered(requestId);
     }
 
-    /** Logiciel de la box, joint au compte rendu. */
-    public void software(SoftwareState state) {
+    /** Logiciel de la box, lu à chaque compte rendu et joint à lui. */
+    public void software(Supplier<SoftwareState> state) {
         reports.software(state);
     }
 

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.imagunity.crypto.HybridKeyPair;
 import com.imagunity.crypto.SignedDocument;
 import com.imagunity.directory.ConfigurationReport;
+import com.imagunity.directory.LauncherState;
 import com.imagunity.directory.NodeCheck;
 import com.imagunity.directory.SoftwareState;
 import java.time.Clock;
@@ -97,8 +98,15 @@ class ConfigurationReportsTest {
     void reportsCarryTheSoftwareOfTheBox() {
         assertThat(read(reports.due(applied(1, 0, null), BOX)).software()).isNull();
         SoftwareState software = new SoftwareState("0.15.0", 30, null, 0);
-        reports.software(software);
+        AtomicReference<SoftwareState> running = new AtomicReference<>(software);
+        reports.software(running::get);
         assertThat(read(reports.due(applied(1, 0, null), BOX)).software()).isEqualTo(software);
+        reports.received();
+        assertThat(reports.due(applied(1, 0, null), BOX)).isEmpty();
+
+        running.set(software.withLauncher(new LauncherState("0.15.0", 2, null, 0, 1, null)));
+        assertThat(read(reports.due(applied(1, 0, null), BOX)).software().launcher().sequence())
+                .as("lanceur confirmé après le démarrage : annoncé aussitôt").isEqualTo(2);
     }
 
     @Test

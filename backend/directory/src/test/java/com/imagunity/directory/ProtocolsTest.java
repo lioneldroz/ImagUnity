@@ -83,8 +83,11 @@ class ProtocolsTest {
         assertThat(report.protocols()).isEqualTo(Protocols.SUPPORTED);
         assertThat(new ConfigurationReport(ConfigurationReport.TYPE, box, 0, null, 0, null, NOW).protocols()).isEmpty();
         assertThat(report.software()).isNull();
-        SoftwareState software = new SoftwareState("v".repeat(80), 30, "-", 0);
+        SoftwareState software = new SoftwareState("v".repeat(80), 30, "-", 0)
+                .withLauncher(new LauncherState("l".repeat(80), 2, "-", 0, 1, NOW));
         assertThat(software.version()).as("bornée, comme en base").hasSize(64);
+        assertThat(software.launcher().version()).hasSize(64);
+        assertThat(software.launcher().rejectedVersion()).isNull();
         assertThat(software.rejectedVersion()).as("aucune version écartée").isNull();
         assertThat(ConfigurationReport.verify(report.withSoftware(software).withAnswered("d").withNodes(List.of())
                 .sign(keys), id -> java.util.Optional.of(keys.publicKey())).software()).isEqualTo(software);

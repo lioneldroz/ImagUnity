@@ -18,7 +18,6 @@ import com.imagunity.directory.LocalDirectory;
 import com.imagunity.directory.OrganizationPublicKey;
 import com.imagunity.directory.RecognitionVerifier;
 import com.imagunity.directory.SignedRead;
-import com.imagunity.directory.SoftwareState;
 import com.imagunity.domain.peer.PeerRepository;
 import com.imagunity.orchestration.BoxIdentity;
 import com.imagunity.orchestration.DirectoryPacketEncryption;
@@ -152,19 +151,10 @@ class DirectoryConfiguration {
         FormerSettings.refuseRemovedSwitches(environment);
         CentralRules rules = new CentralRules(identity.boxId(), key.organization(), key.key(), properties.file(),
                 clock, () -> directory.entry(identity.boxId()).map(BoxEntry::groups));
-        rules.software(software(environment));
+        rules.software(new SoftwareReader(environment));
         rules.load();
         priority.central(rules::priority);
         return rules;
-    }
-
-    /** Logiciel de la box, d'après le lanceur ; sans lui (développement), version du jar, non vérifiée. */
-    static SoftwareState software(Environment environment) {
-        long sequence = environment.getProperty("imagunity.release.sequence", Long.class, 0L);
-        String jar = DirectoryConfiguration.class.getPackage().getImplementationVersion();
-        String version = sequence > 0 ? environment.getProperty("imagunity.release.version") : jar == null ? "dev" : jar;
-        return new SoftwareState(version, sequence, environment.getProperty("imagunity.release.rejected-version"),
-                environment.getProperty("imagunity.release.rejected-sequence", Long.class, 0L));
     }
 
     /** Mise en service de la box, montrée par la console : organisation, annuaire, demande d'enrôlement. */

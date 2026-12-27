@@ -27,8 +27,8 @@ final class ConfigurationReports {
     private volatile Supplier<List<NodeCheck>> nodeChecks = List::of;
     /** Dernière demande d'essai traitée, reprise dans le compte rendu. */
     private volatile String answered;
-    /** Logiciel de la box ; il ne change pas sans redémarrage, donc sans nouveau compte rendu. */
-    private volatile SoftwareState software;
+    /** Logiciel de la box. Son lanceur peut changer sans redémarrage : il est confirmé après. */
+    private volatile Supplier<SoftwareState> software = () -> null;
     private Instant reportedAt;
     private String reportedState;
     /** État décrit par le dernier compte rendu préparé : c'est lui que l'annuaire accuse, pas l'état du moment. */
@@ -51,7 +51,7 @@ final class ConfigurationReports {
         this.answered = requestId;
     }
 
-    void software(SoftwareState state) {
+    void software(Supplier<SoftwareState> state) {
         this.software = state;
     }
 
@@ -59,14 +59,15 @@ final class ConfigurationReports {
     synchronized Optional<SignedDocument> due(CentralConfigurationStatus.View status, HybridKeyPair boxKeys) {
         List<NodeCheck> checks = nodeChecks.get();
         String answer = answered;
-        String state = state(status, checks, answer);
+        SoftwareState running = software.get();
+        String state = state(status, checks, answer) + "|" + running;
         Instant now = clock.instant();
         if (state.equals(reportedState) && reportedAt != null && now.isBefore(reportedAt.plus(REPORT_EVERY))) {
             return Optional.empty();
         }
         preparedState = state;
         return Optional.of(ConfigurationReport.of(boxId, status.sequence(), status.appliedAt(), status.refused(),
-                status.refusal(), now).withNodes(checks).withAnswered(answer).withSoftware(software).sign(boxKeys));
+                status.refusal(), now).withNodes(checks).withAnswered(answer).withSoftware(running).sign(boxKeys));
     }
 
     /** Le dernier compte rendu préparé par {@link #due} a été reçu par l'annuaire. */
