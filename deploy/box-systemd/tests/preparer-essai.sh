@@ -18,6 +18,8 @@ $OUTIL cle-creer --editeur "Essai CI" --cles "$DOSSIER/editeur.json" --sans-phra
 cp "$DOSSIER/editeur.json.pub.json" "$DOSSIER/editeur.pub.json"
 VERSION=$(unzip -p "$DOSSIER/box/imagunity-box.jar" META-INF/MANIFEST.MF | sed -n 's/^Implementation-Version: //p' | tr -d '\r')
 $OUTIL signer --cles "$DOSSIER/editeur.json" --artefact "$DOSSIER/box/imagunity-box.jar" --version "$VERSION" --sequence 1
+$OUTIL signer --cles "$DOSSIER/editeur.json" --artefact "$DOSSIER/box/imagunity-release.jar" --version "$VERSION" \
+    --sequence 1 --produit imagunity-lanceur
 (cd "$DOSSIER" && sh "$RACINE/deploy/box-systemd/construire-archive.sh" "$DOSSIER/box")
 mv "$RACINE/imagunity-box-$VERSION.tar.gz" "$DOSSIER/"
 cp "$ICI/installation-rocky.sh" "$ICI/essai-vraie-box.sh" "$DOSSIER/"

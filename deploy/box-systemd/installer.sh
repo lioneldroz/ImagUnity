@@ -42,6 +42,11 @@ fi
 install -d -m 0755 -o root -g root /opt/imagunity /opt/imagunity/bin
 install -m 0644 -o root -g root "$ICI/imagunity-release.jar" "$ICI/imagunity-box.jar" \
     "$ICI/imagunity-box.jar.manifeste.json" /opt/imagunity/
+# Manifeste du lanceur, facultatif ; celui d'une archive précédente ne décrirait plus le lanceur installé.
+rm -f /opt/imagunity/imagunity-release.jar.manifeste.json
+if [ -f "$ICI/imagunity-release.jar.manifeste.json" ]; then
+    install -m 0644 -o root -g root "$ICI/imagunity-release.jar.manifeste.json" /opt/imagunity/
+fi
 install -m 0755 -o root -g root "$ICI"/bin/*.sh /opt/imagunity/bin/
 # Scripts d'une installation antérieure, passés depuis dans le lanceur.
 for f in choisir.sh surveiller.sh mise-a-jour.sh sante.sh; do rm -f "/opt/imagunity/bin/$f"; done

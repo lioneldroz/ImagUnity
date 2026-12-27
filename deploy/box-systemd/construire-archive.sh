@@ -3,6 +3,8 @@
 #   sh deploy/box-systemd/construire-archive.sh <dossier>
 # <dossier> contient imagunity-box.jar, son manifeste signé (imagunity-box.jar.manifeste.json) et
 # imagunity-release.jar : en général le dossier « box » de la livraison (docs/guides/livraison.md), après signature.
+# Le manifeste signé du lanceur (imagunity-release.jar.manifeste.json) est repris s'il y est : la box connaît alors le
+# numéro de son lanceur d'origine, et ne télécharge pas le même.
 # Sans argument : les jars construits dans backend/*/target. La version est lue dans le manifeste signé.
 set -eu
 ICI=$(cd "$(dirname "$0")" && pwd)
@@ -25,6 +27,7 @@ NOM="imagunity-box-$VERSION"
 TRAVAIL=$(mktemp -d)
 mkdir -p "$TRAVAIL/$NOM"
 cp "$BOX" "$BOX.manifeste.json" "$LANCEUR" "$TRAVAIL/$NOM/"
+[ ! -f "$LANCEUR.manifeste.json" ] || cp "$LANCEUR.manifeste.json" "$TRAVAIL/$NOM/"
 cp -r "$ICI/bin" "$ICI/systemd" "$ICI/polkit" "$ICI/installer.sh" "$ICI/box.env.exemple" "$TRAVAIL/$NOM/"
 tar -C "$TRAVAIL" -czf "$RACINE/$NOM.tar.gz" "$NOM"
 rm -r "$TRAVAIL"

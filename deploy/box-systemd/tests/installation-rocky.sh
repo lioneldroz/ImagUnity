@@ -42,6 +42,7 @@ attendu /etc/imagunity 755 root:root
 attendu /etc/imagunity/box.env 600 root:root
 attendu /etc/imagunity/phrase-box 600 root:root
 attendu /opt/imagunity/imagunity-release.jar 644 root:root
+attendu /opt/imagunity/imagunity-release.jar.manifeste.json 644 root:root
 attendu /opt/imagunity/bin/lanceur.sh 755 root:root
 attendu /var/lib/imagunity-maj 755 imagunity-maj:imagunity-maj
 attendu /var/lib/imagunity-maj/depot 755 imagunity-maj:imagunity-maj
