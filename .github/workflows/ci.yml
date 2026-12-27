@@ -256,6 +256,10 @@ jobs:
           command -v pkcheck >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q polkitd; }
           sudo sh deploy/box-systemd/tests/essai-mise-a-jour.sh "$JAVA_HOME/bin/java"
 
+      # Même fausse box : un lanceur qui marche, puis des lanceurs qui plantent, se figent ou ne lisent plus le serveur.
+      - name: Remplacement du lanceur de la box (systemd)
+        run: sudo sh deploy/box-systemd/tests/essai-lanceur.sh "$JAVA_HOME/bin/java"
+
       - name: Installation de la box sur Rocky Linux 10
         run: |
           sh deploy/box-systemd/tests/preparer-essai.sh "$RUNNER_TEMP/essai"
